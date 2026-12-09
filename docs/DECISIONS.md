@@ -10,7 +10,12 @@
 8. **Ten river fish and ten sea fish** (2026-12-09). The river's big two are the Embertail Catfish and the Crimsonscale Arapaima. The sea's big two are a shark and a blue marlin, and the shark is the largest fish in the game, made massive.
 9. **Progress goes by weight** (2026-12-09): the player starts among fish weighed in ounces, then single pounds, then tens, then hundreds. The first fish met of every species is still its Baby. Big fish should be special but not super rare.
 
+10. **The rod decides the heaviest fish you can land** (owner, 2026-12-09). Five rods: under 1 lb, 10 lb, 100 lb, 1,000 lb, then anything. A fish too heavy for the rod can still bite; it breaks the line and does not use up its first catch.
+11. **Rods and boats are earned** (owner, 2026-12-09). The boats go: on the shore, then a raft, then a small sailboat, then a bigger sailboat. All three boats are already built in his earlier games (the raft in Raft Simulation; the sloop and the 45 ft catamaran in Sandcastle Cays).
+12. **The rest of the rules proposal is agreed** (owner, 2026-12-09: "every thing in the rules proposal is good"): the nine places and which fish live where, about eight visible fish to a spot, a species you have never landed shows only as Babies, home water makes big sizes three times likelier, and the sea fish's weights. It is now `GAME-RULES.md`, in code in `src/game/` and checked by `npm test`.
+
 ## Open
 - **How the fish are made** (raised by the owner, 2026-12-09). He agreed to fish built in code (decision 1), then asked whether his sword method (a million-triangle sculpt painted from his picture, baked onto a light model) would be better. Both are on trial: the Crimsonscale Arapaima in code, the Gilded River Dorado by the picture method. He chooses after seeing them side by side. Decision 1 stands until then.
-- How fish spawn, where each lives, the tackle ladder, the boat ladder and the sea fish's weights: proposed in `GAME-RULES-PROPOSAL.md`, not agreed. (The owner asked for a proposal: "I don't know how to figure out the game mechanics around the size of fish and how they spawn and where.")
+- How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
+- The price per pound of each species, and the bonus for Massive and Supermassive fish.
 - `WEIGHT-RULES.md` rule 5 says the Arapaima is the heaviest fish. With decision 8 the shark is heavier; the Arapaima stays the heaviest in the river. The owner's document has not been edited.

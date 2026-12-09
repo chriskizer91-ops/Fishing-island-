@@ -24,6 +24,7 @@ A fishing game: fish from an island and from a boat you build up. Catch bigger f
 - `lab/fish-lab.ts` and `tools/fish-look.mjs`: the fish lab. `node tools/fish-look.mjs <fish>` saves pictures of a model from every angle to `lab/output/`, plus one sheet with the reference picture on top.
 - `reference/`: the owner's pictures, one per species, named after the species file (`reference/arapaima.png`).
 - `docs/WEIGHT-RULES.md`: the owner's rules for catch weights, size classes and the journal.
+- `docs/GAME-RULES.md`: the agreed rules for rods, boats, places and what swims where. In code in `src/game/` (`catch.ts` weights and journal, `tackle.ts` rods and boats, `places.ts`, `spawn.ts`).
 
 ## Checks
 ```

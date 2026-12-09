@@ -1,0 +1,90 @@
+# How the fishing works
+
+Agreed by the owner on 2026-12-09 ("every thing in the rules proposal is good"; "the rod decides the heaviest fish you can land. And you earn rods and you earn boats"). It builds on his weight rules (`WEIGHT-RULES.md`). The rules are in code in `src/game/` (`catch.ts`, `tackle.ts`, `places.ts`, `spawn.ts`) and checked by `npm test`.
+
+Every number here is a starting value, to be adjusted once the game can be played.
+
+## 1. The weight ladder
+**Your rod decides the heaviest fish you can land.** That one rule gives the whole game its order, because your first-catch weights already climb from 2 oz to 20 lb.
+
+| Step | Rod | Lands fish | New species you meet here (their Baby weight) |
+|---|---|---|---|
+| 1. Ounces | Cane pole | under 1 lb | Peacock Bass 2 oz · Bonefish 4 oz · Arowana 8 oz · Snook 12 oz |
+| 2. Single pounds | Light rod | under 10 lb | Payara, Jack, Barracuda, Mahi 1 lb · Dorado 2 · Ray 3 · Wolffish 4 · Tarpon, Sailfish 5 · Tambaqui 6 · Shovelnose, Grouper 8 · Arapaima 9 |
+| 3. Tens | Boat rod | under 100 lb | Embertail Catfish 10 · Bull Shark 12 · Marlin 20 |
+| 4. Hundreds | Big-game rod | under 1,000 lb | No new species: this is where the giants grow up |
+| 5. Monsters | Fighting chair | anything | The 1,000 lb marlin and the 2,000 lb shark |
+
+Each step also brings bigger sizes of the fish you already know. A 12 lb Massive Peacock Bass needs the boat rod. So does a 60 lb Medium Arapaima.
+
+**A fish too heavy for your tackle can still take the bait.** It runs, the line parts, and you saw it. By your rule 1, a fish that got away doesn't use up its first catch. This is how the player learns what the next rod is for.
+
+## 2. Boats
+You start on the shore with no boat. Each boat is earned by landing a fish of a certain weight, and each one takes you further.
+
+| Boat | Earned by landing a fish of | Already built in |
+|---|---|---|
+| On foot (the home island) | you start here | |
+| Raft | 12 oz | Raft Simulation |
+| Small sailboat | 5 lb | Sandcastle Cays (the sloop) |
+| Big sailboat | 50 lb | Sandcastle Cays (the 45 ft catamaran) |
+
+The raft can be earned with the first rod: a Baby Snook from the home island weighs 12 oz.
+
+**Still to settle: how rods are earned.** The owner said rods and boats are both earned. For now boats come from the weight of your heaviest catch (above) and rods are bought with fish money (section 5), so that both catching big fish and selling fish matter. To be confirmed with him.
+
+## 3. Where the fish live
+The game starts on a sandbar island at the river mouth. Upriver is fresh water, seaward is salt. The boat decides how far you can go; the rod decides what you can land when you get there.
+
+| Place | Reached by | Fish |
+|---|---|---|
+| Home island, the river mouth | On foot | Peacock Bass, Snook, Bonefish on the flats beside it |
+| Flooded forest edge | Raft | Arowana, Peacock Bass, Payara |
+| Main river channel | Raft | Payara, Dorado, Ray on the sand |
+| Backwater creeks and lagoons | Small sailboat | Wolffish, Tambaqui |
+| The deep bends | Small sailboat | Shovelnose, Embertail Catfish, Bull Shark |
+| The far lake | Small sailboat | Arapaima |
+| Mangroves and the bar | Raft | Snook, Tarpon, Jack, Bull Shark |
+| The reef edge | Small sailboat | Barracuda, Grouper, Jack, Bull Shark |
+| Blue water | Big sailboat | Mahi, Sailfish, Marlin |
+
+The Bull Shark is the one fish found on both sides: in the mangroves at the river mouth, on the reef, and in the deep bends far up the river.
+
+## 4. What is in the water
+The fish are under the water like the shark, so you see them before you cast.
+
+- Each fishing spot holds about **eight fish you can see**, of the species that live there. You cast to the one you want.
+- **A species you have never landed only ever shows up as Babies.** After you land your first one, the bigger sizes start appearing. This is your first-catch rule, seen in the water.
+- After that, each fish's size is rolled with your odds. Because you can see eight fish and pick one, those odds feel much kinder than they look:
+
+| | Your odds per fish | A spot with 8 fish has one in view |
+|---|---:|---:|
+| Massive | 3% | about 1 visit in 5 |
+| Supermassive | 0.2% | about 1 visit in 60 |
+
+- **Home water makes big fish likelier.** Every species has one place it grows biggest (the far lake for the Arapaima, the deep bends for the Catfish, blue water for the Marlin; the full list is `HOME_WATER` in `src/game/places.ts`). There the big sizes are three times as likely: a Massive in view about every second visit, a Supermassive about 1 visit in 20.
+- A spot's fish change when you sail away and come back, and at each dawn.
+- Big fish are harder to land, not just rarer: they fight longer and run more often, so seeing one is the start of the story, not the end.
+
+## 5. Money
+A fish sells by **weight and type**: pounds times a price per pound for that species, with a bonus for Massive and Supermassive fish. Rarer species pay more per pound, so a 5 lb Arowana can be worth more than a 5 lb Catfish. Money buys the next rod. The prices are not set yet.
+
+## 6. The sea fish's sizes (to go with the river table in `WEIGHT-RULES.md`)
+Smallest weight in each size, then the cap. The first number is the first catch.
+
+| Sea fish | Class minimums | Cap |
+|---|---|---:|
+| Greyghost Bonefish | 4 oz · 1 lb · 13 lb | 17 lb |
+| Inkline Snook | 12 oz · 3 lb · 40 lb | 55 lb |
+| Brassflank Jack | 1 lb · 4 lb · 50 lb | 68 lb |
+| Greengold Mahi | 1 lb · 3 lb · 15 lb · 40 lb · 75 lb | 90 lb |
+| Daggerjaw Barracuda | 1 lb · 5 lb · 70 lb | 95 lb |
+| Stormsail Sailfish | 5 lb · 20 lb · 115 lb | 150 lb |
+| Silverking Tarpon | 5 lb · 25 lb · 220 lb | 290 lb |
+| Boulderback Grouper | 8 lb · 25 lb · 120 lb · 350 lb · 600 lb | 700 lb |
+| Cobaltback Marlin | 20 lb · 60 lb · 250 lb · 700 lb · 1,200 lb | 1,400 lb |
+| Brackwater Bull Shark | 12 lb · 50 lb · 250 lb · 600 lb · 1,200 lb | 2,000 lb |
+
+The shark is the heaviest fish in the game; the Arapaima stays the heaviest in the river. The real record bull shark (about 698 lb) is a Massive here, so the player has a real-world point of comparison before the 2,000 lb Supermassive, the same way the Arapaima works. The 20 lb Marlin baby outweighing the 12 lb Shark baby is on purpose, like your Arapaima and Catfish: a first catch hints without giving away the ranking.
+
+The marlin and grouper caps follow real records that were checked (1,402 lb and 680 lb). The other seven sea fish follow record weights from memory that could not be confirmed, which only matters if the game ever claims they are real records.

@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   OZ,
   REPEAT_ODDS,
+  RIVER_ROSTER,
   ROSTER,
+  SEA_ROSTER,
+  classOdds,
   babyOz,
   classBand,
   classOf,
@@ -43,23 +46,45 @@ function known(species: SpeciesId): Journal {
 const fish = (species: SpeciesId, oz: number, id: string): Fish => ({ id, species, oz, classIndex: rulesFor(species).classes.indexOf(classOf(species, oz)) });
 
 describe('the roster', () => {
-  it('has 10 species and 36 species/class combinations', () => {
-    expect(ROSTER).toHaveLength(10);
-    expect(ROSTER.reduce((n, s) => n + s.classes.length, 0)).toBe(36);
-    expect(ROSTER.filter((s) => s.classes.length === 5).map((s) => s.id)).toEqual(['bass', 'catfish', 'arapaima']);
+  it('has ten river fish with 36 species/class combinations (the owner\'s roster)', () => {
+    expect(RIVER_ROSTER).toHaveLength(10);
+    expect(RIVER_ROSTER.reduce((n, s) => n + s.classes.length, 0)).toBe(36);
+    expect(RIVER_ROSTER.filter((s) => s.classes.length === 5).map((s) => s.id)).toEqual(['bass', 'catfish', 'arapaima']);
+    expect(RIVER_ROSTER.every((s) => s.water === 'river')).toBe(true);
+  });
+
+  it('has ten sea fish, and twenty in all', () => {
+    expect(SEA_ROSTER).toHaveLength(10);
+    expect(SEA_ROSTER.every((s) => s.water === 'sea')).toBe(true);
+    expect(SEA_ROSTER.reduce((n, s) => n + s.classes.length, 0)).toBe(38);
+    expect(ROSTER).toHaveLength(20);
+    expect(new Set(ROSTER.map((s) => s.id)).size).toBe(20);
   });
 
   it('gives every species a Massive class', () => {
     for (const s of ROSTER) expect(s.classes).toContain('massive');
   });
 
-  it('ranks the species by their heaviest possible catch, the arapaima heaviest', () => {
-    const caps = ROSTER.map((s) => s.capOz);
-    expect(caps).toEqual([...caps].sort((a, b) => a - b));
-    expect(ROSTER.map((s) => s.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  it('ranks each water\'s species by their heaviest possible catch', () => {
+    for (const roster of [RIVER_ROSTER, SEA_ROSTER]) {
+      const caps = roster.map((s) => s.capOz);
+      expect(caps).toEqual([...caps].sort((a, b) => a - b));
+      expect(roster.map((s) => s.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    }
+  });
+
+  it('makes the arapaima the heaviest in the river and the shark the heaviest of all', () => {
     expect(rulesFor('catfish').capOz).toBe(lb(600));
     expect(rulesFor('arapaima').capOz).toBe(lb(900));
     expect(rulesFor('arapaima').capOz).toBe(rulesFor('catfish').capOz * 1.5);
+    expect(Math.max(...RIVER_ROSTER.map((s) => s.capOz))).toBe(rulesFor('arapaima').capOz);
+    expect(rulesFor('marlin').capOz).toBe(lb(1400));
+    expect(rulesFor('shark').capOz).toBe(lb(2000));
+    expect(Math.max(...ROSTER.map((s) => s.capOz))).toBe(rulesFor('shark').capOz);
+    // the real bull shark record (about 698 lb) is a Massive, so the player has a real fish to compare with
+    expect(classOf('shark', lb(698))).toBe('massive');
+    // a first catch hints without giving away the ranking: the marlin baby outweighs the shark baby
+    expect(babyOz('marlin')).toBeGreaterThan(babyOz('shark'));
   });
 
   it('has class bands that climb, with the cap inside the last one', () => {
@@ -71,8 +96,19 @@ describe('the roster', () => {
   });
 
   it('has the owner\'s first-catch weights', () => {
-    const want: Record<SpeciesId, number> = { bass: 2, arowana: 8, payara: lb(1), dorado: lb(2), ray: lb(3), wolffish: lb(4), tambaqui: lb(6), shovelnose: lb(8), catfish: lb(10), arapaima: lb(9) };
-    for (const s of ROSTER) expect(babyOz(s.id)).toBe(want[s.id]);
+    const want: Partial<Record<SpeciesId, number>> = { bass: 2, arowana: 8, payara: lb(1), dorado: lb(2), ray: lb(3), wolffish: lb(4), tambaqui: lb(6), shovelnose: lb(8), catfish: lb(10), arapaima: lb(9) };
+    for (const s of RIVER_ROSTER) expect(babyOz(s.id)).toBe(want[s.id]);
+  });
+
+  it('makes big fish three times likelier in home water, and the odds still add up', () => {
+    for (const id of ['dorado', 'arapaima'] as SpeciesId[]) {
+      const plain = classOdds(id);
+      const home = classOdds(id, 3);
+      expect(home.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+      const big = (o: number[]): number => o.slice(id === 'dorado' ? 2 : 3).reduce((a, b) => a + b, 0);
+      expect(big(home)).toBeCloseTo(big(plain) * 3, 10);
+      for (let i = 0; i < plain.length; i++) expect(home[i]).toBeGreaterThan(0);
+    }
   });
 
   it('has odds that add up to 100%', () => {
@@ -157,7 +193,7 @@ describe('repeat catches', () => {
   it('never leave the species\' range, and use the class the weight falls in', () => {
     for (const s of ROSTER) {
       const j = known(s.id);
-      const rng = seeded(s.rank * 101);
+      const rng = seeded(s.rank * 101 + (s.water === 'sea' ? 7 : 0));
       for (let i = 0; i < 4000; i++) {
         const f = rollFish(j, s.id, rng);
         expect(f.oz).toBeGreaterThanOrEqual(s.minOz[0]);
@@ -168,7 +204,7 @@ describe('repeat catches', () => {
     }
   });
 
-  it('can reach all 36 species/class combinations', () => {
+  it('can reach every species/class combination', () => {
     for (const s of ROSTER) {
       const j = known(s.id);
       const rng = seeded(s.rank * 7 + 1);
