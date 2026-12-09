@@ -223,44 +223,46 @@ export const BONEFISH: SpeciesDef = {
       [tailRoot, stalkOff + halfStalk],
     ];
 
-    // ---- fin colours (measured on the pictures): translucent grey-brown with fine pale rays ----
+    // ---- fin colours (measured on the pictures): the baby's pale and translucent; from the adult on dark slate
+    // grey with darker rays, the tail darkest (near charcoal toward its tips and edge), the paired fins with a
+    // paler pinkish base ----
     const DORSAL = finPaint({
-      web: P(0xb4b0ac, 0xaeaba4, 0xa4a29e),
-      ray: P(0x7e7870, 0x78736c, 0x6e6a64),
-      base: P(0x7e8460, 0x737a5c, 0x5e6650),
-      edge: P(0xc8c4c0, 0xc2beb8, 0xb6b2ae),
+      web: P(0xa8a49e, 0x8a8680, 0x7e7a76),
+      ray: P(0x6e6862, 0x504a46, 0x46403e),
+      base: P(0x767c58, 0x5e6448, 0x50563e),
+      edge: P(0x8c8680, 0x625c58, 0x544e4c),
       flesh: 0.12,
-      rayShow: 0.75,
+      rayShow: 0.8,
       streak: 0.12,
       rayWide: 1.3,
     });
     const TAIL = finPaint({
-      web: P(0x948c86, 0x7a7370, 0x6a6360),
-      ray: P(0x6a625c, 0x55504c, 0x4c4644),
-      base: P(0xa8acaa, 0x9ea4a6, 0x949a9a),
-      edge: P(0xaaa29c, 0x8e8682, 0x847c78),
+      web: P(0x8a8480, 0x6c6668, 0x625c5c),
+      ray: P(0x5c5652, 0x403a3a, 0x383232),
+      base: P(0x9a9894, 0x7e7c7c, 0x726c6c),
+      edge: P(0x6e6864, 0x48423f, 0x403a38),
       flesh: 0.1,
-      rayShow: 0.75,
+      rayShow: 0.85,
       streak: 0.12,
       rayWide: 1.3,
     });
     const PECTORAL = finPaint({
-      web: P(0x948a80, 0x8a8078, 0x7a736e),
-      ray: P(0x6c645c, 0x625a54, 0x58524e),
-      base: P(0xd8c2ba, 0xd6bcb4, 0xc8b0aa),
-      edge: P(0xb0a8a0, 0xa49c94, 0x948c86),
-      flesh: 0.16,
-      rayShow: 0.8,
+      web: P(0x8c847c, 0x78716c, 0x6e6864),
+      ray: P(0x5e5650, 0x443e3a, 0x3e3834),
+      base: P(0xc4b2aa, 0xa89890, 0x9c8c84),
+      edge: P(0x7a726c, 0x5c5652, 0x56504c),
+      flesh: 0.18,
+      rayShow: 0.85,
       streak: 0.12,
       rayWide: 1.2,
     });
     const LOWFIN = finPaint({
-      web: P(0xb8b2ae, 0xb2aca8, 0xa8a29e),
-      ray: P(0x86807a, 0x7e7872, 0x726c68),
-      base: P(0xdccac2, 0xd8c6be, 0xcab8b0),
-      edge: P(0xccc6c2, 0xc6c0bc, 0xbab4b0),
-      flesh: 0.16,
-      rayShow: 0.75,
+      web: P(0xaaa4a0, 0x7e7874, 0x76706c),
+      ray: P(0x76706a, 0x4a4440, 0x443e3a),
+      base: P(0xd0c0b8, 0xb4a49c, 0xa8988e),
+      edge: P(0x9a948e, 0x66605c, 0x5c5654),
+      flesh: 0.18,
+      rayShow: 0.8,
       streak: 0.12,
       rayWide: 1.3,
     });
@@ -269,8 +271,8 @@ export const BONEFISH: SpeciesDef = {
     // 3. The skin
     // =====================================================================
     const C = srgb;
-    const BACK = C(P(0x585e3c, 0x50583c, 0x384030));
-    const OLIVE = C(P(0x7c8052, 0x6e7856, 0x5e6852));
+    const BACK = C(P(0x50563a, 0x46503a, 0x38402e));
+    const OLIVE = C(P(0x6c7248, 0x5a6448, 0x505a46));
     const UPPER = C(P(0x9a9c80, 0x8a9690, 0x8e9898));
     const SILVER = C(P(0xc2c6c2, 0xbcc4cc, 0xacb3b8));
     const LOW = C(P(0xb8bec2, 0xd0d1d4, 0xc4c2bc));
@@ -280,11 +282,13 @@ export const BONEFISH: SpeciesDef = {
     const WARM = C(P(0xd8d098, 0xd4cc9c, 0xc8bc8c));
     const SHEEN = C(0xf0f2f2);
     const RIM = C(P(0x6a6658, 0x625e54, 0x58544c));
+    /** The scale edges on the upper half: dark, which gives the pictures their contrast. */
+    const RIM_DARK = C(P(0x3c4030, 0x30362a, 0x2a2e24));
     const LINE = C(P(0x3a443e, 0x1e2a32, 0x1a242c));
     /** The light middles of the scales on the olive back (yellow-green glints). */
     const BACK_HI = C(P(0x8e9466, 0x84906a, 0x66725a));
     const SADDLE = C(0x41452c);
-    const TAIL_ROOT = C(P(0x9c958e, 0x857e7a, 0x76706c));
+    const TAIL_ROOT = C(P(0x948e8a, 0x767272, 0x6a6464));
     const net = P(0.6, 0.75, 0.85);
     const G = 900; // fineness of the grain
 
@@ -301,8 +305,8 @@ export const BONEFISH: SpeciesDef = {
       // Bands down the side: olive back, grey-green upper flank, silver middle, pale belly.
       let col: C3 = mixC(LOW, SILVER, smooth(-0.6, 0.0, hh));
       col = mixC(col, UPPER, smooth(0.25, 0.6, hh));
-      col = mixC(col, OLIVE, smooth(0.5, 0.82, hh));
-      col = mixC(col, BACK, smooth(0.78, 1.0, hh) * (0.8 + 0.4 * (cloud2 - 0.5)));
+      col = mixC(col, OLIVE, smooth(0.4, 0.72, hh));
+      col = mixC(col, BACK, smooth(0.68, 0.95, hh) * (0.8 + 0.4 * (cloud2 - 0.5)));
       col = mixC(col, BELLY, smooth(-0.62, -0.92, hh));
       col = mulC(col, 0.95 + 0.1 * cloud);
 
@@ -317,7 +321,7 @@ export const BONEFISH: SpeciesDef = {
       col = mixC(col, SHEEN, glint * 0.35 * (1 - smooth(0.4, 0.9, hh)));
       // on the olive back each scale has a lighter yellow-green middle, so the scales show there too
       const backness = smooth(0.5, 0.85, hh);
-      col = mixC(col, mulC(BACK_HI, 0.85 + 0.3 * id), backness * smooth(0.95, 0.3, d) * smooth(-0.7, 0.3, lx) * (0.2 + 0.3 * cloud2));
+      col = mixC(col, mulC(BACK_HI, 0.85 + 0.3 * id), backness * smooth(0.95, 0.3, d) * smooth(-0.7, 0.3, lx) * (0.1 + 0.2 * cloud2));
 
       let darkness = 0;
       // The baby's saddles: soft olive-black bars from the back down to the middle of the side.
@@ -354,7 +358,8 @@ export const BONEFISH: SpeciesDef = {
       col = mixC(col, SHEEN, bright * 0.12 * net * (1 - 0.6 * smooth(0.6, 1, hh)));
       // (how plain each rim is wanders over the body, so the net does not look like an even tiling)
       const rimK = net * (0.25 + 0.5 * smooth(0.25, 0.75, cloud2 + 0.4 * (id - 0.5))) * (1 - 0.5 * smooth(-0.45, -0.95, hh));
-      col = mixC(col, mulC(RIM, 0.85 + 0.3 * cloud), Math.min(1, rim * rimK));
+      const upperRim = smooth(0.05, 0.5, hh);
+      col = mixC(col, mulC(mixC(RIM, RIM_DARK, upperRim), 0.85 + 0.3 * cloud), Math.min(1, rim * rimK * (1 + 0.9 * upperRim)));
       col = mulC(col, 1 - 0.22 * net * sc.under);
 
       // The end of the body is the fleshy root of the tail fin: past the stalk it takes the fin's grey, with
@@ -362,21 +367,27 @@ export const BONEFISH: SpeciesDef = {
       const yMid = 0.5 * (top(tailBase) + bottom(tailBase));
       const fan = Math.atan2(p.y - yMid, s - tailRoot + 0.03);
       const rayLine = 0.5 + 0.5 * Math.cos(fan * 60);
-      const finZone = smooth(0.8, 0.83, s + 0.012 * smooth(0.3, 1, Math.abs(p.up)));
-      col = mixC(col, mulC(TAIL_ROOT, 0.86 + 0.2 * rayLine), finZone * 0.85);
+      // (the scales run right onto the root of the tail and only give way to rays over its rounded end)
+      const finZone = smooth(0.838, 0.864, s + 0.01 * smooth(0.3, 1, Math.abs(p.up)));
+      col = mixC(col, mulC(TAIL_ROOT, 0.84 + 0.24 * rayLine), finZone * 0.9);
 
       const silver = smooth(0.7, 0.2, hh) * (1 - darkness) * (1 - finZone);
       return {
         col,
-        h: sc.h * (0.4 + 0.6 * net) * (1 - 0.3 * smooth(-0.7, -1, hh)) * (1 - 0.85 * finZone) + 0.0003 * rayLine * finZone,
+        h: sc.h * (0.4 + 0.6 * net) * (1 - 0.3 * smooth(-0.7, -1, hh)) * (1 - 0.7 * finZone) + 0.0003 * rayLine * finZone,
         rough: 0.42 - 0.14 * glint - 0.06 * silver + 0.1 * darkness,
         metal: mix(0.1, 0.38, silver) * (1 - 0.3 * rim),
       };
     };
 
     // ---- the head ----
-    const HEAD_TOP = C(P(0x5e6440, 0x585c3c, 0x50584a));
-    const SNOUT = C(P(0x7e8458, 0x767a52, 0x6a7058));
+    const HEAD_TOP = C(P(0x5a6038, 0x545a34, 0x4e5434));
+    const SNOUT = C(P(0x727a4e, 0x6a7048, 0x60664a));
+    /** The mouth and lower jaw: pinkish grey. */
+    const JAW = C(P(0xc0aca0, 0xad9a8d, 0xaa9a8c));
+    const SHADE = C(P(0x6a6e66, 0x60666a, 0x56585a));
+    /** Where the eye is, as a height up the side. */
+    const eyeUp = upOf(eyeS, eyeY);
     const CHEEK = C(P(0xc8ccc8, 0xdee2e4, 0xc0c2c2));
     const CHEEK_BLUE = C(P(0xa8b8c4, 0xb4c4d0, 0xa0acb8));
     const CHEEK_WARM = C(P(0xd0c8a8, 0xd8d0b0, 0xc4bca0));
@@ -426,7 +437,8 @@ export const BONEFISH: SpeciesDef = {
       const pre = preop(u);
       const onCover = smooth(pre - 0.002, pre + 0.002, s);
       // where the olive top of the head gives way to the silver side: low on the snout, just over the eye, then the nape
-      const roof = mix(0.12, 0.5, smooth(0.0, eyeS, s)) + 0.12 * smooth(eyeS, gill, s) + 0.06 * (cloud - 0.5);
+      // (measured on the pictures: down to the nostrils in front of the eye, round the top half of the eye, then up to the nape)
+      const roof = mix(0.02, eyeUp + 0.06, smooth(0.0, eyeS, s)) + (0.66 - eyeUp) * smooth(eyeS, eyeS + 0.06, s) + 0.06 * (cloud - 0.5);
 
       // The mouth, in heights y: the upper lip a thick pink roll above the line, the lower lip under it.
       const sc = Math.min(s, mouthEndS);
@@ -445,8 +457,12 @@ export const BONEFISH: SpeciesDef = {
       let col: C3 = mixC(CHEEK, CHEEK_BLUE, smooth(0.45, 0.75, cloud) * 0.6);
       col = mixC(col, CHEEK_WARM, smooth(0.55, 0.8, cloud2) * 0.35);
       col = mixC(col, THROAT, smooth(-0.55, -0.9, u) * 0.7);
-      col = mixC(col, mixC(SNOUT, HEAD_TOP, smooth(0.02, eyeS, s)), smooth(roof - 0.18, roof + 0.05, u));
-      col = mixC(col, HEAD_TOP, smooth(roof + 0.1, roof + 0.4, u) * 0.8);
+      col = mixC(col, mixC(SNOUT, HEAD_TOP, smooth(0.02, eyeS, s)), smooth(roof - 0.14, roof + 0.06, u));
+      col = mixC(col, HEAD_TOP, smooth(roof, roof + 0.3, u) * 0.85);
+      // the mouth and lower jaw, pinkish grey under the lips
+      const yJaw = 0.5 * (top(s) + bottom(s)) + mouthUp(Math.min(s, mouthEndS)) * 0.5 * (top(s) - bottom(s));
+      const jaw = smooth(0.002, -0.002, y - yJaw) * smooth(mouthEndS + 0.035, mouthEndS + 0.005, s) * smooth(-0.85, -0.6, u + 0.3 * smooth(0.04, 0.0, s));
+      col = mixC(col, JAW, jaw * 0.75);
       col = mixC(col, LIP, tip * 0.55);
 
       // small plates over the cheek and gill cover (the pictures show the head finely mottled, not smooth)
@@ -456,8 +472,8 @@ export const BONEFISH: SpeciesDef = {
         const pl = plate(s, y, onCover > 0.5 ? 0.0062 : 0.0048);
         const rimW = Math.max(0.1, p.px / 0.005);
         const rimL = smooth(1 - 1.6 * rimW, 1 - 0.3 * rimW, pl.d) * smooth(-0.5, 0.2, pl.lx);
-        col = mulC(col, 1 + plated * (0.16 * (pl.id - 0.5) + 0.1 * smooth(0.7, 0.1, pl.d) * smooth(-0.6, 0.4, pl.lx)));
-        col = mixC(col, mulC(CHEEK_BLUE, 0.7), rimL * plated * 0.35);
+        col = mulC(col, 1 + plated * (0.3 * (pl.id - 0.5) + 0.16 * smooth(0.7, 0.1, pl.d) * smooth(-0.6, 0.4, pl.lx)));
+        col = mixC(col, mulC(SHADE, 0.9), rimL * plated * 0.45);
         hs = plated * (0.0003 * smooth(-0.8, 0.9, pl.lx) * (1 - pl.d * pl.d) - 0.00015 * rimL);
       }
 
@@ -479,6 +495,11 @@ export const BONEFISH: SpeciesDef = {
       const cx = (s - pre) / Math.max(0.01, edge - pre);
       const dome = onCover * Math.sin(Math.PI * Math.min(1, Math.max(0, cx))) * smooth(-0.85, -0.4, u) * smooth(0.85, 0.4, u);
       col = mixC(col, MEMBRANE, membrane * 0.6);
+      // soft dark shading round the eye and along the front of the preopercle
+      const eyeD = Math.hypot(s - eyeS, y - eyeY) / eyeR;
+      const eyeShade = smooth(2.5, 1.15, eyeD) * (0.7 + 0.3 * cloud);
+      const preShade = smooth(-0.016, -0.004, dPre) * smooth(0.001, -0.001, dPre) * inPre;
+      col = mixC(col, SHADE, Math.max(eyeShade * 0.45, preShade * 0.35));
       col = mixC(col, BONE_LINE, Math.max(rimLine * 0.85, preLine * 0.55));
       col = mulC(col, (1 + 0.12 * rimLit + 0.08 * preLit + 0.06 * dome) * (0.93 + 0.14 * cloud) * (0.96 + 0.08 * grain * fine));
 
