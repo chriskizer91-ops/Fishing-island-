@@ -178,6 +178,8 @@ export interface FinLook {
   flesh?: number;
   /** How strongly the rays stand out, 0..1 (default 0.8). */
   rayShow?: number;
+  /** How streaky the web is along the rays, 0..1 (default 0.2): fine light and dark lines between the rays. */
+  streak?: number;
   rough?: number;
 }
 
@@ -193,6 +195,7 @@ export function finPaint(o: FinLook): FinPainter {
   const edge = srgb(o.edge);
   const F = o.flesh ?? 0.24;
   const show = o.rayShow ?? 0.8;
+  const streak = o.streak ?? 0.2;
   const rough = o.rough ?? 0.5;
   return (p: FinPoint): Skin => {
     const { u, v } = p;
@@ -211,7 +214,7 @@ export function finPaint(o: FinLook): FinPainter {
     // rays are jointed: fine breaks across them
     const joint = smooth(0.2, 0.0, Math.abs(fract((v * p.len) / 0.0042 + 0.37 * id) - 0.5)) * smooth(0.25, 0.5, v) * smooth(0.012, 0.004, p.dv * p.len * 240);
     let col = mixC(web, edge, smooth(0.45, 1, v) * 0.5);
-    col = mulC(col, (0.9 + 0.2 * noise(cell * 2.3, v * 7, 5)) * (1.04 - 0.1 * web01));
+    col = mulC(col, (1 - streak * 0.5 + streak * noise(cell * 3.1, v * 1.6, 5)) * (0.94 + 0.12 * noise(cell * 0.7, v * 9, 6)) * (1.04 - 0.1 * web01));
     col = mixC(col, ray, rayM * show * (1 - flesh) * (1 - 0.35 * joint));
     // the fleshy base: thick skin, faintly mottled like small scales
     const mott = noise((u * p.span) / 0.006, (v * p.len) / 0.005, 23);
