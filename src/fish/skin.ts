@@ -53,8 +53,8 @@ export class ScaleField {
     const sh = clamp(sp.shrink ?? 0.2, 0, 0.8);
     this.k = sh / (2 * (1 - sh));
     this.pinch = sp.pinch ?? 0.15;
-    this.ea = sp.lap?.[0] ?? 1.12;
-    this.er = Math.min(1, sp.lap?.[1] ?? 0.72);
+    this.ea = sp.lap?.[0] ?? 1.0;
+    this.er = Math.min(1, sp.lap?.[1] ?? 0.85);
     this.relief = sp.relief ?? 0.03;
     this.jitter = sp.jitter ?? 0.05;
     this.seed = sp.seed ?? 7;
@@ -140,7 +140,7 @@ export class ScaleField {
     out.d = d;
     out.aa = aa;
     // (drawn fainter where the texture is too coarse to draw a thin shadow)
-    out.under = smooth(0.3, 0, Math.max(0, gap)) * (1 - 0.45 * smooth(0.05, 0.14, aa));
+    out.under = smooth(0.2, 0, Math.max(0, gap)) * (1 - 0.45 * smooth(0.05, 0.14, aa));
     out.id = hash(i, j, seed + 5);
     out.regrown = regrown;
     if (small) {
@@ -178,8 +178,12 @@ export interface FinLook {
   flesh?: number;
   /** How strongly the rays stand out, 0..1 (default 0.8). */
   rayShow?: number;
-  /** How streaky the web is along the rays, 0..1 (default 0.2): fine light and dark lines between the rays. */
+  /** How streaky the fin is along its rays, 0..1 (default 0.2): each ray lighter in some stretches and darker in others. */
   streak?: number;
+  /** How wide the rays are (default 1 = fine rays with clear web between; 2.2 = thick rays packed side by side). */
+  rayWide?: number;
+  /** How far the rays stand out of the web (default 1). */
+  relief?: number;
   rough?: number;
 }
 
@@ -196,6 +200,8 @@ export function finPaint(o: FinLook): FinPainter {
   const F = o.flesh ?? 0.24;
   const show = o.rayShow ?? 0.8;
   const streak = o.streak ?? 0.2;
+  const wide = o.rayWide ?? 1;
+  const relief = o.relief ?? 1;
   const rough = o.rough ?? 0.5;
   return (p: FinPoint): Skin => {
     const { u, v } = p;
@@ -206,7 +212,7 @@ export function finPaint(o: FinLook): FinPainter {
     // each ray splits in two over the outer half
     const split = smooth(0.4, 0.95, v + 0.1 * (hash(id, 3, 11) - 0.5));
     const dr = Math.abs(Math.abs(t) - 0.16 * split);
-    const wRay = mix(0.13, 0.06, v) * (1 - 0.25 * split);
+    const wRay = Math.min(0.4, mix(0.13, 0.06, v) * wide) * (1 - 0.25 * split);
     const rayM = smooth(wRay + aa, wRay * 0.3, dr) * Math.min(1, (2.5 * wRay) / (wRay + aa));
     // a soft trough of web between the rays
     const web01 = smooth(0.0, 0.5, Math.abs(t) + 0.5 * split * (0.16 - Math.abs(Math.abs(t) - 0.16)));
@@ -214,16 +220,18 @@ export function finPaint(o: FinLook): FinPainter {
     // rays are jointed: fine breaks across them
     const joint = smooth(0.2, 0.0, Math.abs(fract((v * p.len) / 0.0042 + 0.37 * id) - 0.5)) * smooth(0.25, 0.5, v) * smooth(0.012, 0.004, p.dv * p.len * 240);
     let col = mixC(web, edge, smooth(0.45, 1, v) * 0.5);
-    col = mulC(col, (1 - streak * 0.5 + streak * noise(cell * 3.1, v * 1.6, 5)) * (0.94 + 0.12 * noise(cell * 0.7, v * 9, 6)) * (1.04 - 0.1 * web01));
-    col = mixC(col, ray, rayM * show * (1 - flesh) * (1 - 0.35 * joint));
+    col = mulC(col, (0.94 + 0.12 * noise(cell * 0.7, v * 9, 6)) * (1.04 - 0.1 * web01));
+    // streaks: long light and dark stretches along each ray, broken by finer ones
+    const run = noise(id * 3.7 + 1.3, v * 4.5 + id * 0.61, 5) * (0.5 + noise(cell * 4.3, v * 19, 7)) * (0.7 + 0.6 * noise(cell * 11, v * 5, 8));
+    col = mixC(col, mulC(ray, 1 - 0.8 * streak + 2.2 * streak * run), rayM * show * (1 - flesh) * (1 - 0.35 * joint));
     // the fleshy base: thick skin, faintly mottled like small scales
     const mott = noise((u * p.span) / 0.006, (v * p.len) / 0.005, 23);
     col = mixC(col, mulC(base, 0.86 + 0.28 * mott), flesh);
     // the edge: thin skin, lighter, a little ragged
     const rag = 0.985 - 0.035 * noise(cell * 1.7, 0.5, 9);
     col = mixC(col, mulC(edge, 1.12), smooth(rag - 0.07, rag, v) * 0.55);
-    const h = (0.00055 * rayM - 0.00022 * web01) * (1 - flesh) * (1 - 0.45 * v) + 0.0005 * mott * flesh;
-    return { col, h, rough: mix(rough, rough + 0.12, flesh), metal: 0.02 };
+    const h = relief * (0.00055 * rayM - 0.00022 * web01) * (1 - flesh) * (1 - 0.45 * v) + 0.0005 * mott * flesh;
+    return { col, h, rough: Math.min(1, mix(rough, rough + 0.12, flesh)), metal: 0.02 };
   };
 }
 
@@ -240,8 +248,8 @@ export interface Painted {
 
 const MOUTH_DARK = srgb(0x231815);
 const NOSTRIL = srgb(0x1d1613);
-const SCAR = 0xe9cfc6;
-const REGROWN = 0xb9a7a0;
+const SCAR = 0xc9a390;
+const REGROWN = 0xb89c80;
 const EYE_RIM = srgb(0x15120f);
 
 interface ScarP {
@@ -384,8 +392,8 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
     if (markSide !== 0) {
       for (const pt of patches) {
         if (pt.side !== 0 && pt.side !== markSide) continue;
-        const e = 1 - ((s - pt.s) / pt.rs) ** 2 - ((up - pt.up) / pt.ru) ** 2 + 0.5 * (noise(s * 70, up * 9, 77) - 0.5);
-        const c = smooth(0, 0.22, e);
+        const e = 1 - ((s - pt.s) / pt.rs) ** 2 - ((up - pt.up) / pt.ru) ** 2 + 0.9 * (noise(s * 70, up * 9, 77) - 0.5);
+        const c = smooth(0, 0.3, e);
         if (c > reg) {
           reg = c;
           regCol = pt.col;
@@ -406,7 +414,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
       sk = f.skin.body(P);
       if (reg > 0 && regCol) {
         // new scales: paler, duller, a little sunken
-        const k = reg * 0.7;
+        const k = reg * 0.8;
         sk.col = mixC(sk.col, mulC(regCol, (0.72 + 0.4 * SC.id) * (1 - 0.3 * smooth(0.75, 1, SC.d)) * (1 - 0.35 * SC.under)), k);
         sk.rough = mix(sk.rough, 0.62, reg);
         sk.metal *= 1 - 0.7 * reg;
@@ -439,7 +447,8 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
         if (ad < lipW * 1.6) {
           const lip = smooth(lipW * 1.15, lipW * 0.55, ad);
           sk.col = mixC(sk.col, mulC(lipCol, 0.92 + 0.16 * noise(P.x * 300, P.y * 300, 4)), lip * 0.9);
-          sk.h = mix(sk.h, 0.0011 * (1 - (ad / (lipW * 1.15)) ** 2), lip);
+          sk.h = mix(sk.h, 0.0016 * (1 - (ad / (lipW * 1.15)) ** 2), lip);
+          sk.col = mulC(sk.col, 1 - 0.3 * smooth(lipW * 0.75, lipW * 1.2, ad) * smooth(lipW * 1.6, lipW * 1.25, ad));
           sk.rough = mix(sk.rough, 0.5, lip);
           sk.metal *= 1 - 0.8 * lip;
           const lw = Math.max(0.0012, P.px * 1.1);
@@ -460,9 +469,9 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
       // the eye socket: a low rim round the eyeball, dark underneath it
       const de = Math.hypot(s - eyeS, (q - eyeQ) * cHalf) / eyeR;
       if (de < 2) {
-        sk.col = mulC(sk.col, 1 - 0.35 * smooth(1.5, 1.0, de));
-        sk.col = mixC(sk.col, EYE_RIM, smooth(1.12, 0.95, de));
-        sk.h += eyeR * (0.16 * smooth(2, 1.3, de) * smooth(0.95, 1.25, de));
+        sk.col = mulC(sk.col, 1 + 0.22 * smooth(1.9, 1.5, de) * smooth(1.08, 1.3, de));
+        sk.col = mixC(sk.col, EYE_RIM, smooth(1.14, 0.98, de) * 0.9);
+        sk.h += eyeR * (0.2 * smooth(2, 1.4, de) * smooth(0.95, 1.3, de));
       }
     }
 

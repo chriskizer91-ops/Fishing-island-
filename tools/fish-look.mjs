@@ -1,7 +1,7 @@
 // Takes pictures of a fish model in the fish lab (lab/fish-lab.ts), and lays
 // them out on sheets next to the reference pictures.
 //
-//   node tools/fish-look.mjs <fish> [class ...] [view ...] [--swim | --hero]
+//   node tools/fish-look.mjs <fish> [class ...] [view ...] [--swim | --hero] [--size=WxH]
 //   node tools/fish-look.mjs all                   every registered fish
 //   node tools/fish-look.mjs lineup                all of them side by side, to scale
 //
@@ -40,6 +40,9 @@ if (!words.length) {
 }
 const which = words[0];
 const forced = flags.includes('--swim') ? 'swim' : flags.includes('--hero') ? 'hero' : undefined;
+// --size=3200x1280 makes the pictures asked for by name that many pixels (for a closer look at one view)
+const sizeFlag = flags.find((f) => f.startsWith('--size='));
+const forcedSize = sizeFlag ? sizeFlag.slice(7).split('x').map(Number) : undefined;
 
 const built = await esbuild.build({
   entryPoints: [join(root, 'lab/fish-lab.ts')],
@@ -81,7 +84,7 @@ const allViews = await page.evaluate(() => window.__lab.views);
 
 /** One picture: the lab follows the window, so the same page takes every shape. */
 async function shoot(kind, view, cls, detail, file, size) {
-  const [w, h] = size ?? sizeOf(view);
+  const [w, h] = size ?? forcedSize ?? sizeOf(view);
   await page.setViewportSize({ width: w, height: h });
   const r = await page.evaluate(([k, n, c, d]) => window.__lab.view(k, n, c ?? undefined, d ?? undefined), [kind, view, cls ?? null, detail ?? null]);
   if (r !== 'ok') {

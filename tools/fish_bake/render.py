@@ -32,9 +32,9 @@ const r = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antiali
 r.outputColorSpace = THREE.SRGBColorSpace;
 r.toneMapping = THREE.NoToneMapping;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('BG');
-const hemi = new THREE.HemisphereLight('#f4f1e8', '#4a4a52', 1.5); scene.add(hemi);
+const hemi = new THREE.HemisphereLight('#f4f1e8', '#8c857a', 1.5); scene.add(hemi);
 const key = new THREE.DirectionalLight('#fff4e0', 2.0); scene.add(key);
-const rim = new THREE.DirectionalLight('#b8c8ff', 0.8); scene.add(rim);
+const rim = new THREE.DirectionalLight('#fff6ea', 0.6); scene.add(rim);
 // The game's swimming flex (src/fish/kit.ts, WIGGLE_VERT), copied exactly: x along the body, head at +X.
 const uW = { value: new THREE.Vector4(0, 0, 0, 1) };
 const WIG = `
@@ -56,7 +56,7 @@ function addWiggle(m) {
   m.needsUpdate = true;
 }
 const LIGHTS = {   // key light direction (toward the light), in the view's own frame: x right, y up, z toward the camera
-  day: [[0.45, 0.8, 0.75], 2.0, 1.5, 0.8],
+  day: [[0.45, 0.8, 0.75], 2.0, 1.5, 0.6],
   overhead: [[0.0, 1.0, 0.15], 2.4, 1.1, 0.0],
   below: [[0.1, -1.0, 0.35], 2.4, 0.6, 0.0],
   behind: [[-0.3, 0.3, -1.0], 2.6, 0.7, 0.0],

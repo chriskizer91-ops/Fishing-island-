@@ -92,7 +92,7 @@ def resample(pts, step=1.0):
     return np.c_[np.interp(t, d, P[:, 0]), np.interp(t, d, P[:, 1])]
 
 
-def snap_curve(lum, pts, search=5, smooth=9):
+def snap_curve(lum, pts, search=5, smooth=25):
     """Move a hand-placed line onto the painted dark line next to it (each point slides along the line's
     normal to the darkest pixel within `search` px), then smooth it."""
     P = resample(pts, 1.0)
@@ -102,7 +102,7 @@ def snap_curve(lum, pts, search=5, smooth=9):
     offs = np.arange(-search, search + 0.5, 0.5)
     Q = P[:, None, :] + offs[None, :, None] * Nn[:, None, :]
     vals = L.bilinear(ls, Q[..., 0].ravel(), Q[..., 1].ravel()).reshape(Q.shape[:2])
-    vals += 0.4 * np.abs(offs)[None, :]                      # prefer staying close to the hand-placed line
+    vals += 1.2 * np.abs(offs)[None, :]                      # prefer staying close to the hand-placed line
     o = offs[np.argmin(vals, axis=1)]
     o = nd.uniform_filter1d(o, smooth, mode="nearest")
     return P + o[:, None] * Nn
@@ -197,12 +197,16 @@ def median_fin(P, lines, cols, side, embed, roi=None, extra=None):
     return beyond | emb, base
 
 
-def paired_fin(P, lines, roi, hue_max=30.5, cut=None, grow=1):
-    """A paired fin painted over the body: orange inside its box, plus whatever of it hangs below the belly."""
+def paired_fin(P, lines, roi, hue_max=30.5, cut=None, grow=1, outline=None):
+    """A paired fin painted over the body: orange inside its box (or, where its colour is too close to the
+    body's, an outline traced by hand), plus whatever of it hangs below the belly."""
     c, r = P.cols, P.rows
     R = poly(P.M.shape, roi)
     below = P.M & R & (r > lines.bot(c))
-    orange = P.M & R & (P.hs < hue_max)
+    if outline is not None:
+        orange = P.M & poly(P.M.shape, outline)
+    else:
+        orange = P.M & R & (P.hs < hue_max)
     m = below | orange
     if cut is not None:
         for cpoly in cut:
@@ -215,23 +219,23 @@ def paired_fin(P, lines, roi, hue_max=30.5, cut=None, grow=1):
 
 # ---------------------------------------------------------------- step 3: the skin under the fins
 
-def fill_skin(P, lines, holes, shifts=None, feather=3.0, protect=None):
+def fill_skin(P, lines, holes, shifts=None, feather=3.0, passes=3):
     """Repaint the body where `holes` (fins painted over it) hide it: each hidden pixel copies the pixel at the
     same height on the body (same fraction of the way from back line to belly line) a fixed distance along the
-    body. `shifts` = list of (column range, shift in px) to say where each hole copies from; otherwise the hole's
-    own width plus a margin, toward the side with less fin on it. Returns the repainted picture and a log."""
-    img = P.rgb.astype(np.float32).copy()
+    body. `shifts` = list of (column range, shift in px) to say where a hole copies from; otherwise the hole's
+    own width plus a margin, toward the side with less fin on it. Done in a few passes, so a hole that copies
+    from under another fin gets that fin's filled-in skin, not the fin. Returns the picture and a log."""
+    orig = P.rgb.astype(np.float32)
     lab, n = nd.label(holes)
-    log = []
-    cov = np.zeros(holes.shape, np.float32); src = np.zeros_like(img)
+    log, jobs = [], []
+    cov = np.zeros(holes.shape, np.float32)
     for k in range(1, n + 1):
         hk = lab == k
         rr, cc = np.nonzero(hk)
         D = None
-        if shifts:
-            for (a, b), d in shifts:
-                if a <= cc.mean() <= b:
-                    D = d
+        for (a, b), d in (shifts or []):
+            if a <= cc.mean() <= b:
+                D = d
         if D is None:
             w = cc.max() - cc.min() + 6
             best = None
@@ -242,25 +246,27 @@ def fill_skin(P, lines, holes, shifts=None, feather=3.0, protect=None):
                 t = (rr - lines.top(cc)) / np.maximum(lines.bot(cc) - lines.top(cc), 1)
                 r2 = lines.top(c2) + t * (lines.bot(c2) - lines.top(c2))
                 bad = holes[np.clip(r2.round().astype(int), 0, P.H - 1), np.clip(c2.round().astype(int), 0, P.W - 1)].mean()
-                if protect is not None:
-                    bad += protect[np.clip(r2.round().astype(int), 0, P.H - 1), np.clip(c2.round().astype(int), 0, P.W - 1)].mean()
                 if best is None or bad < best[0]:
                     best = (bad, d)
             D = best[1] if best else w
-        # the hole grown by the feather width, so the copy blends into the skin round it
         grown = nd.binary_dilation(hk, iterations=int(np.ceil(feather)) + 1)
         rr, cc = np.nonzero(grown)
         t = (rr - lines.top(cc)) / np.maximum(lines.bot(cc) - lines.top(cc), 1)
-        c2 = cc + D
+        c2 = (cc + D).astype(float)
         r2 = lines.top(c2) + t * (lines.bot(c2) - lines.top(c2))
-        s = L.bilinear(P.rgb.astype(np.float32), c2.astype(float), r2)
         din = nd.distance_transform_edt(~hk)[rr, cc]
         a = np.clip(1 - din / (feather + 1), 0, 1)
-        src[rr, cc] = s * a[:, None] + src[rr, cc] * (1 - a[:, None]) * (cov[rr, cc] > 0)[:, None]
-        cov[rr, cc] = np.maximum(cov[rr, cc], a)
+        take = a > cov[rr, cc]
+        cov[rr[take], cc[take]] = a[take]
+        jobs.append((rr[take], cc[take], c2[take], r2[take]))
         log.append((int(cc.mean()), int(D)))
-    img = img * (1 - cov[..., None]) + src * cov[..., None]
-    return np.clip(img, 0, 255).astype(np.uint8), log
+    cur = orig.copy()
+    for _ in range(passes):
+        src = np.zeros_like(orig)
+        for rr, cc, c2, r2 in jobs:
+            src[rr, cc] = L.bilinear(cur, c2, r2)
+        cur = orig * (1 - cov[..., None]) + src * cov[..., None]
+    return np.clip(cur, 0, 255).astype(np.uint8), log
 
 
 # ---------------------------------------------------------------- step 4: shapes
@@ -322,7 +328,12 @@ class Body:
 def loft_faces(n_rings, n_around, close_start=True, close_end=True):
     ids = np.arange(n_rings * n_around).reshape(n_rings, n_around)
     a = ids[:-1]; b = np.roll(ids[:-1], -1, 1); c = ids[1:]; d = np.roll(ids[1:], -1, 1)
-    F = np.r_[np.c_[a.ravel(), c.ravel(), b.ravel()], np.c_[b.ravel(), c.ravel(), d.ravel()]]
+    # the far half's quads are split along the other diagonal, so the far side is an exact mirror of his side
+    far = (np.arange(n_around) >= n_around // 2)[None].repeat(n_rings - 1, 0).ravel()
+    a, b, c, d = a.ravel(), b.ravel(), c.ravel(), d.ravel()
+    t1 = np.where(far[:, None], np.c_[a, c, d], np.c_[a, c, b])
+    t2 = np.where(far[:, None], np.c_[a, d, b], np.c_[b, c, d])
+    F = np.r_[t1, t2]
     extra = []
     nv = n_rings * n_around
     if close_start:
@@ -337,6 +348,14 @@ def orient_out(V, F, inside_pt_fn):
     if (np.einsum("ij,ij->i", fn, cen - inside_pt_fn(cen)) < 0).mean() > 0.5:
         F = F[:, [0, 2, 1]]
     return F
+
+
+def mirror_ring_index(n_rings, n_around):
+    """For a loft built by build_body: the index of each vertex's mirror twin on the other side."""
+    i, j = np.divmod(np.arange(n_rings * n_around), n_around)
+    mi = i * n_around + (n_around - j) % n_around
+    nv = n_rings * n_around
+    return np.r_[mi, nv, nv + 1]
 
 
 def build_body(body, xs, n_around):
@@ -438,27 +457,20 @@ def fin_sheet_game(mask, spacing, prof, sdf_px=None):
 
 
 def sheet_from_2d(p2, tri, is_out, origin_rc, prof):
-    """2D sheet (crop pixel coords) -> front and back faces in build units, outline points shared.
-    Returns V, F, mirror map (vertex -> its twin on the other face), canonical-face flags."""
+    """2D sheet (crop pixel coords) -> front (+z) and back (-z) faces in build units. The outline points sit at
+    the same place on both faces but are separate points, so each face keeps its own lighting at the edge.
+    Returns V, F and the mirror map (each point's twin on the other face)."""
     x = p2[:, 0] + origin_rc[1]; y = -(p2[:, 1] + origin_rc[0])
     h = np.where(is_out, 0.0, prof(np.full(len(x), 99.0), x, y, None))
     n = len(x)
-    inner = ~is_out
-    back = -np.ones(n, int); back[inner] = n + np.arange(inner.sum()); back[is_out] = np.nonzero(is_out)[0]
-    V = np.zeros((n + inner.sum(), 3))
-    V[:n] = np.c_[x, y, h]; V[n:] = np.c_[x[inner], y[inner], -h[inner]]
-    # the front should face +z
+    V = np.r_[np.c_[x, y, h], np.c_[x, y, -h]]
     Ff = tri.copy()
     fn = np.cross(V[Ff[:, 1]] - V[Ff[:, 0]], V[Ff[:, 2]] - V[Ff[:, 0]])
     flip = fn[:, 2] < 0
     Ff[flip] = Ff[flip][:, [0, 2, 1]]
-    Fb = back[Ff][:, [0, 2, 1]]
-    mirror = np.r_[back, np.nonzero(inner)[0]]
-    F = np.r_[Ff, Fb]
-    canon = np.r_[np.ones(len(Ff), bool), np.zeros(len(Fb), bool)]
-    twin = np.r_[np.arange(len(Ff)), np.arange(len(Ff))]
-    perm = np.r_[np.tile([0, 1, 2], (len(Ff), 1)), np.tile([0, 2, 1], (len(Fb), 1))]
-    return V, F, canon, twin, perm
+    Fb = (Ff + n)[:, [0, 2, 1]]
+    vm = np.r_[np.arange(n) + n, np.arange(n)]
+    return V, np.r_[Ff, Fb], vm
 
 
 # ---------------------------------------------------------------- step 5: painting
@@ -491,7 +503,7 @@ def detail_map(rgb, mask, s_small=1.0, s_big=5.0):
     return L.detail_map(rgb, mask, s_small, s_big)
 
 
-def even_light(rgb, mask, sigma, strength=0.5):
+def even_light(rgb, mask, sigma, strength=0.6):
     """A gentle evening-out of the broad painted light and dark: the brightness, blurred very widely inside
     the part, is pulled halfway (strength) toward the part's average. Fine detail and colour are kept."""
     Lm = np.maximum(rgb.astype(np.float32) @ np.array([0.3, 0.55, 0.15], np.float32), 4.0)

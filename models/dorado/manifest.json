@@ -1,0 +1,330 @@
+{
+ "species": "dorado",
+ "game_name": "Gilded River Dorado",
+ "real_fish": "golden dorado (Salminus brasiliensis)",
+ "method": "picture to sculpt to baked game model (tools/fish_bake)",
+ "note": "Lengths are proposals, snout to tail tips, waiting for the owner's word. Each GLB: one root node, then the named parts body, fin_dorsal, fin_adipose, fin_tail, fin_anal, fin_pelvic_l, fin_pelvic_r, fin_pectoral_l, fin_pectoral_r (l = his painted left side, r = the mirrored far side). Head toward +X, back up +Y, painted side toward -Z, metres, origin at the centre of the bounding box. No part has an offset of its own, so the game's swimming bend (by position along the body) moves fins and body together. Paired fins carry hinge_point and hinge_axis in their node extras, for flapping them. One 1024 px colour JPEG (q85) and one 1024 px normal map JPEG (q80), shared by all parts.",
+ "sizes": [
+  {
+   "id": "baby",
+   "name": "Gilded River Dorado (baby)",
+   "file": "baby.glb",
+   "length_m": 0.4,
+   "size_is_proposal": true,
+   "sculpt_triangles": 2782818,
+   "sculpt_parts": {
+    "body": 1706880,
+    "fin_dorsal": 172206,
+    "fin_adipose": 21218,
+    "fin_tail": 377242,
+    "fin_anal": 107664,
+    "fin_pelvic_l": 98100,
+    "fin_pelvic_r": 98100,
+    "fin_pectoral_l": 100704,
+    "fin_pectoral_r": 100704
+   },
+   "triangles": 8862,
+   "node_triangles": {
+    "body": 6080,
+    "fin_dorsal": 426,
+    "fin_adipose": 106,
+    "fin_tail": 800,
+    "fin_anal": 378,
+    "fin_pelvic_l": 230,
+    "fin_pelvic_r": 230,
+    "fin_pectoral_l": 306,
+    "fin_pectoral_r": 306
+   },
+   "kb": 586,
+   "size_m": [
+    0.4002,
+    0.1383,
+    0.0964
+   ],
+   "metres_per_picture_px": 0.000823,
+   "hinges": {
+    "fin_pectoral_l": {
+     "hinge_point": [
+      0.10029,
+      -0.03663,
+      -0.01938
+     ],
+     "hinge_axis": [
+      -0.47885,
+      -0.8779,
+      0.0
+     ],
+     "spread_deg": 34.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pectoral_r": {
+     "hinge_point": [
+      0.10029,
+      -0.03663,
+      0.01938
+     ],
+     "hinge_axis": [
+      -0.47885,
+      -0.8779,
+      0.0
+     ],
+     "spread_deg": 34.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pelvic_l": {
+     "hinge_point": [
+      0.00811,
+      -0.04321,
+      -0.00673
+     ],
+     "hinge_axis": [
+      -0.99944,
+      -0.03331,
+      0.0
+     ],
+     "spread_deg": 28.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pelvic_r": {
+     "hinge_point": [
+      0.00811,
+      -0.04321,
+      0.00673
+     ],
+     "hinge_axis": [
+      -0.99944,
+      -0.03331,
+      0.0
+     ],
+     "spread_deg": 28.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    }
+   },
+   "picture": "reference/dorado/baby.png",
+   "seconds": {
+    "sculpt_and_paint": 3,
+    "total": 7
+   },
+   "file_kb": 586,
+   "texture": {
+    "colour": "1024 px JPEG q85",
+    "normal": "1024 px JPEG q80",
+    "note": "his side and the far side share the same texture (mirror)"
+   }
+  },
+  {
+   "id": "adult",
+   "name": "Gilded River Dorado (adult)",
+   "file": "adult.glb",
+   "length_m": 0.8,
+   "size_is_proposal": true,
+   "sculpt_triangles": 2728956,
+   "sculpt_parts": {
+    "body": 1680960,
+    "fin_dorsal": 138244,
+    "fin_adipose": 15220,
+    "fin_tail": 451180,
+    "fin_anal": 120076,
+    "fin_pelvic_l": 62314,
+    "fin_pelvic_r": 62314,
+    "fin_pectoral_l": 99324,
+    "fin_pectoral_r": 99324
+   },
+   "triangles": 8770,
+   "node_triangles": {
+    "body": 6080,
+    "fin_dorsal": 388,
+    "fin_adipose": 114,
+    "fin_tail": 764,
+    "fin_anal": 412,
+    "fin_pelvic_l": 212,
+    "fin_pelvic_r": 212,
+    "fin_pectoral_l": 294,
+    "fin_pectoral_r": 294
+   },
+   "kb": 652,
+   "size_m": [
+    0.8004,
+    0.2748,
+    0.194
+   ],
+   "metres_per_picture_px": 0.000978,
+   "hinges": {
+    "fin_pectoral_l": {
+     "hinge_point": [
+      0.20176,
+      -0.06015,
+      -0.04535
+     ],
+     "hinge_axis": [
+      -0.36245,
+      -0.932,
+      0.0
+     ],
+     "spread_deg": 34.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pectoral_r": {
+     "hinge_point": [
+      0.20176,
+      -0.06015,
+      0.04535
+     ],
+     "hinge_axis": [
+      -0.36245,
+      -0.932,
+      0.0
+     ],
+     "spread_deg": 34.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pelvic_l": {
+     "hinge_point": [
+      0.01789,
+      -0.08264,
+      -0.01867
+     ],
+     "hinge_axis": [
+      -0.99917,
+      -0.04078,
+      0.0
+     ],
+     "spread_deg": 28.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pelvic_r": {
+     "hinge_point": [
+      0.01789,
+      -0.08264,
+      0.01867
+     ],
+     "hinge_axis": [
+      -0.99917,
+      -0.04078,
+      0.0
+     ],
+     "spread_deg": 28.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    }
+   },
+   "picture": "reference/dorado/adult.png",
+   "seconds": {
+    "sculpt_and_paint": 3,
+    "total": 8
+   },
+   "file_kb": 652,
+   "texture": {
+    "colour": "1024 px JPEG q85",
+    "normal": "1024 px JPEG q80",
+    "note": "his side and the far side share the same texture (mirror)"
+   }
+  },
+  {
+   "id": "massive",
+   "name": "Gilded River Dorado (massive)",
+   "file": "massive.glb",
+   "length_m": 1.05,
+   "size_is_proposal": true,
+   "sculpt_triangles": 2847234,
+   "sculpt_parts": {
+    "body": 1728960,
+    "fin_dorsal": 121464,
+    "fin_adipose": 15694,
+    "fin_tail": 491958,
+    "fin_anal": 127434,
+    "fin_pelvic_l": 62886,
+    "fin_pelvic_r": 62886,
+    "fin_pectoral_l": 117976,
+    "fin_pectoral_r": 117976
+   },
+   "triangles": 8740,
+   "node_triangles": {
+    "body": 6080,
+    "fin_dorsal": 396,
+    "fin_adipose": 120,
+    "fin_tail": 766,
+    "fin_anal": 398,
+    "fin_pelvic_l": 212,
+    "fin_pelvic_r": 212,
+    "fin_pectoral_l": 278,
+    "fin_pectoral_r": 278
+   },
+   "kb": 684,
+   "size_m": [
+    1.0503,
+    0.355,
+    0.2833
+   ],
+   "metres_per_picture_px": 0.000841,
+   "hinges": {
+    "fin_pectoral_l": {
+     "hinge_point": [
+      0.25812,
+      -0.08119,
+      -0.06302
+     ],
+     "hinge_axis": [
+      -0.39873,
+      -0.91707,
+      0.0
+     ],
+     "spread_deg": 34.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pectoral_r": {
+     "hinge_point": [
+      0.25812,
+      -0.08119,
+      0.06302
+     ],
+     "hinge_axis": [
+      -0.39873,
+      -0.91707,
+      0.0
+     ],
+     "spread_deg": 34.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pelvic_l": {
+     "hinge_point": [
+      0.01455,
+      -0.11064,
+      -0.02504
+     ],
+     "hinge_axis": [
+      -0.99989,
+      -0.01492,
+      0.0
+     ],
+     "spread_deg": 28.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    },
+    "fin_pelvic_r": {
+     "hinge_point": [
+      0.01455,
+      -0.11064,
+      0.02504
+     ],
+     "hinge_axis": [
+      -0.99989,
+      -0.01492,
+      0.0
+     ],
+     "spread_deg": 28.0,
+     "note": "hinge where the fin joins the body; vertices are in the fish's own frame (no offset), so the game's swimming bend moves the fin with the body"
+    }
+   },
+   "picture": "reference/dorado/massive.png",
+   "seconds": {
+    "sculpt_and_paint": 4,
+    "total": 10
+   },
+   "file_kb": 684,
+   "texture": {
+    "colour": "1024 px JPEG q85",
+    "normal": "1024 px JPEG q80",
+    "note": "his side and the far side share the same texture (mirror)"
+   }
+  }
+ ]
+}
