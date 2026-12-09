@@ -64,6 +64,9 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #thumb { position: absolute; top: -5px; width: 44px; height: 44px; margin-left: -22px; left: 0; border-radius: 50%; background: var(--sand); border: 3px solid #3a2410; }
 #act { font: 700 20px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: #1c0d02; background: var(--accent); border: 2px solid var(--accent); border-radius: 10px; min-height: 62px; width: 150px; padding: 0 10px; cursor: pointer; touch-action: none; }
 #act.down { background: #ffb37a; }
+#chum { font: 700 16px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); background: var(--panel-solid); border: 2px solid var(--sea); border-radius: 10px; min-height: 62px; width: 92px; padding: 0 6px; cursor: pointer; pointer-events: auto; touch-action: none; }
+#chum[disabled] { opacity: 0.55; cursor: default; }
+#chum.off { display: none; }
 .sheet { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 26, 40, 0.35); }
 .sheet.on { display: flex; }
 .card { background: var(--panel-solid); border: 1px solid var(--panel-2); border-radius: 14px; width: min(560px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); }
@@ -116,12 +119,14 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
     <div id="slider" role="slider" tabindex="0" aria-label="Reel speed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"><div id="fill"></div><div id="thumb"></div></div>
     <div class="ends"><span>Stop</span><b>Reel speed</b><span>Fast</span></div>
   </div>
+  <button id="chum" type="button" title="Throw chum on the water to draw fish in (key C)">Chum</button>
   <button id="act" type="button">Hold to cast</button>
 </div>
 <div class="sheet" id="cardSheet"><div class="card"><canvas id="cardFish"></canvas><div class="pad" id="cardBody"></div></div></div>
 <div class="sheet" id="lostSheet"><div class="card"><div class="pad" id="lostBody"></div></div></div>
 <div class="sheet" id="panelSheet"><div class="card"><div class="pad" id="panelBody"></div></div></div>
 <div id="loading">Rigging the rod…</div>
+<script>/*__PICTURES__*/</script>
 <script>/*__APP__*/</script>
 </body>
 </html>

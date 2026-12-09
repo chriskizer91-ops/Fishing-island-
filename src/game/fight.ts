@@ -40,6 +40,8 @@ export interface Fight {
   sideT: number;
   /** Seconds since the strike. */
   time: number;
+  /** Seconds since it last saw the angler and bolted (for the words on screen); 0 = it has not. */
+  bolted: number;
   /** False when the fish is too heavy for the rod. */
   landable: boolean;
   result: FightResult;
@@ -60,20 +62,27 @@ export function fightStrength(oz: number, rodId: RodId): number {
 }
 
 /** The fish is hooked `dist0` metres out. */
-export function newFight(oz: number, rodId: RodId, dist0: number, rng: Rng): Fight {
-  const strength = fightStrength(oz, rodId);
+export function newFight(oz: number, rodId: RodId, dist0: number, rng: Rng, strength: number = fightStrength(oz, rodId)): Fight {
   return {
     oz, rod: rodId, strength,
     dist: dist0, dist0, maxDist: Math.min(86, dist0 + 20 + 10 * strength),
     tension: 0.15, stamina: 1,
     mood: 'rest', moodT: 1.4 + rng() * 1.5,
     side: rng() < 0.5 ? -1 : 1, sideT: 2,
-    time: 0, landable: canLand(rodId, oz), result: '',
+    time: 0, landable: canLand(rodId, oz), result: '', bolted: 0,
   };
 }
 
+/** A fish with more than this much of its strength left bolts when it comes within `BOLT_WITHIN` metres (more for a strong fish). */
+export const BOLT_ABOVE = 0.3;
+export const BOLT_WITHIN = 4;
+export const BOLT_STRENGTH = 0.33;
+/** The jolt of strain at the start of a run, for the strongest fish at full strength. */
+export const SURGE = 0.3;
 /** A fish this close is on the bank or in the boat (m). */
 export const LANDED_AT = 1.5;
+
+const surge = (st: number): number => clamp((st - BOLT_STRENGTH) / (1 - BOLT_STRENGTH), 0, 1);
 
 /** One step of the fight. `reel` is the slider: 0 stopped, 1 as fast as you can. */
 export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
@@ -91,12 +100,26 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
     } else if (f.mood === 'warn') {
       f.mood = 'run';
       f.moodT = (0.7 + 1.3 * st) * (0.4 + 0.6 * f.stamina);
+      // a run starts with a lunge: a jolt of strain, the harder the stronger the fish (ease off when it is about to run)
+      // (none from a fish that is nothing to this rod: the very first Baby cannot break the line however it is played)
+      if (f.landable) f.tension += SURGE * surge(st) * (0.4 + 0.6 * f.stamina);
       if (rng() < 0.6) f.side = -f.side;
       f.sideT = f.moodT + 1;
     } else {
       f.mood = 'rest';
       f.moodT = (1.8 + rng() * 2.2) * (1.6 - 0.5 * st) * (1 + (1 - f.stamina) * 0.9);
     }
+  }
+  // A fish with fight left in it will not be led to the bank: close in, it sees you and bolts. It has to be tired first.
+  if (f.bolted > 0) f.bolted += dt;
+  // (a fish that is nothing to this rod has no say in it: anyone can lead the very first Baby in)
+  if (f.landable && st > BOLT_STRENGTH && f.mood !== 'run' && f.stamina > BOLT_ABOVE && f.dist < BOLT_WITHIN + 5 * st) {
+    f.mood = 'run';
+    f.moodT = 0.9 + 1.5 * st;
+    f.bolted = dt;
+    f.tension += 0.5 * SURGE * surge(st);
+    if (rng() < 0.6) f.side = -f.side;
+    f.sideT = f.moodT + 1;
   }
   f.sideT -= dt;
   if (f.sideT <= 0) {

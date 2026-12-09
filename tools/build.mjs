@@ -1,6 +1,7 @@
 // Builds the game into one file: dist/fishing-island.html (everything inside it).
 // Run: node tools/build.mjs
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
@@ -16,8 +17,36 @@ const built = await esbuild.build({
   logLevel: 'warning',
 });
 const code = built.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const page = readFileSync(join(root, 'src/index.html'), 'utf8').replace('/*__APP__*/', () => code);
+
+// The picture fish: every species with no code-built model gets its quick picture model packed in
+// (tools/fish_bake/quick.py makes them from reference/; for_game.py makes the smaller copies the game uses).
+const coded = new Set(readdirSync(join(root, 'src/fish/species')).map((f) => f.replace(/\.ts$/, '')));
+let pictures = {};
+try {
+  const quick = join(root, 'dist/quick');
+  if (!existsSync(join(quick, 'manifest.json'))) {
+    console.log('making the quick picture models…');
+    execFileSync('python3', ['-I', join(root, 'tools/fish_bake/quick.py')], { stdio: 'inherit' });
+  }
+  const manifest = JSON.parse(readFileSync(join(quick, 'manifest.json'), 'utf8'));
+  const wanted = Object.keys(manifest).filter((f) => !coded.has(f));
+  execFileSync('python3', ['-I', join(root, 'tools/fish_bake/for_game.py'), ...wanted], { stdio: 'inherit' });
+  const url = (file, type) => `data:${type};base64,` + readFileSync(file).toString('base64');
+  for (const fish of wanted) {
+    pictures[fish] = manifest[fish].map(({ id, w, h, grid, thick, fills, flat }) => ({
+      id, w, h, grid, thick, fills, flat,
+      tex: url(join(root, 'dist/quick-game', fish, `${id}.webp`), 'image/webp'),
+      shape: url(join(quick, fish, `${id}.h.png`), 'image/png'),
+    }));
+  }
+} catch (e) {
+  pictures = {};
+  console.warn('NO PICTURE FISH in this build (only the code-built fish will be in it):', String(e.message ?? e).split('\n')[0]);
+}
+const packed = 'window.__PICTURE_FISH=' + JSON.stringify(pictures).replace(/</g, '\\u003c') + ';';
+
+const page = readFileSync(join(root, 'src/index.html'), 'utf8').replace('/*__PICTURES__*/', () => packed).replace('/*__APP__*/', () => code);
 mkdirSync(join(root, 'dist'), { recursive: true });
 const out = join(root, 'dist/fishing-island.html');
 writeFileSync(out, page);
-console.log('built', out, Math.round(page.length / 1024) + ' KB');
+console.log('built', out, Math.round(page.length / 1024) + ' KB', `(${Object.keys(pictures).length} picture fish packed in)`);

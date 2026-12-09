@@ -128,9 +128,19 @@ The demo lays the whole game open with nothing to earn first (`DECISIONS.md`, 22
 
 | Spot | Rod | Fish | Weights |
 |---|---|---|---|
-| The beach | Light rod | Peacock Bass, Bonefish, Snook | 2 oz to 10 lb |
-| The row boat | Boat rod | Dorado, Snook, Peacock Bass | 3 lb to 60 lb |
-| The sailboat | Big-game rod | Tarpon, Snook, Dorado | 25 lb to 220 lb |
-| The yacht | Fighting chair | Arapaima, Tarpon | 220 lb to 900 lb |
+| The beach | Light rod | Peacock Bass, Bonefish, Snook, Jack, Payara, Arowana | 2 oz to 10 lb |
+| The row boat (river) | Boat rod | Dorado, Payara, Arowana, Wolffish, Tambaqui, Ray, Shovelnose | 3 lb to 100 lb |
+| The sailboat | Big-game rod | Tarpon, Barracuda, Grouper, Catfish, Arapaima, Mahi, Sailfish | 25 lb to 350 lb |
+| The yacht | Fighting chair | Marlin, Shark, Arapaima, Grouper, Catfish, Tarpon | 220 lb to 2,000 lb |
 
 Every size in a spot's range is equally likely and the rod lands all of them. Sections 1 to 5 (the ladder, earning boats, places, Baby first, buying rods) are the rules of the full game and are set aside while a spot is being fished. In code: `src/game/trips.ts`.
+
+## 10. Reading the water (owner, 2026-12-09)
+- **Depth.** Small fish keep near the surface and are plain to see. The bigger a fish is for its spot, the deeper it keeps and the dimmer it looks. The shark keeps deepest of all. A fish comes up for the bait, on the line, or to chum.
+- **Chum.** Thrown along the aim line, about half a cast out. Fish whose home is within 34 m gather round it at the surface for 24 seconds, and up to two more swim in. It can be thrown again 30 seconds after the last throw.
+
+## 11. A harder fight (owner asked, 2026-12-09; the numbers are mine)
+- A fish with more than about a third of its strength left bolts when brought within a few metres. Tire it first.
+- A run starts with a jolt of strain, from nothing for a weak fish up to about a third of the bar for the strongest.
+- On the demo's spots, a fish's strength is set by its weight against the spot's heaviest fish, not against the rod's limit.
+- A fish that is nothing to the rod (the first 2 oz Baby on the cane pole) does neither: anyone can land it.

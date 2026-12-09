@@ -12,9 +12,9 @@
  */
 import * as THREE from 'three';
 import { CAST, castLanding, judgeCast } from './game/cast';
-import { disposeFish, fishLength, fishModel, prepareFish, wiggle } from './fish/kit';
+import { disposeFish, fishLength, fishModel, prepareFish, wiggle } from './view/models';
 import { place } from './game/places';
-import { NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
+import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
 import { trip, type TripId } from './game/trips';
 import { createAngler, createBoat, createFloat, createLine, createRowBoat, createYacht, type Boat } from './props';
 import { createRod, type RodModel } from './props/rod';
@@ -283,6 +283,7 @@ for (const id of ['cardSheet', 'lostSheet']) {
 addEventListener('keydown', (e) => {
   if (hud.busy) { if (e.code === 'Escape') hud.closePanel(); return; }
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) { if (session.phase === 'fight' && !landing) reelTo = 0; else down(); } }
+  else if (e.code === 'KeyC') chumNow = true;
   else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); keys.left = true; aimTo = null; }
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); keys.right = true; aimTo = null; }
   else if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (session.phase === 'fight') reelTo = 1; }
@@ -303,6 +304,42 @@ soundBtn.addEventListener('click', () => {
   sounds.click();
 });
 addEventListener('blur', () => { up(); released = false; pull = null; keys.left = keys.right = false; });
+
+// ---------------------------------------------------------------------------
+// Chum: a handful thrown on the water along the aim line. It draws the fish near it in and up to the surface.
+// ---------------------------------------------------------------------------
+let chumNow = false;
+const chumAt = new THREE.Vector3();
+const CHUM_BITS = 46;
+const chumPos = new Float32Array(CHUM_BITS * 3);
+const chumOff = Array.from({ length: CHUM_BITS }, () => {
+  const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 1.1;
+  return { x: Math.cos(a) * r, z: Math.sin(a) * r, p: Math.random() * 6.28 };
+});
+const chumGeo = new THREE.BufferGeometry();
+chumGeo.setAttribute('position', new THREE.BufferAttribute(chumPos, 3));
+const chumBits = new THREE.Points(chumGeo, new THREE.PointsMaterial({ color: 0xffc9a0, size: 0.13, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false }));
+chumBits.frustumCulled = false;
+chumBits.visible = false;
+chumBits.renderOrder = 6;
+world.scene.add(chumBits);
+function chumFrame(left: number): void {
+  chumBits.visible = left > 0 && !landing;
+  if (!chumBits.visible) return;
+  // the bits spread and drift, and thin out as the fish eat them
+  const age = CHUM.lasts - left, spread = 0.35 + 0.65 * Math.min(1, age / 2.5);
+  for (let i = 0; i < CHUM_BITS; i++) {
+    const o = chumOff[i];
+    const x = chumAt.x + o.x * spread + Math.sin(time * 0.6 + o.p) * 0.08, z = chumAt.z + o.z * spread + Math.cos(time * 0.5 + o.p) * 0.08;
+    const gone = i / CHUM_BITS > left / CHUM.lasts + 0.1;
+    chumPos[i * 3] = x;
+    chumPos[i * 3 + 1] = gone ? -999 : world.waterHeight(x, z) + 0.05;
+    chumPos[i * 3 + 2] = z;
+  }
+  (chumGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+  (chumBits.material as THREE.PointsMaterial).opacity = 0.9 * Math.min(1, left / 4);
+}
+hud.chumButton.addEventListener('click', () => { chumNow = true; });
 
 // ---------------------------------------------------------------------------
 // The landing: the one time the view comes down from above. The beaten fish
@@ -505,6 +542,7 @@ new ResizeObserver(fit).observe(canvas);
 
 const tip = new THREE.Vector3(), end = new THREE.Vector3(), tmp = new THREE.Vector3(), castFrom = new THREE.Vector3();
 let time = 0;
+let camHalf = 0, camX = 0;
 // the float's shadow on the water while it flies: how high it is shows in how far the shadow stands off
 const shade = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ color: 0x06202a, transparent: true, opacity: 0.4, depthWrite: false }));
 shade.rotation.x = -Math.PI / 2;
@@ -526,6 +564,7 @@ function words(): [string, Tone] {
     case 'bite': return ['Bite! Strike now', 'warn'];
     case 'fight':
       if (!f) return ['', ''];
+      if (f.mood === 'run' && f.bolted > 0 && f.bolted < 2.2) return s.reel > 0.45 ? ['It saw you and bolted. Ease off', 'danger'] : ['It saw you and bolted. Tire it out', 'warn'];
       if (f.mood === 'run') return s.reel > 0.45 ? ['It is running. Ease off', 'danger'] : ['It is running. Hold it there', 'warn'];
       if (f.mood === 'warn') return ['It is about to run', 'warn'];
       if (f.stamina <= 0.05) return ['It is beaten. Bring it in', 'safe'];
@@ -548,11 +587,12 @@ function frame(dt: number): void {
   if (pull && s.phase === 'aim') aimTo = pull.aim;
   const input: Input = quiet
     ? NO_INPUT
-    : { press: pressed, release: released, aimTo, aimTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), reelTo, reelTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), cast: castNow };
+    : { press: pressed, release: released, aimTo, aimTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), reelTo, reelTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), cast: castNow, chum: chumNow && s.phase === 'aim' && s.chumWait <= 0 ? castLanding(0.38, s.aim) : null };
   const events = stepSession(s, dt, input, Math.random);
   pressed = released = false;
   reelTo = null;
   castNow = null;
+  chumNow = false;
   if (s.phase !== 'aim' && s.phase !== 'charge') { aimTo = null; pull = null; }
 
   // the world, and the boat riding it
@@ -572,7 +612,17 @@ function frame(dt: number): void {
     else if (e === 'splash') { splash(sx(s.land.x), sz(s.land.y), 0.7); sounds.splash(0.5); }
     else if (e === 'bite') { splash(sx(s.land.x), sz(s.land.y), 0.5); sounds.bite(); }
     else if (e === 'hooked') sounds.strike();
-    else if (e === 'run' && s.target) { splash(sx(s.target.x), sz(s.target.y), 1.2); sounds.run(); sounds.splash(1); }
+    else if (e === 'run' && s.target) {
+      // a strong fish comes clear of the water when it runs; a weak one only boils at the surface
+      if (s.fight && s.fight.strength > 0.45 && Math.random() < 0.75) swimmers.leap(s.target.fish.id);
+      else splash(sx(s.target.x), sz(s.target.y), 1.2);
+      sounds.run();
+      sounds.splash(1);
+    } else if (e === 'chum' && s.chum) {
+      chumAt.set(sx(s.chum.x), 0, sz(s.chum.y));
+      for (let i = 0; i < 4; i++) splash(chumAt.x + (Math.random() - 0.5) * 1.4, chumAt.z + (Math.random() - 0.5) * 1.4, 0.25 + Math.random() * 0.2);
+      sounds.splash(0.5);
+    }
     else if (e === 'snapped' || e === 'spooled') sounds.snap();
     else if (e === 'landed' && s.landed) {
       sounds.splash(1.2);
@@ -591,7 +641,13 @@ function frame(dt: number): void {
   }
 
   // the fish
-  swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z), null, true, VIEW, dt);
+  swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z), null, { spread: VIEW, dt, floor: (x, z) => world.groundHeight(x, z) });
+  for (const sp of swimmers.splashes) {
+    if (landing) break;
+    splash(sp.x, sp.z, sp.size);
+    if (sp.size > 0.5) sounds.splash(Math.min(1.2, sp.size * 0.6));
+  }
+  swimmers.splashes.length = 0;
   swimmers.group.visible = !landing;
   marks(s);
 
@@ -673,10 +729,25 @@ function frame(dt: number): void {
   }
 
   // the camera: straight above, the angler near the bottom of the screen and the whole cast in view
-  const half = Math.max((CAST.far * VIEW + 0.8 + BEHIND) / 2, SIDE / camera.aspect);
-  const mid = BEHIND - half;
-  camera.position.set(0, feet + half / Math.tan((TOP_FOV * Math.PI) / 360), mid);
-  camera.lookAt(tmp.set(0, feet, mid));
+  // While a fish is on, it comes in close on the angler and the fish and follows them; with the float out it leans that way.
+  const whole = Math.max((CAST.far * VIEW + 0.8 + BEHIND) / 2, SIDE / camera.aspect);
+  let wantHalf = whole, wantX = 0;
+  if (fighting && s.target) {
+    const fx = sx(s.target.x), fz = -sz(s.target.y);
+    wantX = fx * 0.5;
+    wantHalf = Math.max((fz + 3.4 + BEHIND) / 2, whole * 0.42, (Math.abs(fx - wantX) + 2.2) / camera.aspect);
+  } else if (showFloat) {
+    wantX = landX * 0.35;
+    wantHalf = Math.max((-landZ + 5 + BEHIND) / 2, whole * 0.62, (Math.abs(landX - wantX) + 3) / camera.aspect);
+  }
+  wantHalf = Math.min(whole, wantHalf);
+  if (!camHalf) camHalf = whole;
+  camHalf += (wantHalf - camHalf) * Math.min(1, 1.8 * dt);
+  camX += (wantX - camX) * Math.min(1, 1.8 * dt);
+  const mid = BEHIND - camHalf;
+  camera.position.set(camX, feet + camHalf / Math.tan((TOP_FOV * Math.PI) / 360), mid);
+  camera.lookAt(tmp.set(camX, feet, mid));
+  chumFrame(s.chum ? s.chum.t : 0);
   if (landing) landingFrame(landing, dt, feet);
 
   // the words and the dials
@@ -685,6 +756,7 @@ function frame(dt: number): void {
   hud.strain(fighting, s.fight?.tension ?? 0, s.fight?.dist ?? 0);
   hud.reel(s.reel, s.phase === 'fight');
   hud.actionLabel(landing ? 'Skip' : ACTION[s.phase]);
+  hud.chum(!landing && (s.phase === 'aim' || s.phase === 'charge'), s.chumWait);
   card.update(dt);
   sounds.update(dt, fighting ? s.reel : 0, fighting ? s.fight?.tension ?? 0 : 0);
   world.render(landing ? closeCam : camera);

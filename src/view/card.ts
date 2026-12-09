@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { disposeFish, fishLength, fishModel, prepareFish, releaseFish, wiggle } from '../fish/kit';
+import { disposeFish, fishLength, fishModel, prepareFish, releaseFish, wiggle } from './models';
 import type { Fish } from '../game/catch';
 import { classId } from './swimmers';
 

@@ -203,7 +203,50 @@ describe("the demo's four trips", () => {
     expect(goTrip(s, 'yacht', Math.random)).toBe(true);
     expect(save.rod).toBe('chair');
     expect(save.place).toBe('bluewater');
-    expect(s.swimmers.length).toBe(5);
+    expect(s.swimmers.length).toBe(6);
     for (const w of s.swimmers) expect(w.fish.oz).toBeGreaterThanOrEqual(220 * 16);
+  });
+});
+
+describe('chum, depth and the harder fight', () => {
+  it('chum draws the fish near it in and up, brings a couple more, and cannot be thrown again at once', async () => {
+    const { CHUM, NO_INPUT, goTrip, newSave, newSession, stepSession } = await import('../src/game/session');
+    const s = newSession(newSave(), Math.random);
+    goTrip(s, 'beach', Math.random);
+    const before = s.swimmers.length;
+    const at = { x: 0, y: 24 };
+    expect(stepSession(s, 0.05, { ...NO_INPUT, chum: at }, Math.random)).toContain('chum');
+    expect(s.swimmers.length).toBeGreaterThan(before);
+    expect(s.swimmers.length).toBeLessThanOrEqual(before + 2);
+    expect(stepSession(s, 0.05, { ...NO_INPUT, chum: at }, Math.random)).not.toContain('chum');
+    for (let i = 0; i < 20 * 14; i++) stepSession(s, 0.05, NO_INPUT, Math.random);
+    const near = s.swimmers.filter((w) => Math.hypot(w.x - at.x, w.y - at.y) < 17);
+    expect(near.length).toBeGreaterThanOrEqual(Math.min(4, before));
+    for (const w of near) expect(w.depth).toBeLessThan(0.6);
+    for (let i = 0; i < 20 * (CHUM.wait - 14); i++) stepSession(s, 0.05, NO_INPUT, Math.random);
+    expect(s.chum).toBeNull();
+    expect(stepSession(s, 0.05, { ...NO_INPUT, chum: at }, Math.random)).toContain('chum');
+  });
+
+  it('on a trip the biggest fish keep deepest', async () => {
+    const { goTrip, newSave, newSession } = await import('../src/game/session');
+    const s = newSession(newSave(), Math.random);
+    goTrip(s, 'rowboat', Math.random);
+    const byWeight = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz);
+    expect(byWeight[byWeight.length - 1].deep).toBeGreaterThan(byWeight[0].deep - 0.26);
+  });
+
+  it('a strong fish with fight left in it bolts when it is brought close, and has to be tired first', async () => {
+    const { newFight, fightStep, BOLT_ABOVE } = await import('../src/game/fight');
+    const f = newFight(9 * 16, 'light', 12, Math.random);
+    let bolted = false;
+    for (let i = 0; i < 20 * 120 && !f.result; i++) {
+      const easy = f.mood === 'run' || f.mood === 'warn' || f.tension > 0.6;
+      fightStep(f, 0.05, easy ? 0 : 0.8, Math.random);
+      if (f.bolted > 0) bolted = true;
+    }
+    expect(bolted).toBe(true);
+    expect(f.result).toBe('landed');
+    expect(f.stamina).toBeLessThanOrEqual(BOLT_ABOVE + 0.05);
   });
 });

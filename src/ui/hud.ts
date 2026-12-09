@@ -63,6 +63,15 @@ export class Hud {
     this.slider.setAttribute('aria-valuenow', String(pct));
     this.slider.setAttribute('aria-disabled', String(!enabled));
   }
+  readonly chumButton = $<HTMLButtonElement>('chum');
+  /** The chum button: shown between casts, counting down until more can be thrown. */
+  chum(show: boolean, wait: number): void {
+    const b = this.chumButton;
+    b.classList.toggle('off', !show);
+    b.disabled = wait > 0;
+    const text = wait > 0 ? 'Chum ' + Math.ceil(wait) : 'Chum';
+    if (b.textContent !== text) b.textContent = text;
+  }
   actionLabel(text: string): void {
     if (this.action.textContent !== text) this.action.textContent = text;
   }

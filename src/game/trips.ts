@@ -34,10 +34,10 @@ export interface Trip {
 }
 
 export const TRIPS: Trip[] = [
-  { id: 'beach', name: 'The beach', from: 'On foot', place: 'home', rod: 'light', fish: ['bass', 'bonefish', 'snook'], fromOz: 2, underOz: 10 * OZ, count: 8 },
-  { id: 'rowboat', name: 'The row boat', from: 'Row boat', place: 'channel', rod: 'boat', fish: ['dorado', 'snook', 'bass'], fromOz: 3 * OZ, underOz: 60 * OZ, count: 7 },
-  { id: 'sailboat', name: 'The sailboat', from: 'Sailboat', place: 'mangroves', rod: 'biggame', fish: ['tarpon', 'snook', 'dorado'], fromOz: 25 * OZ, underOz: 220 * OZ, count: 6 },
-  { id: 'yacht', name: 'The yacht', from: 'Yacht', place: 'bluewater', rod: 'chair', fish: ['arapaima', 'tarpon'], fromOz: 220 * OZ, underOz: 901 * OZ, count: 5 },
+  { id: 'beach', name: 'The beach', from: 'On foot', place: 'home', rod: 'light', fish: ['bass', 'bonefish', 'snook', 'jack', 'payara', 'arowana'], fromOz: 2, underOz: 10 * OZ, count: 8 },
+  { id: 'rowboat', name: 'The row boat', from: 'Row boat', place: 'channel', rod: 'boat', fish: ['dorado', 'payara', 'arowana', 'wolffish', 'tambaqui', 'ray', 'shovelnose'], fromOz: 3 * OZ, underOz: 100 * OZ, count: 7 },
+  { id: 'sailboat', name: 'The sailboat', from: 'Sailboat', place: 'mangroves', rod: 'biggame', fish: ['tarpon', 'barracuda', 'grouper', 'catfish', 'arapaima', 'mahi', 'sailfish'], fromOz: 25 * OZ, underOz: 350 * OZ, count: 7 },
+  { id: 'yacht', name: 'The yacht', from: 'Yacht', place: 'bluewater', rod: 'chair', fish: ['marlin', 'shark', 'arapaima', 'grouper', 'catfish', 'tarpon'], fromOz: 220 * OZ, underOz: 2001 * OZ, count: 6 },
 ];
 
 const BY_ID = new Map(TRIPS.map((t) => [t.id, t]));

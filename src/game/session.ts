@@ -55,7 +55,15 @@ export interface Swimmer {
   t: number;
   home: { x: number; y: number };
   wander: { p: number; f: number; ax: number; ay: number };
+  /** The depth it keeps when nothing has its interest: small fish near the top, big fish down where they are hard to see. */
+  deep: number;
+  /** Its easy cruising speed, and how fast it is going now (m/s). */
+  cruise: number;
+  speed: number;
 }
+
+/** Chum: thrown on the water, it draws the fish near it in and up to the surface for a while. */
+export const CHUM = { lasts: 24, wait: 30, reach: 34 };
 
 export type Phase = 'aim' | 'charge' | 'fly' | 'wait' | 'bite' | 'fight' | 'card' | 'lost';
 export type LostWhy = 'spooked' | 'nothing' | 'missed' | 'snapped' | 'spooled' | 'tooHeavy';
@@ -97,6 +105,9 @@ export interface Session {
   landed: Landed | null;
   lost: Lost | null;
   clock: number;
+  /** Chum on the water and the seconds it has left, and the seconds until more can be thrown. */
+  chum: { x: number; y: number; t: number } | null;
+  chumWait: number;
 }
 
 /** The player's input for one frame. */
@@ -117,10 +128,12 @@ export interface Input {
    * and flick of a pointer, which sets its own power by how far the rod was drawn back.
    */
   cast?: { power: number; aim: number } | null;
+  /** Throw chum here (only between casts, and only when `chumWait` has run out). */
+  chum?: { x: number; y: number } | null;
 }
 export const NO_INPUT: Input = { press: false, release: false, aimTo: null, aimTurn: 0, reelTo: null, reelTurn: 0 };
 
-export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat';
+export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat' | 'chum';
 
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 /** Seconds the float is in the air: a short lob lands sooner than a long cast. */
@@ -132,7 +145,7 @@ const STRIKE_WINDOW = 1.4;
 export function newSession(save: Save, rng: Rng, modelled: (species: SpeciesId) => boolean = () => true): Session {
   const s: Session = {
     save, modelled, swimmers: [], phase: 'aim', t: 0, aim: 0, power: 0, powerDir: 1, land: { x: 0, y: 20 },
-    target: null, fight: null, reel: 0, landed: null, lost: null, clock: 0,
+    target: null, fight: null, reel: 0, landed: null, lost: null, clock: 0, chum: null, chumWait: 0,
   };
   fill(s, rng);
   return s;
@@ -145,16 +158,33 @@ function fill(s: Session, rng: Rng): void {
   const fish = s.save.trip ? fillTrip(trip(s.save.trip), rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, FISH_PER_SPOT, s.modelled);
   s.swimmers = fish.map((f, i) => {
     // spread through a fan in front of the angler, small fish nearer in
-    const big = bigness(f);
     const d = 13 + (i / Math.max(1, fish.length - 1)) * 30 + rng() * 8;
     const a = (rng() * 2 - 1) * 0.75;
-    const home = { x: Math.sin(a) * d, y: Math.cos(a) * d };
-    return {
-      fish: f, x: home.x, y: home.y, depth: 0.3 + 0.75 * big + rng() * 0.25, heading: rng() * Math.PI * 2,
-      mode: 'wander', alpha: 1, effort: 0.3, t: 0, home,
-      wander: { p: rng() * 6.28, f: 0.14 + rng() * 0.12, ax: 3.5 + rng() * 3.5, ay: 2 + rng() * 2.5 },
-    };
+    return swimmerOf(s, f, { x: Math.sin(a) * d, y: Math.cos(a) * d }, rng);
   });
+}
+
+function swimmerOf(s: Session, f: Fish, home: { x: number; y: number }, rng: Rng): Swimmer {
+  const deep = restDepth(s, f, rng);
+  return {
+    fish: f, x: home.x, y: home.y, depth: deep, heading: rng() * Math.PI * 2,
+    mode: 'wander', alpha: 1, effort: 0.3, t: 0, home,
+    wander: { p: rng() * 6.28, f: 0.14 + rng() * 0.12, ax: 3.5 + rng() * 3.5, ay: 2 + rng() * 2.5 },
+    deep, cruise: 1.5 + rng() * 1.1, speed: 1,
+  };
+}
+
+/**
+ * How deep a fish keeps: the small ones near the top where they are plain to see, the big ones well down, and the
+ * shark deepest of all, a shadow until it comes up for the bait. On a trip, "big" is by the trip's own weights.
+ */
+function restDepth(s: Session, f: Fish, rng: Rng): number {
+  let big = bigness(f);
+  if (s.save.trip) {
+    const t = trip(s.save.trip);
+    big = clamp(Math.log(f.oz / t.fromOz) / Math.log(t.underOz / t.fromOz), 0, 1);
+  }
+  return 0.3 + 0.75 * big + rng() * 0.25 + (f.species === 'shark' ? 0.9 : 0);
 }
 
 /** 0 for the lightest fish of a species, 1 for the heaviest it can be (bigger fish swim deeper and further out). */
@@ -174,8 +204,27 @@ function regrow(s: Session, species: SpeciesId, rng: Rng): void {
   for (const w of s.swimmers) {
     if (w === s.target || w.fish.species !== species || w.mode !== 'wander') continue;
     w.fish = rollFish(s.save.journal, species, rng, `${w.fish.id}:r`, boost);
-    w.depth = 0.3 + 0.75 * bigness(w.fish) + rng() * 0.25;
+    w.deep = w.depth = restDepth(s, w.fish, rng);
   }
+}
+
+/** Up to two more fish of this water, for chum to bring in (none once the water is crowded). */
+function newcomers(s: Session, rng: Rng): Fish[] {
+  const key = `${s.save.trip ?? s.save.place}:${s.save.visits}:c${Math.floor(s.clock)}`;
+  const all = s.save.trip ? fillTrip(trip(s.save.trip), rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, 2, s.modelled);
+  const room = (s.save.trip ? trip(s.save.trip).count : FISH_PER_SPOT) + 2 - s.swimmers.filter((w) => w.mode === 'wander').length;
+  // (a trip's fish take turns by species, so start the newcomers at a different one each time)
+  const from = all.length ? Math.floor(rng() * all.length) : 0;
+  return [all[from], all[(from + 1) % Math.max(1, all.length)]].filter((f): f is Fish => !!f).slice(0, clamp(room, 0, 2));
+}
+
+/**
+ * How hard a fish fights on a trip. A trip's rod is chosen to land everything there, so the rules' own measure (how
+ * near the fish is to the rod's limit) would make most of them easy: instead it is how big the fish is for that trip.
+ */
+function tripStrength(s: Session, oz: number): number | undefined {
+  if (!s.save.trip) return undefined;
+  return clamp(0.32 + 0.64 * Math.sqrt(oz / trip(s.save.trip).underOz), 0.05, 1);
 }
 
 /** The boat the player has earned so far. */
@@ -245,12 +294,40 @@ function moveSwimmers(s: Session, dt: number): void {
     const px = w.x, py = w.y;
     w.t += dt;
     let effort = 0.3;
+    let steered = false;
     if (w.mode === 'wander') {
-      const tx = w.home.x + Math.sin(s.clock * w.wander.f + w.wander.p) * w.wander.ax;
-      const ty = w.home.y + Math.cos(s.clock * w.wander.f * 0.8 + w.wander.p * 1.7) * w.wander.ay;
-      w.x += (tx - w.x) * Math.min(1, 1.2 * dt);
-      w.y += (ty - w.y) * Math.min(1, 1.2 * dt);
+      // It cruises toward a point that drifts about its home, turning no faster than a fish can; near the point it
+      // glides, and now and then it darts. Chum nearby draws it in to circle the chum, up at the surface.
+      const q = w.wander, c = s.chum;
+      const fed = !!c && Math.hypot(w.home.x - c.x, w.home.y - c.y) < CHUM.reach;
+      let tx = w.home.x + Math.sin(s.clock * q.f + q.p) * q.ax + Math.sin(s.clock * q.f * 2.3 + q.p * 3.1) * q.ax * 0.35;
+      let ty = w.home.y + Math.cos(s.clock * q.f * 0.8 + q.p * 1.7) * q.ay + Math.cos(s.clock * q.f * 1.9 + q.p * 0.6) * q.ay * 0.35;
+      if (fed && c) {
+        const a = q.p + s.clock * q.f * 2.2, r = 5 + (q.ax % 3) * 3;
+        tx = c.x + Math.cos(a) * r;
+        ty = c.y + Math.sin(a) * r;
+      }
+      const dx = tx - w.x, dy = ty - w.y, d = Math.hypot(dx, dy);
+      const dart = Math.sin(s.clock * 0.31 + q.p * 9.1) > 0.95;
+      let v = w.cruise * (0.6 + 0.4 * Math.sin(s.clock * 0.7 + q.p * 5));
+      if (d < 1.5) v *= 0.3;
+      if (fed) v *= 1.6;
+      if (dart) v = w.cruise * 3.2;
+      w.speed += (v - w.speed) * Math.min(1, 2.5 * dt);
+      if (d > 0.4) {
+        let da = Math.atan2(dy, dx) - w.heading;
+        while (da > Math.PI) da -= 2 * Math.PI;
+        while (da < -Math.PI) da += 2 * Math.PI;
+        const turn = (dart ? 4.5 : 1.7) * dt;
+        w.heading += clamp(da, -turn, turn);
+      }
+      w.x += Math.cos(w.heading) * w.speed * dt;
+      w.y += Math.sin(w.heading) * w.speed * dt;
+      const rest = fed ? 0.35 : w.deep + 0.1 * Math.sin(s.clock * 0.33 + q.p * 2);
+      w.depth += (rest - w.depth) * Math.min(1, 0.6 * dt);
       w.alpha = Math.min(1, w.alpha + dt);
+      effort = clamp(0.1 + 0.28 * (w.speed / w.cruise), 0.1, 1);
+      steered = true;
     } else if (w.mode === 'approach') {
       const dx = s.land.x - w.x, dy = s.land.y - w.y, d = Math.hypot(dx, dy);
       if (d > 0.9) {
@@ -271,9 +348,10 @@ function moveSwimmers(s: Session, dt: number): void {
       w.alpha = 0;
     } else if (w.mode === 'hooked' && s.fight) {
       const f = s.fight;
-      const a = s.aim + f.side * 0.12 * Math.min(1, f.dist / 20);
+      // it swings from side to side on the line, wider when it runs
+      const a = s.aim + f.side * (f.mood === 'run' ? 0.34 : 0.2) * Math.min(1, f.dist / 14);
       const tx = Math.sin(a) * f.dist, ty = Math.cos(a) * f.dist;
-      w.x += (tx - w.x) * Math.min(1, 4 * dt);
+      w.x += (tx - w.x) * Math.min(1, 1.8 * dt);
       w.y += (ty - w.y) * Math.min(1, 6 * dt);
       // it comes up as it tires and as it nears you
       const want = 0.25 + 0.9 * f.stamina * Math.min(1, f.dist / 15);
@@ -282,7 +360,9 @@ function moveSwimmers(s: Session, dt: number): void {
     }
     w.effort += (effort - w.effort) * Math.min(1, 5 * dt);
     let want: number | null = null;
-    if (w.mode === 'hooked' && s.fight) {
+    if (steered) {
+      /* it steers itself */
+    } else if (w.mode === 'hooked' && s.fight) {
       // running: away from you; resting: side-on, the way it is heading
       want = s.fight.mood === 'run' ? Math.atan2(1, Math.sin(s.aim) + s.fight.side * 0.5) : s.fight.side > 0 ? 0.2 : Math.PI - 0.2;
     } else {
@@ -304,6 +384,23 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
   s.clock += dt;
   s.t += dt;
   moveSwimmers(s, dt);
+  s.chumWait = Math.max(0, s.chumWait - dt);
+  if (s.chum && (s.chum.t -= dt) <= 0) s.chum = null;
+  if (input.chum && s.phase === 'aim' && s.chumWait <= 0) {
+    s.chum = { x: input.chum.x, y: input.chum.y, t: CHUM.lasts };
+    s.chumWait = CHUM.wait;
+    events.push('chum');
+    // and it brings a couple more in from further off
+    const more = newcomers(s, rng);
+    for (const f of more) {
+      const w = swimmerOf(s, f, { x: s.chum.x + (rng() * 2 - 1) * 5, y: s.chum.y + (rng() * 2 - 1) * 4 }, rng);
+      const side = rng() < 0.5 ? -1 : 1;
+      w.x = side * (30 + rng() * 12);
+      w.y = s.chum.y + 14 + rng() * 14;
+      w.alpha = 0;
+      s.swimmers.push(w);
+    }
+  }
 
   if (s.phase === 'aim' || s.phase === 'charge') {
     if (input.aimTo !== null) s.aim = input.aimTo;
@@ -368,7 +465,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       break;
     case 'bite':
       if (input.press && s.target) {
-        s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x, s.land.y), rng);
+        s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x, s.land.y), rng, tripStrength(s, s.target.fish.oz));
         s.target.mode = 'hooked';
         s.phase = 'fight';
         s.t = 0;
