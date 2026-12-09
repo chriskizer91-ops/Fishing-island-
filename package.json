@@ -1,0 +1,23 @@
+{
+  "name": "fishing-island",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "A fishing game: fish from an island and from a boat you build up. Runs in the browser. Everything is made in code.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "fish-look": "node tools/fish-look.mjs"
+  },
+  "dependencies": {
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/three": "0.186.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.63.0",
+    "typescript": "5.9.3",
+    "vitest": "5.0.3"
+  }
+}

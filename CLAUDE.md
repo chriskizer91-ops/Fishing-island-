@@ -1,0 +1,32 @@
+# Notes for Claude sessions in this repo
+
+## Who you're working with
+- The owner does not code. Explain in plain language: what you did, what it means for them, what to try. Keep replies short; put detail in `docs/`.
+- The owner designs the game and brings reference pictures and design notes. Their notes in `docs/` are decisions, not suggestions.
+
+## What this is
+A fishing game: fish from an island and from a boat you build up. Catch bigger fish, earn better boats. Runs in the browser, one HTML file per version (same approach as the owner's other games).
+
+## Rules
+- Everything in the game is made in code: models, textures, water, sky, sounds. No image, model or sound files are loaded by the game. The owner's fish pictures in `reference/` are for modelling from only.
+- Fish names in the game are the owner's invented names (`docs/WEIGHT-RULES.md`), not the real species' names.
+- Before sending the owner a build, run the checks and say plainly what passed, what failed and what you couldn't test.
+
+## Where things came from (the owner asked for code from two of their other games)
+- **Sandcastle Cays** (`chriskizer91-ops/sand`, branch `claude/confident-meitner-extr8v`, folder `sandcastle-cays/`): the sailboat game. Source for the fish builder, fishing rod and line, sea, sky, islands, sharks, dinghy, sloop and catamaran.
+- **Raft Simulation** (`chriskizer91-ops/atoms-games-`, branch `claude/zen-hypatia-okccjz`, folder `raft-simulation/`): the raft game. Source for the raft you build piece by piece, the shark, sea life, islands you sail to.
+- `docs/SOURCES.md` lists what has been brought over so far.
+
+## Layout
+- `src/fish/`: the fish kit. `kit.ts` builds a fish from a species description; `paintkit.ts` has the maths, colour and texture-painting helpers; each fish is one file in `species/`, added to the list in `species/index.ts`.
+- `lab/fish-lab.ts` and `tools/fish-look.mjs`: the fish lab. `node tools/fish-look.mjs <fish>` saves pictures of a model from every angle to `lab/output/`, plus one sheet with the reference picture on top.
+- `reference/`: the owner's pictures, one per species, named after the species file (`reference/arapaima.png`).
+- `docs/WEIGHT-RULES.md`: the owner's rules for catch weights, size classes and the journal.
+
+## Checks
+```
+npm ci
+npm run typecheck
+npm test
+node tools/fish-look.mjs all
+```
