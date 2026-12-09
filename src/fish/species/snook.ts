@@ -21,7 +21,7 @@
  * The pictures show the mouth a little open; the model keeps it closed, as a
  * swimming fish holds it, with the lower jaw still jutting past the upper.
  */
-import { fbm, hash, mix, mixC, mulC, noise3, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
+import { fbm, hash, mix, mixC, mulC, noise, noise3, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
 import type { BodyPoint, FinPainter, FinPoint, Skin, SpeciesDef } from '../form';
 import { finPaint, type FinLook } from '../skin';
 
@@ -44,12 +44,18 @@ export const SNOOK: SpeciesDef = {
     // =====================================================================
     // Back and belly heights at these stations, [baby, adult, massive]. Under the fins the
     // line is drawn on from either side, as it shows through the fin's base on the pictures.
-    const ST = [0, 0.012, 0.025, 0.04, 0.07, 0.1, 0.14, 0.18, 0.22, 0.26, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.74, 0.78, 0.8];
+    // The head: the lower jaw is the foremost point; the upper jaw starts behind it with a step in the
+    // top line (s 0.0135 .. 0.022), then the long, low, slightly dished brow climbs to the nape.
+    const ST = [0, 0.005, 0.01, 0.0135, 0.017, 0.022, 0.03, 0.04, 0.07, 0.1, 0.14, 0.18, 0.22, 0.26, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.74, 0.78, 0.8];
     const TOP: [number, number, number][] = [
-      [0.003, 0.003, 0.003],
-      [0.012, 0.012, 0.012],
-      [0.024, 0.027, 0.026],
-      [0.0317, 0.0364, 0.035],
+      [0.0015, 0.0015, 0.0015],
+      [0.0068, 0.0078, 0.0085],
+      [0.0074, 0.009, 0.0096],
+      [0.0125, 0.0142, 0.0102],
+      [0.0228, 0.0238, 0.0135],
+      [0.0258, 0.0285, 0.027],
+      [0.029, 0.0327, 0.0318],
+      [0.0317, 0.0364, 0.0359],
       [0.0414, 0.0461, 0.0447],
       [0.0539, 0.0584, 0.0566],
       [0.069, 0.0793, 0.0747],
@@ -70,9 +76,13 @@ export const SNOOK: SpeciesDef = {
       [0.0447, 0.0648, 0.0778],
     ];
     const BOT: [number, number, number][] = [
-      [-0.002, -0.002, -0.002],
-      [-0.0135, -0.013, -0.015],
-      [-0.0215, -0.019, -0.023],
+      [-0.0015, -0.0015, -0.0015],
+      [-0.0089, -0.0086, -0.0111],
+      [-0.0127, -0.0123, -0.0142],
+      [-0.0146, -0.0138, -0.0163],
+      [-0.0165, -0.0155, -0.0185],
+      [-0.019, -0.018, -0.0213],
+      [-0.0225, -0.0214, -0.0251],
       [-0.0273, -0.0252, -0.0292],
       [-0.0387, -0.0348, -0.0401],
       [-0.0468, -0.0418, -0.0473],
@@ -143,12 +153,14 @@ export const SNOOK: SpeciesDef = {
     /** The closed mouth: from just above the jutting lower jaw's tip, sloping down and back to its corner under the eye. */
     const mouthEndS = P(0.1, 0.092, 0.12);
     const mouthEndY = P(-0.009, -0.01, -0.009);
-    const mouthFrontY = P(0.004, 0.004, 0.005);
+    /** Where the upper jaw starts, behind the lower jaw's tip, and how high the mouth line is there. */
+    const jawStep = P(0.012, 0.012, 0.016);
+    const mouthFrontY = P(0.0068, 0.0084, 0.009);
     const mouthLine: Pts = [
-      [0.004, upOf(0.004, mouthFrontY)],
-      [0.02, upOf(0.02, mouthFrontY + 0.001)],
-      [0.045, upOf(0.045, mix(mouthFrontY, mouthEndY, 0.3))],
-      [0.5 * (0.045 + mouthEndS) + 0.008, upOf(0.5 * (0.045 + mouthEndS) + 0.008, mix(mouthFrontY, mouthEndY, 0.7))],
+      [jawStep, upOf(jawStep, mouthFrontY)],
+      [jawStep + 0.01, upOf(jawStep + 0.01, mouthFrontY - 0.0012)],
+      [0.04, upOf(0.04, mix(mouthFrontY, mouthEndY, 0.3))],
+      [0.5 * (0.04 + mouthEndS) + 0.006, upOf(0.5 * (0.04 + mouthEndS) + 0.006, mix(mouthFrontY, mouthEndY, 0.7))],
       [mouthEndS, upOf(mouthEndS, mouthEndY)],
     ];
     const mouthUp = spline(mouthLine);
@@ -214,23 +226,23 @@ export const SNOOK: SpeciesDef = {
     // Colours, measured on the pictures (a little lighter than the shaded edges there, as the game lights the model itself).
     const C = srgb;
     const BACK = C(P(0x3e3214, 0x302208, 0x261806));
-    const UPPER = C(P(0x645626, 0x604410, 0x4e3812));
-    const GOLD = C(P(0x948656, 0x94782e, 0x7c6636));
+    const UPPER = C(P(0x62521e, 0x64460c, 0x50380e));
+    const GOLD = C(P(0x9a8650, 0xa07c28, 0x86682e));
     const ABOVE = C(P(0xb8b4a6, 0xb4a47e, 0x9e8e6c));
-    const SILVER = C(P(0xc8c8ce, 0xc4c0be, 0xb0aca6));
-    const LOWER = C(P(0xdcdce0, 0xdcd6cc, 0xccc4b6));
-    const BELLY = C(P(0xeceae6, 0xece2d2, 0xe0d6c2));
+    const SILVER = C(P(0xc2c0c6, 0xbcb8bc, 0xaca8aa));
+    const LOWER = C(P(0xdcd6cc, 0xdccebc, 0xcec0aa));
+    const BELLY = C(P(0xeae2d4, 0xeadcc6, 0xdccdb4));
     /** Each scale's bright middle and the dark line round it, on the silver and on the gold. */
-    const SHINE = C(P(0xe2e6f4, 0xe2e2f0, 0xd2d2dc));
+    const SHINE = C(P(0xdcdcec, 0xdad6ea, 0xcac6d8));
     const SHINE_GOLD = C(P(0xd8c890, 0xe8c460, 0xc8a050));
-    const RIM = C(P(0x6c6656, 0x6a604e, 0x5a5242));
-    const RIM_BACK = C(P(0x3a3020, 0x34281a, 0x2a2014));
+    const RIM = C(P(0x5e5a64, 0x585260, 0x4a4450));
+    const RIM_BACK = C(P(0x2c2410, 0x261a08, 0x1e1406));
     const INK = C(0x141210);
     /** The scaled root of the tail, where the body runs into the fin: olive gold above, pale yellow below. */
     const ROOT_HIGH = C(P(0x9a8c58, 0x8c7430, 0x7a6430));
     const ROOT_LOW = C(P(0xccc49a, 0xc4ac68, 0xaa9a6a));
     /** How plainly the net of scale edges shows, and how much gold sparkles on the upper side. */
-    const net = P(0.45, 0.55, 0.6);
+    const net = P(0.75, 0.9, 0.95);
     const sparkle = P(0.55, 0.8, 0.5);
     // The head
     const HEAD_TOP = C(P(0x4a3e1c, 0x3a2c10, 0x2e220c));
@@ -238,36 +250,40 @@ export const SNOOK: SpeciesDef = {
     const CHEEK = C(P(0xdcd6ca, 0xe4dccc, 0xe0d8c6));
     const COVER = C(P(0xb4ac98, 0xb0a07e, 0x9c8c6c));
     const THROAT = C(P(0xd4cec4, 0xd6ccbc, 0xc4b8a4));
-    const LIPS = C(P(0xd8c8bc, 0xdcc0b0, 0xd4b4a2));
+    const LIPS = C(P(0xdcc6bc, 0xe0beb0, 0xd8b2a4));
     const PINK = C(P(0xd8a49c, 0xd89c94, 0xd8908a));
     const BONE_LINE = C(P(0x5c5240, 0x5a4c36, 0x4a3e2c));
+    const MAXILLA = C(P(0xb8a88e, 0xbc9a70, 0xaa8c68));
+    const LOWJAW = C(P(0xd8ccbc, 0xd8c8b4, 0xc8b8a2));
     const metalBase = P(0.22, 0.2, 0.18);
     const G = 900; // fineness of the grain
 
     // ---- the fins' colours ----
+    /** The olive the fins darken to at their bases and edges. */
+    const FIN_OLIVE = P(0xa8966a, 0x7a6224, 0x645022);
     const TAIL = snookFin(
-      { web: P(0xd2c282, 0xb89a3a, 0xa08636), ray: P(0xb0a060, 0x987a1c, 0x806a1c), base: P(0xa89a6a, 0x8c7a3c, 0x786634), edge: P(0xdcd2b0, 0xd0b058, 0xb89a50), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
-      { line: true, lineW: lineW * 0.8 },
+      { web: P(0xd2c282, 0xb89a3a, 0xa08636), ray: P(0xa09050, 0x86680e, 0x6e5a12), base: P(0xa89a6a, 0x8c7a3c, 0x786634), edge: P(0xdcd2b0, 0xd0b058, 0xb89a50), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
+      { line: true, lineW: lineW * 0.8, olive: FIN_OLIVE },
     );
     const ANAL = snookFin(
-      { web: P(0xdcc884, 0xe2ac2a, 0xcca030), ray: P(0xc8b45c, 0xc89010, 0xb08812), base: P(0xc8bc90, 0xd0a648, 0xbc9a4c), edge: P(0xe6dcbc, 0xf2cc72, 0xdcbc68), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
-      { spines: 3, until: 0.26, spineCol: P(0xe8e0c4, 0xf0d890, 0xe0c890) },
+      { web: P(0xdcc884, 0xe2ac2a, 0xcca030), ray: P(0xb8a248, 0xb07c08, 0x9a760a), base: P(0xc8bc90, 0xd0a648, 0xbc9a4c), edge: P(0xe6dcbc, 0xf2cc72, 0xdcbc68), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
+      { spines: 3, until: 0.26, spineCol: P(0xe8e0c4, 0xf0d890, 0xe0c890), olive: FIN_OLIVE },
     );
     const PELVIC = snookFin(
-      { web: P(0xe0c466, 0xe6b028, 0xd6a826), ray: P(0xc8ac48, 0xcc9408, 0xb88c0c), base: P(0xd0c49a, 0xdcbc70, 0xccb070), edge: P(0xeadcb0, 0xf8d47a, 0xeccc6c), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
-      { lead: 0.8, spineCol: P(0xeee6cc, 0xf6e0a0, 0xecd498) },
+      { web: P(0xe0c466, 0xe6b028, 0xd6a826), ray: P(0xb89c3c, 0xb48004, 0xa07808), base: P(0xd0c49a, 0xdcbc70, 0xccb070), edge: P(0xeadcb0, 0xf8d47a, 0xeccc6c), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
+      { lead: 0.8, spineCol: P(0xeee6cc, 0xf6e0a0, 0xecd498), olive: FIN_OLIVE },
     );
     const PECTORAL = snookFin(
-      { web: P(0xc4b482, 0xb09650, 0x947a42), ray: P(0xa89860, 0x8c7232, 0x765e2a), base: P(0xd0c8aa, 0xc8b484, 0xb4a078), edge: P(0xd8ccaa, 0xc8ac6c, 0xae9460), streak: 0.15, rayWide: 1.2, rayShow: 0.95 },
-      {},
+      { web: P(0xc4b482, 0xb09650, 0x947a42), ray: P(0x988850, 0x7a6024, 0x664e1e), base: P(0xd0c8aa, 0xc8b484, 0xb4a078), edge: P(0xd8ccaa, 0xc8ac6c, 0xae9460), streak: 0.15, rayWide: 1.2, rayShow: 0.95 },
+      { olive: FIN_OLIVE },
     );
     const SOFT = snookFin(
-      { web: P(0xcabd8e, 0xb89a4e, 0x9c864c), ray: P(0xa89a64, 0x917a30, 0x7a6630), base: P(0x9c8e60, 0x806a34, 0x6c5a30), edge: P(0xdcd2b4, 0xd2b468, 0xb89e60), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
-      {},
+      { web: P(0xcabd8e, 0xb89a4e, 0x9c864c), ray: P(0x988a54, 0x7e6622, 0x685424), base: P(0x9c8e60, 0x806a34, 0x6c5a30), edge: P(0xdcd2b4, 0xd2b468, 0xb89e60), streak: 0.15, rayWide: 1.3, rayShow: 0.95 },
+      { olive: FIN_OLIVE },
     );
     const SPINY = snookFin(
-      { web: P(0xd4cdb4, 0xc8b894, 0xae9e7a), ray: P(0xb0a070, 0x9c8450, 0x80704c), base: P(0x948660, 0x7c6a3a, 0x665634), edge: P(0xe0dac6, 0xd8ccac, 0xbcae8c), streak: 0.15, rayShow: 0 },
-      { spines: 9, until: 1, spineCol: P(0x8a7034, 0x6a4c14, 0x4c3818), spineLight: P(0xe8dcb0, 0xf0d88a, 0xc8b078) },
+      { web: P(0xeeebe0, 0xece6d6, 0xdcd4c0), ray: P(0xb0a070, 0x9c8450, 0x80704c), base: P(0xa89a70, 0x8c7840, 0x766238), edge: P(0xf2f0e8, 0xf0ece0, 0xe4dece), streak: 0.1, rayShow: 0, flesh: 0.1 },
+      { spines: 9, until: 1, spineCol: P(0x7a6024, 0x5c400c, 0x46300c), spineLight: P(0xd8c070, 0xd8b048, 0xb89848), olive: -1 },
     );
 
     // =====================================================================
@@ -314,8 +330,8 @@ export const SNOOK: SpeciesDef = {
       const tone = 0.88 + 0.22 * id + 0.08 * (fbm(lx * 1.5 + id * 31, sc.ly * 1.5 + id * 17, 33, 2) - 0.5);
       col = mulC(col, tone * (0.95 + 0.1 * grain));
       const mid = smooth(0.8, 0.2, d) * smooth(-0.7, 0.3, lx);
-      const shineCol = mixC(SHINE, SHINE_GOLD, smooth(0.0, 0.45, aj));
-      col = mixC(col, shineCol, mid * (0.18 + 0.2 * smooth(0.4, 0.9, cloud2 + 0.3 * id)) * (1 - 0.85 * smooth(0.3, 0.8, aj)));
+      const shineCol = mixC(mixC(SHINE, mulC(BELLY, 1.05), smooth(-0.45, -0.8, aj)), SHINE_GOLD, smooth(0.0, 0.45, aj));
+      col = mixC(col, shineCol, mid * (0.28 + 0.3 * smooth(0.4, 0.9, cloud2 + 0.3 * id)) * (1 - 0.7 * smooth(0.45, 0.9, aj)));
       // gold sparkle: a scale here and there on the upper side lit gold
       const spk = smooth(0.7, 0.85, hash(Math.floor(sc.cs * 500), Math.floor(sc.cup * 60 + 60), 91)) * smooth(0.65, 0.1, d) * smooth(0.05, 0.3, aj) * smooth(1.0, 0.7, aj);
       col = mixC(col, SHINE_GOLD, spk * sparkle * 0.6);
@@ -332,8 +348,8 @@ export const SNOOK: SpeciesDef = {
       const bright = smooth(1 - 4.5 * line, 1 - 2.6 * line, d) * smooth(1 - 1.6 * line, 1 - 2.4 * line, d) * smooth(-0.2, 0.4, lx);
       const rimK = net * (0.45 + 0.8 * smooth(0.25, 0.75, cloud2 + 0.35 * (id - 0.5)));
       const rimCol = mixC(RIM, RIM_BACK, smooth(0.2, 0.8, aj));
-      col = mixC(col, shineCol, bright * 0.2 * net);
-      col = mixC(col, rimCol, Math.min(1, rim * rimK * 0.7 * (1 - 0.4 * smooth(-0.7, -1, aj))));
+      col = mixC(col, shineCol, bright * 0.07 * net);
+      col = mixC(col, rimCol, Math.min(1, rim * rimK * mix(0.6, 0.85, smooth(0.1, 0.5, aj)) * (1 - 0.5 * smooth(-0.6, -1, aj))));
       col = mulC(col, 1 - 0.32 * net * sc.under);
 
       return {
@@ -374,97 +390,146 @@ export const SNOOK: SpeciesDef = {
     const head = (p: BodyPoint): Skin => {
       const { s, up: u, y } = p;
       const fine = smooth(0.0016, 0.0005, p.px);
+      const soft = Math.max(0.0006, p.px);
       const cloud = fbm(p.x * 30, (p.y + 0.5 * p.z) * 30, 5, 3);
       const cloud2 = fbm(p.x * 70 + 9, (p.y + 0.5 * p.z) * 70, 15, 3);
       const grain = noise3(p.x * G, p.y * G, p.z * G, 3);
       const edge = coverS(u);
       const pre = preop(u);
       const onCover = smooth(pre - 0.002, pre + 0.002, s);
-      // The mouth, worked in heights y: the line between the lips, a slightly open gap, a rolled lip above and
-      // below, and the long upper jaw bone above the top lip, ending in a rounded end past the corner.
-      const t = top(s);
-      const b = bottom(s);
-      const sc = Math.min(s, mouthEndS);
-      const yM = 0.5 * (top(sc) + bottom(sc)) + mouthUp(sc) * 0.5 * (top(sc) - bottom(sc));
-      const alongM = smooth(0, mouthEndS, s);
-      const toCorner = smooth(mouthEndS + 0.004, mouthEndS - 0.01, s) * smooth(0.0, 0.006, s);
+      const eyeUp = upOf(eyeS, eyeY);
+      const band = (x: number): number => smooth(-0.15, 0.1, x) * smooth(1.15, 0.9, x);
+      /** A thin line at distance d (body lengths) from its centre, w wide. */
+      const thin = (d: number, w: number): number => smooth(w + soft, Math.max(0, w - soft), Math.abs(d));
+
+      // ---- the mouth, worked in heights y ----
+      // The mouth line slants up from its corner under the eye to the front of the upper jaw, which sits
+      // behind the jutting lower jaw. Above it: the upper lip, then the long upper jaw bone (maxilla), a plate
+      // widening back to a rounded end past the corner. Below it: the thick lower lip and the lower jaw.
+      const sc = Math.min(Math.max(s, jawStep), mouthEndS);
+      const yM = cen(sc) + mouthUp(sc) * 0.5 * (top(sc) - bottom(sc));
+      const alongM = smooth(jawStep, mouthEndS, s);
+      const toCorner = smooth(mouthEndS + 0.003, mouthEndS - 0.006, s);
       const gh = mouthGap * (1 - 0.6 * alongM);
-      const LT = lipT * mix(1, 0.65, alongM);
+      const LT = lipT * mix(1, 0.6, alongM);
       const dy = y - yM;
       const tU = (dy - gh) / LT;
-      const tL = (-dy - gh) / (0.9 * LT);
-      const band = (x: number): number => smooth(-0.15, 0.1, x) * smooth(1.15, 0.9, x);
-      const upLip = band(tU) * toCorner * smooth(0.008, 0.02, s); // the upper lip starts behind the lower jaw's tip
+      const tL = (-dy - gh) / (1.5 * LT);
+      const upLip = band(tU) * toCorner * smooth(jawStep - 0.001, jawStep + 0.004, s);
       const lowLip = band(tL) * toCorner;
       const roll = Math.max(upLip * Math.sin(Math.PI * Math.min(1, Math.max(0, tU))), lowLip * Math.sin(Math.PI * Math.min(1, Math.max(0, tL))));
-      const lipCrease = Math.max(smooth(0.3, 0.0, Math.abs(tU - 1.05)) * smooth(0.008, 0.02, s), smooth(0.3, 0.0, Math.abs(tL - 1.05))) * toCorner;
-      const maxEnd = mouthEndS + 0.012 * hs;
-      const maxH = lipT * mix(0.6, 1.9, alongM ** 1.5);
-      const tX = (dy - gh - LT) / maxH;
-      const endRound = Math.max(0, tX - 0.3) ** 2 * 0.01;
-      const inMaxS = smooth(maxEnd + 0.002, maxEnd - 0.004, s + endRound) * smooth(0.012, 0.024, s);
-      const onMax = smooth(-0.2, 0.05, tX) * smooth(1.1, 0.9, tX) * inMaxS;
-      const maxLine = smooth(0.25, 0.04, Math.abs(tX - 1)) * inMaxS + smooth(0.003, 0.0008, Math.abs(s + endRound - maxEnd + 0.002)) * smooth(1.1, 0.8, tX) * smooth(-0.3, 0.1, tX);
-      // the lower jaw: its outline runs on from the lower lip, back and down to the throat; pale below it
-      const yCorner = 0.5 * (top(mouthEndS) + bottom(mouthEndS)) + mouthUp(mouthEndS) * 0.5 * (top(mouthEndS) - bottom(mouthEndS));
-      const yJ = s < mouthEndS ? yM - gh - LT : yCorner - 0.6 * LT - 0.3 * (s - mouthEndS);
-      const onJaw = smooth(yJ + 0.002, yJ - 0.008, y) * smooth(pre + 0.01, pre - 0.01, s);
+      const lipCrease = Math.max(thin(dy - gh - LT, 0.0005) * upLip, thin(-dy - gh - 1.5 * LT, 0.0005) * toCorner);
+      // the upper jaw bone
+      const maxEnd = mouthEndS + 0.017 * hs;
+      const lipTop = yM + gh + LT;
+      const maxTop = lipTop + hs * mix(0.004, 0.017, Math.pow(smooth(jawStep, maxEnd, s), 1.2));
+      const tX = (y - lipTop) / Math.max(1e-4, maxTop - lipTop);
+      // (its rear end is rounded, and hangs a little below the corner of the mouth)
+      const endS = maxEnd - 0.012 * hs * Math.pow(tX - 0.35, 2);
+      const inMaxS = smooth(endS + soft, endS - soft, s) * smooth(jawStep + 0.002, jawStep + 0.008, s);
+      const onMax = smooth(-0.9, -0.75, tX) * smooth(1.02, 0.96, tX) * inMaxS * (s > mouthEndS - 0.004 ? 1 : smooth(-0.05, 0.05, tX));
+      const maxRim = (thin(tX - 1, 0.07) * inMaxS + thin(s - endS, 0.0009) * smooth(1.05, 0.9, tX) * smooth(-0.95, -0.8, tX)) * smooth(jawStep + 0.002, jawStep + 0.01, s);
+      const maxLight = smooth(0.7, 0.85, tX) * smooth(0.95, 0.88, tX) * inMaxS;
+      // the lower jaw, down to the groove that parts it from the throat
+      const jawU = mix(-0.35, -0.74, smooth(0, 0.07, s)) - 0.06 * smooth(mouthEndS, mouthEndS + 0.05, s);
+      const jawEnd = mouthEndS + 0.035 * hs;
+      const onJaw = smooth(jawU - 0.03, jawU + 0.03, u) * smooth(-0.1, 0.2, tL) * smooth(jawEnd + 0.004, jawEnd - 0.01, s);
+      const jawLine = thin(u - jawU, 0.025) * smooth(jawEnd + 0.004, jawEnd - 0.006, s) * smooth(0.004, 0.015, s);
+      // the throat: pale folds of skin (the gill membranes) under the gill cover, running back
+      const inThroat = smooth(jawU + 0.02, jawU - 0.04, u) * smooth(0.04, 0.08, s) * smooth(edge + 0.002, edge - 0.004, s);
+      const fold = smooth(0.55, 0.95, 0.5 + 0.5 * Math.sin(((y - bottom(s)) / (0.0042 * hs)) * Math.PI * 2 + 3 * cloud)) * inThroat * fine;
 
-      // Colour: olive bronze on top, a golden band through the eye, a silver-white cheek, a pale throat.
+      // ---- colour ----
+      // dark gold-olive on top of the head, a golden band through the eye, a silver-white cheek, a pale throat
       const hh = u + 0.15 * (cloud - 0.5);
-      const eyeUp = upOf(eyeS, eyeY);
-      let col: C3 = mixC(THROAT, CHEEK, smooth(-0.9, -0.55, hh));
-      col = mixC(col, HEAD_GOLD, smooth(eyeUp - 0.5, eyeUp - 0.05, hh) * (0.8 + 0.3 * (cloud2 - 0.5)));
-      col = mixC(col, HEAD_TOP, smooth(eyeUp - 0.05, eyeUp + 0.35, hh));
-      col = mixC(col, BACK, smooth(0.75, 1, hh) * 0.6);
-      // the gill cover: duller silver gold with a golden upper part
-      col = mixC(col, mixC(COVER, HEAD_GOLD, smooth(-0.1, 0.5, hh)), onCover * smooth(-0.85, -0.5, hh) * smooth(0.95, 0.75, hh) * 0.75);
-      // a pale band along its free rear edge (the soft rim)
-      const nearEdge = smooth(edge - 0.012 * hs, edge - 0.004, s) * smooth(edge + 0.001, edge - 0.001, s);
-      col = mixC(col, mulC(CHEEK, 0.98), nearEdge * 0.65 * smooth(0.95, 0.6, u));
-      // the lips and jaw: pale, the lips faintly pink
-      col = mixC(col, LIPS, Math.max(onJaw * 0.55, onMax * 0.3));
-      col = mixC(col, mulC(LIPS, 0.8 + 0.3 * roll + 0.08 * (cloud2 - 0.5)), Math.max(upLip, lowLip) * 0.9);
-      col = mulC(col, 1 - 0.3 * lipCrease);
-      // the pink line across the cheek and gill cover (the Massive and the adult)
-      const pinkK = P(0.25, 0.6, 1);
-      const pl = Math.abs(y - (eyeY - 0.03 * hs + (s - preS) * 0.75));
-      const pink = smooth(0.003, 0.0008, pl) * smooth(preS - 0.012, preS + 0.004, s) * smooth(edge - 0.005, edge - 0.025, s) * (0.6 + 0.4 * cloud2);
-      col = mixC(col, PINK, pink * pinkK * 0.8);
+      let col: C3 = mixC(THROAT, CHEEK, smooth(-0.85, -0.5, hh));
+      col = mixC(col, HEAD_GOLD, smooth(eyeUp - 0.55, eyeUp - 0.1, hh) * (0.75 + 0.35 * (cloud2 - 0.5)));
+      col = mixC(col, HEAD_TOP, smooth(eyeUp - 0.1, eyeUp + 0.3, hh) * (0.9 + 0.2 * (cloud - 0.5)));
+      col = mixC(col, mulC(BACK, 0.9), smooth(0.7, 1, hh) * 0.7);
+      // in front of the eye the snout is dark down to the upper jaw bone
+      col = mixC(col, HEAD_TOP, smooth(eyeS - 0.6 * eyeR, eyeS - 2 * eyeR, s) * smooth(-0.2, 1.4, tX) * 0.8);
+      // the bony plate under the eye: gold over silver
+      const subOrb = smooth(eyeS + 0.8 * eyeR, eyeS - 0.5 * eyeR, s) * smooth(1.0, 1.6, tX) * smooth(eyeUp - 0.05, eyeUp - 0.35, u);
+      col = mixC(col, mixC(CHEEK, HEAD_GOLD, 0.45), subOrb * 0.7);
+      // the gill cover: duller silver gold, golden higher up
+      col = mixC(col, mixC(COVER, HEAD_GOLD, smooth(-0.15, 0.55, hh)), onCover * smooth(-0.8, -0.45, hh) * smooth(0.95, 0.75, hh) * 0.8);
+      // the soft rim of the gill cover: a pale band between the bony edge and the free edge
+      const boneEdge = edge - 0.011 * hs;
+      const rimBand = smooth(boneEdge - soft, boneEdge + 0.0015, s) * smooth(edge + 0.0005, edge - 0.0015, s) * smooth(0.97, 0.75, u);
+      col = mixC(col, mulC(CHEEK, 0.97), rimBand * 0.75);
       // the soft pinkish skin low on the rear edge of the gill cover
-      col = mixC(col, PINK, smooth(edge - 0.008, edge - 0.002, s) * smooth(0.0, -0.4, u) * smooth(-1, -0.75, u) * 0.4);
+      col = mixC(col, PINK, rimBand * smooth(0.1, -0.5, u) * 0.35);
+      // the throat
+      col = mixC(col, THROAT, inThroat * 0.7);
+      col = mulC(col, 1 - 0.14 * fold);
+      // the jaws and lips
+      col = mixC(col, LOWJAW, onJaw * 0.85);
+      col = mixC(col, mulC(MAXILLA, 0.92 + 0.16 * cloud2), onMax * 0.9);
+      col = mixC(col, mulC(CHEEK, 1.02), maxLight * 0.45);
+      col = mixC(col, mulC(LIPS, 0.82 + 0.28 * roll + 0.08 * (cloud2 - 0.5)), Math.max(upLip, lowLip) * 0.92);
+      // the lower jaw's tip, in front of the upper jaw: lip and jaw together
+      col = mixC(col, LIPS, smooth(jawStep + 0.002, jawStep - 0.004, s) * smooth(-0.6, 0.2, u) * 0.6);
+      // the pink line across the cheek and gill cover (strongest on the Massive)
+      const pinkK = P(0.25, 0.6, 1);
+      const pl = y - (eyeY - 0.03 * hs + (s - preS) * 0.75);
+      const pink = thin(pl, 0.0011) * smooth(preS - 0.012, preS + 0.004, s) * smooth(boneEdge - 0.002, boneEdge - 0.02, s) * (0.6 + 0.4 * cloud2);
+      col = mixC(col, PINK, pink * pinkK * 0.85);
 
       // small scales on the cheek and the gill cover
-      const onCheek = smooth(eyeS + 0.4 * eyeR, eyeS + 1.6 * eyeR, s) * smooth(-0.7, -0.4, u) * smooth(eyeUp + 0.1, eyeUp - 0.15, u) * (1 - onMax) * (1 - onJaw);
-      const scaled = Math.max(onCheek, onCover * smooth(-0.85, -0.6, u) * smooth(0.95, 0.75, u)) * fine;
+      const onCheek = smooth(eyeS + 0.4 * eyeR, eyeS + 1.6 * eyeR, s) * smooth(1.1, 1.6, tX) * smooth(eyeUp + 0.1, eyeUp - 0.15, u) * (1 - onJaw) * (1 - inThroat);
+      const scaled = Math.max(onCheek, onCover * smooth(-0.7, -0.5, u) * smooth(0.95, 0.75, u) * (1 - rimBand)) * fine;
       let hsr = 0;
       if (scaled > 0.01) {
-        const hsc = headScale(s, y, onCover > 0.5 ? 0.0062 : 0.0048);
+        const hsc = headScale(s, y, onCover > 0.5 ? 0.0058 : 0.0046);
         const rimW = Math.max(0.1, p.px / 0.006);
         const rimL = smooth(1 - 1.6 * rimW, 1 - 0.3 * rimW, hsc.d) * smooth(-0.5, 0.2, hsc.lx);
-        col = mulC(col, 1 + scaled * (0.1 * (hsc.id - 0.5) + 0.08 * smooth(0.7, 0.1, hsc.d) * smooth(-0.6, 0.4, hsc.lx)));
-        col = mixC(col, RIM, rimL * scaled * net * (0.35 + 0.35 * cloud2));
+        col = mulC(col, 1 + scaled * (0.12 * (hsc.id - 0.5) + 0.1 * smooth(0.7, 0.1, hsc.d) * smooth(-0.6, 0.4, hsc.lx)));
+        col = mixC(col, RIM, rimL * scaled * (0.45 + 0.35 * cloud2));
         hsr = scaled * (0.00035 * smooth(-0.8, 0.9, hsc.lx) * (1 - hsc.d * hsc.d) - 0.0002 * rimL);
       }
       col = mulC(col, (0.92 + 0.16 * cloud) * (0.95 + 0.1 * grain * fine));
 
-      // Structure: the curved bone in front of the gill cover (a lit ridge behind a dark groove), the groove round
-      // the upper jaw bone, the fold under the lower jaw, a groove along the rim of the gill cover, the head's ridges.
+      // ---- the bones' edges ----
+      // the curved bone in front of the gill cover: a double edge (a groove, a pale flange, a second groove)
       const inPre = smooth(-0.92, -0.75, u) * smooth(0.85, 0.6, u);
-      const dPre = s - pre;
-      const crease = smooth(0.0018, 0.0005, Math.abs(dPre + 0.001)) * inPre;
-      const ridge = smooth(0.005, 0.001, Math.abs(dPre - 0.0035)) * inPre;
-      const rimGroove = smooth(0.0016, 0.0004, Math.abs(s - (edge - 0.012 * hs))) * smooth(-0.9, -0.6, u) * smooth(0.9, 0.6, u);
-      const jawLine = smooth(0.0026, 0.0008, Math.abs(y - yJ)) * smooth(mouthEndS - 0.03, mouthEndS + 0.004, s) * smooth(pre - 0.004, pre - 0.03, s);
-      const growth = smooth(0.55, 0.9, 0.5 + 0.5 * Math.sin((edge - s) * 900 + 6 * cloud)) * onCover * smooth(edge - 0.003, edge - 0.03, s) * fine * 0.3;
-      col = mulC(col, 1 - 0.38 * crease - 0.32 * Math.min(1, maxLine) - 0.25 * jawLine - 0.3 * rimGroove - 0.06 * growth + 0.1 * ridge);
-      col = mixC(col, BONE_LINE, 0.3 * Math.min(1, maxLine + rimGroove));
+      const preW = 0.0065 * hs;
+      const crease = thin(s - pre, 0.0009) * inPre;
+      const crease2 = thin(s - pre - preW, 0.0007) * inPre * smooth(-0.85, -0.6, u);
+      const flange = smooth(pre, pre + 0.002, s) * smooth(pre + preW, pre + preW - 0.002, s) * inPre;
+      // the gill cover's double edge: the bone's groove, then the free edge
+      const inEdge = smooth(-0.9, -0.6, u) * smooth(0.95, 0.7, u);
+      const rimGroove = thin(s - boneEdge, 0.0009) * inEdge;
+      const edgeLine = thin(s - edge + 0.0008, 0.0006) * inEdge;
+      // the seam between the gill cover and the bone below it, curving back from the preopercle's foot
+      const subU = -0.5 + 0.25 * smooth(pre, edge, s);
+      const seam = thin(u - subU, 0.02) * smooth(pre + 0.004, pre + 0.012, s) * smooth(boneEdge, boneEdge - 0.008, s);
+      // growth lines on the gill cover, pores along the brow
+      const growth = smooth(0.55, 0.9, 0.5 + 0.5 * Math.sin((edge - s) * 900 + 6 * cloud)) * onCover * smooth(boneEdge - 0.002, boneEdge - 0.03, s) * fine * 0.3;
+      const pores = smooth(0.82, 0.9, noise(p.x * 420, p.y * 420, 77)) * smooth(eyeUp + 0.1, eyeUp + 0.4, u) * smooth(0.02, 0.05, s) * fine;
+      col = mixC(col, mulC(CHEEK, 1.05), flange * 0.35);
+      col = mulC(col, 1 - 0.42 * crease - 0.3 * crease2 - 0.38 * Math.min(1, maxRim) - 0.3 * jawLine - 0.4 * rimGroove - 0.3 * edgeLine - 0.15 * seam - 0.3 * lipCrease - 0.06 * growth - 0.25 * pores);
+      col = mixC(col, BONE_LINE, 0.3 * Math.min(1, maxRim + rimGroove + crease));
 
       return {
         col,
-        h: 0.00012 * grain * fine + hsr - 0.0008 * crease + 0.0006 * ridge - 0.0006 * Math.min(1, maxLine) - 0.0004 * jawLine - 0.0005 * rimGroove + 0.0004 * onMax + lipT * 0.16 * roll - 0.0005 * lipCrease - 0.00012 * growth,
-        rough: 0.42 + 0.2 * smooth(eyeUp - 0.2, eyeUp + 0.4, u) + 0.12 * Math.max(onJaw, onMax),
-        metal: mix(metalBase * 0.8, 0.03, Math.max(onJaw, onMax, smooth(0.4, 1, u))),
+        h:
+          0.00012 * grain * fine +
+          hsr -
+          0.0008 * crease -
+          0.0006 * crease2 +
+          0.0004 * flange -
+          0.0007 * Math.min(1, maxRim) +
+          0.0005 * onMax -
+          0.0005 * jawLine -
+          0.0007 * rimGroove -
+          0.0003 * seam +
+          lipT * 0.2 * roll -
+          0.0005 * lipCrease -
+          0.00012 * growth -
+          0.0001 * pores +
+          0.00006 * fold,
+        rough: 0.42 + 0.2 * smooth(eyeUp - 0.2, eyeUp + 0.4, u) + 0.1 * Math.max(onJaw, onMax),
+        metal: mix(metalBase * 0.8, 0.03, Math.max(onJaw, onMax, smooth(0.3, 0.9, u))),
       };
     };
 
@@ -482,7 +547,7 @@ export const SNOOK: SpeciesDef = {
       width,
       boxTop: [[0, 2.3], [0.1, 2.4], [0.22, 2.2], [0.35, 2.0], [0.6, 1.9], [tailBase, 1.9]],
       boxBelly: [[0, 2.3], [0.15, 2.4], [0.3, 2.3], [0.6, 2.1], [tailBase, 1.9]],
-      snout: { len: 0.03, round: 0.62 },
+      snout: { len: 0.007, round: 0.5 },
       tailBase,
 
       head: {
@@ -510,8 +575,8 @@ export const SNOOK: SpeciesDef = {
             edge: spiny,
             rake: 0.36,
             rays: 9,
-            thick: 0.005,
-            spines: { until: 1, n: 9, depth: 0.55 },
+            thick: 0.0028,
+            spines: { until: 1, n: 9, depth: 0.8 },
             paint: SPINY,
           },
           {
@@ -588,6 +653,8 @@ interface FinExtra {
   spineLight?: number;
   /** A pale, stout first ray (the pelvic's spine). */
   lead?: number;
+  /** Olive shading toward the base and the edge, brighter in the middle (a colour, or -1 for none). */
+  olive?: number;
   /** The tail: the black line runs on along the middle rays, thinning out. */
   line?: boolean;
   lineW?: number;
@@ -598,9 +665,16 @@ function snookFin(look: FinLook, x: FinExtra): FinPainter {
   const spineCol = srgb(x.spineCol ?? look.ray);
   const spineLight = srgb(x.spineLight ?? x.spineCol ?? look.edge);
   const INK = srgb(0x161411);
+  const OLIVE = x.olive === -1 ? null : srgb(x.olive ?? 0x6e5e2c);
   return (p: FinPoint): Skin => {
     const out = soft(p);
     let col = out.col;
+    if (OLIVE) {
+      const near = smooth(0.4, 0.0, p.v);
+      const far = smooth(0.78, 1.0, p.v);
+      col = mixC(col, OLIVE, 0.55 * near + 0.35 * far);
+      col = mulC(col, 1 + 0.1 * smooth(0.3, 0.5, p.v) * smooth(0.85, 0.65, p.v));
+    }
     let h = out.h;
     let rough = out.rough;
     const { u, v } = p;
@@ -612,13 +686,13 @@ function snookFin(look: FinLook, x: FinExtra): FinPainter {
         const k = Math.round(ph);
         const dd = ph - k;
         const daa = Math.max(p.du * (n / until), 0.025);
-        const w = mix(0.16, 0.06, v) * (0.85 + 0.3 * hash(k, 5, 17));
+        const w = mix(0.1, 0.035, v) * (0.85 + 0.3 * hash(k, 5, 17));
         const m = smooth(w + daa, Math.max(0, w - daa * 0.5), Math.abs(dd)) * Math.min(1, (2.2 * w) / (w + daa)) * (k > 0 && k < n + (until < 1 ? 1 : 0) ? 1 : 0);
         // a tube: dark at its sides, a bright line down its front half
         const across = dd / Math.max(1e-4, w);
         const lit = smooth(0.7, 0.0, Math.abs(across + 0.25));
-        const sc = mixC(mulC(spineCol, 0.85 + 0.25 * hash(k, 6, 17)), spineLight, lit * 0.55);
-        col = mixC(col, sc, m * 0.95);
+        const sc = mixC(mulC(spineCol, 0.85 + 0.25 * hash(k, 6, 17)), spineLight, lit * 0.4);
+        col = mixC(col, sc, m);
         h += 0.0011 * m * (1 - 0.5 * v);
         rough -= 0.12 * m;
       }
