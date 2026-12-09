@@ -20,10 +20,18 @@
 
 16. **The fish are built in code** (owner, 2026-12-09, after turning both trial fish around on the comparison page): "page size and how much better built in code looks, that's what we should go with", one model per species that changes with its size. This settles the question he raised about his sword method; decision 1 stands. The picture-bake trial stays in the repo for reference.
 17. **The catch card shows the real 3D fish, swimming**, beside its stats (owner, 2026-12-09).
-18. **Order of work** (owner, 2026-12-09): at least three species finished, then the game built far enough to place them and demo, then the full game. The three: Crimsonscale Arapaima (done), Sunspot Peacock Bass and Gilded River Dorado (my choice of the second and third: a small, a medium and a giant fish).
+18. **Order of work** (owner, 2026-12-09): at least three species finished, then the game built far enough to place them and demo, then the full game. The three, all done: Crimsonscale Arapaima, Sunspot Peacock Bass and Gilded River Dorado (my choice of the second and third: a small, a medium and a giant fish).
+
+19. **The first demo** (2026-12-09) has the three fish, the home island, the river channel and the lake, the raft and the small sailboat. Choices I made to get it playable, all open to change:
+    - Fish in the water are drawn bigger than life, and bigger still when far away, with a faint ring on the water over each one. The landing ring turns green when a fish would come to the bait and red when the float would land on top of it. The catch card shows the fish at its true proportions.
+    - The Places panel has two demo shortcuts that are not part of the game: borrow the small sailboat and the boat rod, and start over.
+    - The angler is the castaway figure from Raft Simulation: a ready-made figure, not one built from formulas like the fish.
+    - The class lengths of the Peacock Bass (0.20 to 0.72 m) and the Dorado (0.40 to 1.15 m) are the helpers' estimates for fish of those weights.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.
 - `WEIGHT-RULES.md` rule 5 says the Arapaima is the heaviest fish. With decision 8 the shark is heavier; the Arapaima stays the heaviest in the river. The owner's document has not been edited.
+- What the modelling helpers say the fish kit still lacks, for the remaining 17 fish: see-through fins, thin separate spines on spiny fins, an open mouth with teeth, whiskers, real relief on the head, and a builder of its own for the ray.
+- The big sailboat (the catamaran) is not brought over yet; the game shows the small sailboat in its place.
