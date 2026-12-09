@@ -39,7 +39,7 @@ export function shownLength(fish: Fish): number {
  * above the whole view is only a few boat-lengths across and the fish are what the player is there to see.
  */
 export function topLength(fish: Fish): number {
-  return Math.min(5.4, 2 + realLength(fish));
+  return Math.min(7, 2 + 1.1 * realLength(fish));
 }
 
 /**

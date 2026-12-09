@@ -50,7 +50,16 @@ const world = createWorld(renderer);
 // The top-down view
 // ---------------------------------------------------------------------------
 /** One metre of the rules is drawn this long: the whole cast (out to 58 m) fits the screen and the fish are big on it. */
-const VIEW = 0.25;
+let VIEW = 0.25;
+/**
+ * The further out you fish, the higher the view stands (the owner, 2026-12-09): close over the beach, high over the
+ * yacht, so the boat is small on a wide sea and the bigger fish have room. The whole cast still fills the screen.
+ */
+const HEIGHT: Record<TripId, number> = { beach: 0.8, rowboat: 1, sailboat: 1.3, yacht: 1.6 };
+let high = 1;
+/** When a fish is hooked the view swings down from straight above to look out over the angler's shoulder at it (degrees). */
+const FIGHT_TILT = 34;
+let tilt = 0;
 /** The hat and rod are drawn this much bigger than life from above (the fish have their own rule: `topLength`). */
 const ANGLER_SIZE = 1.5;
 /** Ground shown behind the angler, and the least water shown to each side of him (metres on screen). */
@@ -169,6 +178,9 @@ function arrive(): void {
   if (boat) world.scene.remove(boat.group);
   boat = null;
   const from = save.trip ?? 'beach';
+  high = HEIGHT[from];
+  VIEW = 0.25 * high;
+  camHalf = 0;
   if (from !== 'beach') {
     boat = from === 'rowboat' ? createRowBoat() : from === 'yacht' ? createYacht() : createBoat('sloop');
     boat.group.scale.setScalar(ANGLER_SIZE);
@@ -403,11 +415,16 @@ function startLanding(landed: Landed, feet: number): void {
   if (boat) {
     boat.group.updateWorldMatrix(true, true);
     for (; out < 9; out += 0.25) {
-      tmp.set(0.2, world.waterHeight(0.2, -out), -out).sub(closeCam.position);
-      const far = tmp.length();
-      ray.set(closeCam.position, tmp.normalize());
-      ray.far = far;
-      if (!ray.intersectObject(boat.group, true).length) break;
+      // (clear to either side as well, so the fish is not behind a rail)
+      let clear = true;
+      for (const side of [-0.45, 0.2, 0.85]) {
+        tmp.set(side, world.waterHeight(side, -out), -out).sub(closeCam.position);
+        const far = tmp.length();
+        ray.set(closeCam.position, tmp.normalize());
+        ray.far = far;
+        if (ray.intersectObject(boat.group, true).length) clear = false;
+      }
+      if (clear) break;
     }
     ray.far = Infinity;
   }
@@ -731,22 +748,27 @@ function frame(dt: number): void {
 
   // the camera: straight above, the angler near the bottom of the screen and the whole cast in view
   // While a fish is on, it comes in close on the angler and the fish and follows them; with the float out it leans that way.
-  const whole = Math.max((CAST.far * VIEW + 0.8 + BEHIND) / 2, SIDE / camera.aspect);
+  const behind = BEHIND * high;
+  const whole = Math.max((CAST.far * VIEW + 0.8 + behind) / 2, (SIDE * high) / camera.aspect);
   let wantHalf = whole, wantX = 0;
   if (fighting && s.target) {
     const fx = sx(s.target.x), fz = -sz(s.target.y);
     wantX = fx * 0.5;
-    wantHalf = Math.max((fz + 3.4 + BEHIND) / 2, whole * 0.42, (Math.abs(fx - wantX) + 2.2) / camera.aspect);
+    wantHalf = Math.max((fz + 3.4 + behind) / 2, whole * 0.42, (Math.abs(fx - wantX) + 2.2) / camera.aspect);
   } else if (showFloat) {
     wantX = landX * 0.35;
-    wantHalf = Math.max((-landZ + 5 + BEHIND) / 2, whole * 0.62, (Math.abs(landX - wantX) + 3) / camera.aspect);
+    wantHalf = Math.max((-landZ + 5 + behind) / 2, whole * 0.62, (Math.abs(landX - wantX) + 3) / camera.aspect);
   }
   wantHalf = Math.min(whole, wantHalf);
   if (!camHalf) camHalf = whole;
   camHalf += (wantHalf - camHalf) * Math.min(1, 1.8 * dt);
   camX += (wantX - camX) * Math.min(1, 1.8 * dt);
-  const mid = BEHIND - camHalf;
-  camera.position.set(camX, feet + camHalf / Math.tan((TOP_FOV * Math.PI) / 360), mid);
+  const mid = behind - camHalf;
+  // the swing down for a fight: the eye goes back and down round the middle of the view, which stays where it was
+  tilt += ((fighting ? 1 : 0) - tilt) * Math.min(1, 1.6 * dt);
+  const lean = (tilt * tilt * (3 - 2 * tilt) * FIGHT_TILT * Math.PI) / 180;
+  const far = camHalf / Math.tan((TOP_FOV * Math.PI) / 360);
+  camera.position.set(camX, feet + far * Math.cos(lean), mid + far * Math.sin(lean));
   camera.lookAt(tmp.set(camX, feet, mid));
   chumFrame(s.chum ? s.chum.t : 0);
   if (landing) landingFrame(landing, dt, feet);

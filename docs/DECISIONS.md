@@ -50,6 +50,8 @@
     - The very first Baby of the full game is exempt from all of this: anyone can still land it.
 26. **The river is clear jade green, not the colour of tea** (2026-12-09, from his "blue crystal clear beautiful" water). The old colours are noted in `src/world/world.ts`.
 
+27. **The view stands higher the further out you fish, and swings down when a fish is hooked** (owner, 2026-12-09). Close over the beach, then higher over the row boat, the sailboat and the yacht (0.8, 1, 1.3 and 1.6 times), so the boat is small on a wide sea and the bigger fish have room. When a fish is hooked the view swings from straight above to look out over the angler toward it (34 degrees), and swings back afterwards. The numbers are mine. In code: `HEIGHT` and `FIGHT_TILT` in `src/main.ts`.
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
