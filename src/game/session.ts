@@ -139,7 +139,7 @@ function fill(s: Session, rng: Rng): void {
     const a = (rng() * 2 - 1) * 0.75;
     const home = { x: Math.sin(a) * d, y: Math.cos(a) * d };
     return {
-      fish: f, x: home.x, y: home.y, depth: 0.45 + 0.9 * big + rng() * 0.3, heading: rng() * Math.PI * 2,
+      fish: f, x: home.x, y: home.y, depth: 0.3 + 0.75 * big + rng() * 0.25, heading: rng() * Math.PI * 2,
       mode: 'wander', alpha: 1, effort: 0.3, t: 0, home,
       wander: { p: rng() * 6.28, f: 0.14 + rng() * 0.12, ax: 3.5 + rng() * 3.5, ay: 2 + rng() * 2.5 },
     };

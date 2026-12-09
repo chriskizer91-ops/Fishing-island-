@@ -76,7 +76,9 @@ const markGeo = new THREE.RingGeometry(0.88, 1, 36);
 const markPool: THREE.Mesh[] = [];
 function marks(s: Session): void {
   const show = s.phase === 'aim' || s.phase === 'charge';
-  let chosen: unknown = null;
+  // while a fish is on, it alone keeps its ring, so it can be followed
+  const hooked = s.phase === 'fight' ? s.target : null;
+  let chosen: unknown = hooked;
   if (s.phase === 'charge') {
     const l = castLanding(s.power, s.aim);
     const j = judgeCast(l.x, l.y, s.swimmers);
@@ -92,7 +94,7 @@ function marks(s: Session): void {
       markPool.push(m);
     }
     const w = s.swimmers[i];
-    m.visible = show && !!w && w.alpha > 0.5;
+    m.visible = !!w && (show ? w.alpha > 0.5 : w === hooked);
     if (!m.visible || !w) continue;
     const far = Math.hypot(w.x, w.y);
     const on = w === chosen;

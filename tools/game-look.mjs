@@ -1,7 +1,7 @@
 // Opens the built game (dist/fishing-island.html) in a test browser, plays it
 // with a scripted player, and saves pictures of each step.
 //
-//   npm run build && node tools/game-look.mjs [laptop|phone] [--catches=N] [--place=lake] [--name=lake]
+//   npm run build && node tools/game-look.mjs [laptop|phone] [--catches=N] [--place=lake] [--lend=raft] [--name=lake]
 //
 // --place uses the demo's "Skip ahead" shortcut and goes there first. --name is
 // put in the pictures' file names.
@@ -63,8 +63,11 @@ const state = () => page.evaluate(() => {
 // let the first frames draw
 await page.waitForTimeout(3000);
 if (goTo) {
+  // --lend=raft borrows that boat (and the light rod) instead of the shortcut's sailboat
+  const lend = str('lend', '');
+  if (lend) await page.evaluate((boat) => { const g = window.__game; g.save.lent = boat; g.save.rod = 'light'; }, lend);
   await page.click('#openPlaces');
-  await page.click('#skipAhead');
+  if (!lend) await page.click('#skipAhead');
   await page.click(`[data-go="${goTo}"]`);
   await page.waitForTimeout(4000);
 }
