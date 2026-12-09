@@ -1,0 +1,57 @@
+# Ideas for mechanics (not agreed)
+
+The owner asked on 2026-12-09 for bait, and for "all the cool mechanics that could be in a fishing game". This is a list to pick from. Nothing here is a rule until he says so; agreed rules live in `GAME-RULES.md`.
+
+## Bait (the owner's idea, sketched out)
+He said: buy bait, catch bait, use smaller fish as bait, and caught bait should be better than bought bait.
+
+**The rod decides what you can land. The bait decides who bites.** That gives the player two things to think about on every cast.
+
+Three kinds of bait, each better than the last:
+
+| Bait | Where it comes from | Who takes it |
+|---|---|---|
+| **Bought bait**: worms, bread, shrimp | The shop on the home island. Cheap. | The small fish and most Babies. Enough to start the game. |
+| **Gathered bait**: fruit and nuts, crabs, beetles, a net of minnows | Free, found in the world: fruit under the flooded forest trees, crabs on the sand flats, a cast net thrown in the shallows. | Each is one species' favourite. Tambaqui eat fruit that falls in the water. Bonefish and Tarpon eat crabs. Arowana jump for beetles. |
+| **Live bait**: a small fish you caught yourself | Your own catch. Every small fish is a choice: sell it, or put it on the hook. | The hunters and the giants. The best bait in the game. |
+
+**Big fish want big bait.** This makes the fish into a food chain that follows the same weight ladder as the rods:
+
+| On the hook | Brings |
+|---|---|
+| A fish of a few ounces (a Baby Peacock Bass, a Bonefish) | Payara, Dorado, Wolffish, Snook, Jack, Barracuda |
+| A fish of a pound or two | Catfish, Shovelnose, Arapaima, Grouper, Tarpon, Sailfish |
+| A fish of five or ten pounds | The big Marlin and the big Shark |
+
+So the 2 oz bass you caught in the first minute is still useful at the end of the game: it is how you catch the thing that catches the Marlin.
+
+How it would work with the agreed rules:
+- You still see about eight fish and cast to the one you want. With its favourite bait it bites fast. With bait it tolerates it bites slowly. With the wrong bait it ignores you, and you learn something.
+- The journal could record each species' favourite bait once you find it out.
+- A bait fish was landed first, so it has already counted in the journal. Using it as bait changes nothing there.
+- Lures could be a later addition: never used up, but never a favourite.
+
+## Other mechanics worth having
+My picks for the first version are marked **(pick)**.
+
+**The catch itself**
+- **Each species fights its own way (pick).** Tarpon, Arowana and Marlin jump and can throw the hook. Catfish dive for sunken logs. The Ray sticks to the bottom. Payara shake their heads. The sailboat game already has a reel-in fight to build this on.
+- **The shark takes your fish (pick).** Fight a fish too long where sharks live and the shark may bite it in half. You land half a fish, worth half. The shark is already built in both of your games.
+- **The one that got away.** When a fish too heavy for your rod breaks the line, the journal keeps a "seen, not landed" entry with a shadow. It is the reason to buy the next rod.
+- **The weigh-in.** The catch card shows the scale needle swinging before it settles, so a personal best is a moment.
+- **Spooking fish.** Casting right on top of a fish, or sailing over it, scares it off. Bonefish on the flats are the nervous ones.
+
+**The world**
+- **Time of day and weather (pick).** Dawn and dusk bite best. Catfish feed at night. Both of your games already have day, night and weather.
+- **Signs on the water (pick).** Diving birds, swirls and jumping minnows show where fish are feeding, so finding a spot is a skill and not a menu.
+- **Ways of fishing by place.** A float from the shore, bait on the bottom for Catfish and Ray, and trolling: dragging a bait behind the sailboat in blue water for Mahi, Sailfish and Marlin. Trolling suits a game that already has sailing.
+- **Tides and seasons (later).** The flats flood and dry with the tide; the forest floods in the wet season.
+
+**The boat and the home island**
+- **Boat add-ons (pick).** You said a boat you build up. Each piece does a job: a rod holder for a second line, a bait well that keeps live bait alive, a cooler so fish sell fresh, a lantern for night fishing, outriggers for trolling. The raft game already builds a raft piece by piece.
+- **Orders from buyers (pick).** "The cook wants three Dorado." "The collector pays double for a Massive Arowana." It gives each trip a purpose and makes selling by weight and type more interesting.
+- **Trophies.** Mount your heaviest of each species on the wall of a hut on the home island.
+- **Keep or release.** Let a big fish go and it stays in that spot, a little heavier, for next time.
+
+## What I would build first
+Bait, fish that fight differently, the shark stealing fish, signs on the water, boat add-ons and buyers' orders. Together they give each trip a plan (what am I after, what bait does it want, where and when does it feed) and a risk (get it in before the shark does).

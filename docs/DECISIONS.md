@@ -17,5 +17,6 @@
 ## Open
 - **How the fish are made** (raised by the owner, 2026-12-09). He agreed to fish built in code (decision 1), then asked whether his sword method (a million-triangle sculpt painted from his picture, baked onto a light model) would be better. Both are on trial: the Crimsonscale Arapaima in code, the Gilded River Dorado by the picture method. He chooses after seeing them side by side. Decision 1 stands until then.
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
+- **Bait** (raised by the owner, 2026-12-09): he likes buying bait, catching bait, using smaller fish as bait, and caught bait being better than bought. Sketched in `IDEAS.md` with other mechanics to pick from. Nothing there is agreed yet.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.
 - `WEIGHT-RULES.md` rule 5 says the Arapaima is the heaviest fish. With decision 8 the shark is heavier; the Arapaima stays the heaviest in the river. The owner's document has not been edited.
