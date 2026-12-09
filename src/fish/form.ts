@@ -23,6 +23,38 @@
  *        back line. Marks, eyes, fins and mouths are placed with (s, up), so
  *        they stay put when a class makes the body deeper.
  * Lengths in metres appear only as each class's `length`.
+ *
+ * EXTRAS YOU CAN ASK FOR. Each is optional: leave it out and the fish is built
+ * exactly as before. `lab/kitdemo.ts` uses all of them; render it with
+ *   node tools/fish-look.mjs lab/kitdemo.ts adult plate jaw threeq mid swim-1
+ * (`jaw` is a close view of the head from in front and below).
+ *
+ *   An open mouth with teeth: `head.mouth.open` (see `OpenMouth`).
+ *     open: { gape: 22, inside: 0xb0605a, throat: 0x2a0e0e,
+ *             teeth: [{ jaw: 'upper', from: 0.012, to: 0.1, n: 11, len: [0.007, 0.004] },
+ *                     { jaw: 'lower', from: 0.02, to: 0.1, n: 10, len: [0.006, 0.0035] }],
+ *             fangs: [{ jaw: 'lower', at: 0.016, len: 0.026, width: 0.28, curve: 0.45, lean: 8 }] }
+ *     The lower jaw is cut free along `mouth.line` and turned down `gape` degrees about the
+ *     corner of the mouth, so draw the mouth line where the lips meet, front to corner. Teeth
+ *     are placed along that line in s (one row = `n` teeth each side). `gape: 0` keeps the mouth
+ *     shut; then give the teeth `inset` below 0 and `splay` below 0 so they stand on the
+ *     outside of the lips and show (the wolffish). The light 'swim' build keeps the open jaw
+ *     and the fangs but leaves out the rows of small teeth.
+ *   Whiskers: `head.barbels` (see `Barbel`), e.g. a pair from the corner of the mouth:
+ *     { at: [0.05, 0], len: 0.16, r: 0.0024, dir: [0.6, 0.1, 0.7], droop: 0.35, trail: 0.5, colour: 0x3a3a30, tip: 0xb0a890 }
+ *     and a single chin barbel: { at: [0.065, -1], centre: true, len: 0.045, r: 0.0017, dir: [0.3, -1, 0], colour: 0xd8d0c0 }.
+ *     They trail and sway as the fish swims. A whisker rooted on the lower jaw drops with it.
+ *   See-through fins: any fin's `opacity` (one number, or [base, edge]); and/or the painter's
+ *     own alpha, e.g. `finPaint({ ..., see: { web: 0.25, ray: 0.95, edge: 0.15 } })` for a
+ *     clear web between solid rays. A hand-written painter returns `alpha` in its `Skin`.
+ *     It is drawn as a fine dither (each screen pixel of the fin either drawn solid or left
+ *     out, against a fixed 4 x 4 pattern), so the fish still writes depth and needs no sorting,
+ *     under the water's surface too. Close up on a low-resolution screen the pattern can show
+ *     as a fine mesh; below about 0.3 the fin reads as clearly see-through.
+ *   Thin separate spines: `spines: { until: 1, n: 12, depth: 0.45, sharp: 0.8 }` on a median
+ *     fin, and paint them where the kit puts them (spine k at u = k * until / n), e.g. with
+ *     `finPaint({ ..., spines: { until: 1, n: 12, col: 0xd0d4c4 } })`.
+ *   Which scale: a body painter can read `p.scale.row` and `p.scale.col` (whole numbers).
  */
 import type { C3, Pts } from './paintkit';
 
@@ -78,7 +110,12 @@ export interface Form {
   back: Pts;
   /** Belly outline, [s, y] (y is negative below the axis). */
   belly: Pts;
-  /** Half the width seen from above, [s, half-width]. */
+  /**
+   * Half the width seen from above, [s, half-width], in body lengths like `back` and `belly`.
+   * It is HALF the full width. Species files usually write it as a share of the depth at that s
+   * (`k * (top(s) - bottom(s))`, see `bass.ts`): then k = 0.5 makes the body as wide as it is deep
+   * (round), 0.25 half as wide as deep (flat-sided).
+   */
   width: Pts;
   /**
    * How square the cross-section is along the body, [s, n], for the half above
@@ -110,6 +147,13 @@ export interface Form {
     /** The scaled body. `p.scale` is the scale this point is on. */
     body: (p: BodyPoint) => Skin;
   };
+  /**
+   * How it swims (optional). 'tail' (default): the body and tail sweep from side to side.
+   * 'ripple': a ray. Waves run from front to back along the edges of a flat disc (the wider a
+   * point is from the middle line, the more it rises and falls) and only the thin tail behind
+   * about s = 0.45 sways from side to side.
+   */
+  swim?: 'tail' | 'ripple';
   /** Trophy marks of this one fish: scars, regrown scales. Painted over the skin. */
   marks?: Mark[];
 }
@@ -131,7 +175,11 @@ export interface Head {
     lipColour: number;
     /** How deep the mouth line is cut in (body lengths). */
     cut: number;
+    /** An open mouth with teeth (optional; leave out for a shut mouth drawn as a line). See `OpenMouth`. */
+    open?: OpenMouth;
   };
+  /** Whiskers (barbels): thin tapering strands rooted on the head. Optional. See `Barbel`. */
+  barbels?: Barbel[];
   eye: {
     at: Spot;
     /** Radius, body lengths. */
@@ -145,6 +193,97 @@ export interface Head {
   nostrils: { at: Spot; r: number }[];
 }
 
+/**
+ * An open mouth. The lower jaw (everything below the mouth line, in front of
+ * its corner) is cut free along `mouth.line` and swung down about the corner
+ * of the mouth; the throat skin behind the corner stretches to follow. The
+ * gap is lined with a mouth cavity painted `inside`, darkening to `throat`.
+ * The upper jaw, snout and eye do not move.
+ *
+ * Draw the mouth line as for a shut mouth (from the front of the snout back to
+ * the corner): it becomes the edge of both lips. The kit's lip band
+ * (`lip`, `lipColour`) is painted along both edges, so keep `lip` small.
+ */
+export interface OpenMouth {
+  /** How far the lower jaw drops, in degrees. 0 = shut (the teeth can still show over the lips); 10 = parted; 25 = wide open. */
+  gape: number;
+  /** Colour of the inside of the mouth (gums, palate, tongue). */
+  inside: number;
+  /** Colour deep in the throat (default: `inside` much darker). */
+  throat?: number;
+  /** How far the cavity reaches in behind the lips, as a share of the mouth's length (default 0.8). */
+  depth?: number;
+  /** Rows of teeth along the jaws. */
+  teeth?: ToothRow[];
+  /** Single big teeth (one each side), e.g. the payara's two lower fangs. */
+  fangs?: Fang[];
+}
+
+/** What every tooth has: its shape and how it sits in the jaw. Lengths in body lengths. */
+export interface ToothShape {
+  /** Which jaw it grows from. Upper teeth point down, lower teeth up (before `lean` and `splay`). */
+  jaw: 'upper' | 'lower';
+  /** Width at the root, as a share of the length (default 0.4; 0.2 = a needle, 0.6 = a stubby cone). */
+  width?: number;
+  /** How much the tooth hooks back toward the throat along its length: 0 = straight, 1 = a strong hook (default 0.3). */
+  curve?: number;
+  /** Tilt in the side view, degrees: + toward the snout, - toward the throat (default 0: straight across the gap). */
+  lean?: number;
+  /** Tilt across, degrees: + leaning in toward the middle of the mouth, - leaning out over the lip (default 8). */
+  splay?: number;
+  /** How far inside the lip edge the root stands, body lengths (default 0.4 x the root's width). Negative = on the outside of the lip. */
+  inset?: number;
+  /** Colour (default ivory 0xece4cc). The root is tinted with the mouth's `inside` colour and the tip is a little see-through-pale. */
+  colour?: number;
+}
+
+/** A row of teeth along one jaw, mirrored on both sides. */
+export interface ToothRow extends ToothShape {
+  /** Where the row runs, in s along the mouth line (front first). */
+  from: number;
+  to: number;
+  /** Teeth in the row on EACH side. */
+  n: number;
+  /** Tooth length, body lengths: one number, or [at the front of the row, at the back]. */
+  len: number | [number, number];
+  /** How uneven the row is (lengths and spacing), 0..1 (default 0.25). */
+  jitter?: number;
+}
+
+/** One big tooth each side. */
+export interface Fang extends ToothShape {
+  /** Where it stands, in s along the mouth line. */
+  at: number;
+  /** Length, body lengths. */
+  len: number;
+}
+
+/**
+ * A whisker (barbel): a thin tapering strand rooted on the head that trails
+ * and sways a little as the fish swims. Mirrored on both sides unless
+ * `centre` is set.
+ */
+export interface Barbel {
+  /** Where its root is on the head, [s, up]. With `centre` only `s` and `up` = -1 (chin) or +1 (snout top) make sense. */
+  at: Spot;
+  /** A single barbel on the middle line (under the chin) instead of a pair. */
+  centre?: boolean;
+  /** Length along the strand, and radius at the root, body lengths. It tapers to a fine rounded tip. */
+  len: number;
+  r: number;
+  /** Which way it leaves the head: [back, up, out from the body], as for paired fins (any length). */
+  dir: [number, number, number];
+  /** How much it bends down under its own weight along its length: 0 = stiff and straight, 1 = hangs (default 0.3). */
+  droop?: number;
+  /** How much it curves back toward the tail along its length, 0..1 (default 0.2). */
+  trail?: number;
+  /** Colour at the root, and at the tip (default: the root colour, lighter). */
+  colour: number;
+  tip?: number;
+  /** How much it sways when the fish swims: 0 = rigid, 1 = usual (default 1). */
+  sway?: number;
+}
+
 /** What a fin is painted like. `finPaint` (in skin.ts) makes one from colours. */
 export type FinPainter = (p: FinPoint) => Skin;
 
@@ -154,6 +293,13 @@ interface FinCommon {
   /** Half the thickness at its fleshy base, body lengths. It tapers to a thin edge. */
   thick: number;
   paint: FinPainter;
+  /**
+   * See-through fin (optional; default solid). 0 = invisible .. 1 = solid. One number for the
+   * whole fin, or [at the base, at the free edge]. Multiplies the painter's own `alpha` (see
+   * `Skin.alpha`, and `finPaint`'s `see` for clearer web between the rays). Drawn by fine
+   * dithering, so the fish still hides what is behind it in depth order (see the top of this file).
+   */
+  opacity?: number | [number, number];
 }
 
 export interface MedianFin extends FinCommon {
@@ -170,8 +316,14 @@ export interface MedianFin extends FinCommon {
   edge: Pts;
   /** How much the rays lean back: 0 = upright, 0.5 = strongly swept. */
   rake: number;
-  /** Notches between hard spines over the front share of the fin. */
-  spines?: { until: number; n: number; depth: number };
+  /**
+   * Notches between hard spines over the front share `until` of the fin: `n` spines, the
+   * edge dipping `depth` (a share of the height) between them. With `sharp` (0..1) each spine
+   * is a thin spike standing above a membrane that dips in a curve between spines, on a mesh
+   * fine enough to show every spine (close-up build); 1 = needle spikes, 0.5 = slim points.
+   * Without `sharp` the notches are soft waves (a saw edge when there are many).
+   */
+  spines?: { until: number; n: number; depth: number; sharp?: number };
 }
 
 export interface TailFin extends FinCommon {
@@ -237,6 +389,8 @@ export interface Skin {
   rough: number;
   /** 0 = skin or bone, 1 = polished metal. Fish scales: about 0.2 to 0.5. */
   metal: number;
+  /** Fins only: how solid the fin is here, 0 = clear .. 1 = solid (default 1). The body ignores it. */
+  alpha?: number;
 }
 
 /** A point on the body, handed to the skin painters. The same object is reused: do not keep it. */
@@ -277,6 +431,9 @@ export interface ScaleSample {
   aa: number;
   /** 0..1 inside a patch of regrown scales (a trophy mark). */
   regrown: number;
+  /** Which scale this is: its row (0 on the belly line up to `rows` on the back line) and its number along the side (0 at `from`). Inside a regrown patch these count the small scales instead. */
+  row: number;
+  col: number;
 }
 
 /** A point on a fin, handed to the fin painter. Reused: do not keep it. */

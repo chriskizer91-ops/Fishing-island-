@@ -22,13 +22,20 @@
  * paint it in the middle of play: call `prepareFish(kind, cls, 'hero')` while
  * the fish is still being fought. It paints a little each frame and resolves
  * when the fish is ready. `releaseFish` frees a hero's textures afterwards.
+ *
+ * Opt-in extras a species can ask for (documented at the top of `form.ts`, built
+ * in `extras.ts`, painted in `skin.ts`): an open mouth with teeth and fangs,
+ * whiskers that sway, see-through fins, thin separate spines, and the ray's
+ * rippling swim. A species that asks for none of them is built exactly as
+ * before, with the same material.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TAU, clamp } from './paintkit';
 import { growthOf, type Form, type SizeClass, type SpeciesDef } from './form';
 import { Body, DETAILS, bodyGeo, eyeGeo, finGeo, finSurfs, layoutSheet, type Detail, type FinSurf, type Rect, type Sheet } from './shape';
-import { paintSheet, type Painted } from './skin';
+import { paintSheet, type ExtraRects, type Painted } from './skin';
+import { MouthRig, barbelGeo, barbelPaths, barbelSizes, cavityGeo, cavitySize, openBodyGeo, swayAttr, teethGeo, type BarbelPath } from './extras';
 
 export type { Detail } from './shape';
 export type { SizeClass, SpeciesDef } from './form';
@@ -139,6 +146,11 @@ interface FishParts {
   mouth: THREE.Vector3;
   stats: FishStats;
   waiting: Promise<void> | null;
+  /** Opt-in looks the material must know about: see-through fins, swaying whiskers. */
+  clear: boolean;
+  sway: boolean;
+  /** Swims like a ray (see `Form.swim`). */
+  ripple: boolean;
 }
 
 const parts = new Map<string, FishParts>();
@@ -170,6 +182,15 @@ function meshFor(kind: FishKind, index: number, detail: Detail): FishParts {
   const own = surfs.map((_, i) => twin[i] === i);
   const items = surfs.filter((_, i) => own[i]).map((f) => ({ w: f.span, h: f.len }));
   items.push({ w: eye.r * 5, h: eye.r * 5 });
+  // the opt-in parts (an open mouth, teeth, whiskers) get their pictures after the eye
+  const rig = sp.form.head.mouth.open ? new MouthRig(body, det) : null;
+  const bps: BarbelPath[] = sp.form.head.barbels?.length ? barbelPaths(body, rig) : [];
+  const cav = rig ? cavitySize(rig) : null;
+  const firstExtra = items.length;
+  if (cav) items.push(cav);
+  if (rig) for (let i = 0; i < rig.toothColours.length; i++) items.push({ w: 0.012, h: 0.02 });
+  const bSizes = bps.length ? barbelSizes(body) : [];
+  items.push(...bSizes);
   const sheet = layoutSheet(det.tex[0], det.tex[1], items, body.sEnd);
   const finRects: (Rect | null)[] = [];
   const rectOf: Rect[] = [];
@@ -185,7 +206,29 @@ function meshFor(kind: FishKind, index: number, detail: Detail): FishParts {
   }
   const eyeRect = sheet.rects[n];
 
+  let extra: ExtraRects | null = null;
+  let k0 = firstExtra;
   const pieces = [bodyGeo(body, det, sheet), eyeGeo(body, 1, det, sheet, eyeRect), eyeGeo(body, -1, det, sheet, eyeRect), ...surfs.map((f, i) => finGeo(f, det, sheet, rectOf[i]))];
+  if (rig || bps.length) {
+    const cavRect = cav ? sheet.rects[k0++] : null;
+    const toothRects = rig ? rig.toothColours.map(() => sheet.rects[k0++]) : [];
+    const barbelRects = bSizes.map(() => sheet.rects[k0++]);
+    extra = { rig, cavity: cavRect, teeth: toothRects, barbels: barbelRects, cavitySize: cav, barbelPaths: bps };
+    if (rig) {
+      // the open mouth replaces the plain body
+      pieces[0].dispose();
+      pieces.splice(0, 1, ...openBodyGeo(rig, sheet));
+      pieces.push(cavityGeo(rig, sheet, cavRect!), ...teethGeo(rig, det, sheet, toothRects));
+    }
+    const defs = sp.form.head.barbels ?? [];
+    const whiskers = bps.map((bp) => barbelGeo(bp, det, sheet, barbelRects[defs.indexOf(bp.def)]));
+    if (whiskers.length) {
+      // the whiskers sway: every piece gets the attribute (0 except along a whisker)
+      for (const g of pieces) swayAttr(g, null);
+      whiskers.forEach((g, i) => swayAttr(g, bps[i]));
+      pieces.push(...whiskers);
+    }
+  }
   for (const g of pieces) g.deleteAttribute('color');
   const geo = mergeGeometries(pieces);
   if (!geo) throw new Error('fish: could not merge geometries');
@@ -206,7 +249,7 @@ function meshFor(kind: FishKind, index: number, detail: Detail): FishParts {
   const p: FishParts = {
     geo,
     sheet,
-    job: paintSheet(body, sheet, surfs, finRects, eyeRect),
+    job: paintSheet(body, sheet, surfs, finRects, eyeRect, extra),
     map: null,
     detail: null,
     length: sp.length,
@@ -214,6 +257,9 @@ function meshFor(kind: FishKind, index: number, detail: Detail): FishParts {
     mouth: new THREE.Vector3(snout[0] * k - cx, snout[1] * k - cy, 0),
     stats: { triangles: geo.index!.count / 3, texture: [det.tex[0], det.tex[1]], meshMs: now() - t0, paintMs: 0 },
     waiting: null,
+    clear: false,
+    sway: bps.length > 0 && bps.some((b) => (b.def.sway ?? 1) > 0),
+    ripple: sp.form.swim === 'ripple',
   };
   parts.set(key, p);
   return p;
@@ -240,7 +286,8 @@ function paintSome(key: string, p: FishParts, budgetMs: number): boolean {
   for (;;) {
     const r = p.job.next();
     if (r.done) {
-      const { W, H, colour, detail } = r.value;
+      const { W, H, colour, detail, clear } = r.value;
+      p.clear = clear;
       p.map = dataTexture(`fish:${key}:colour`, colour, W, H, true);
       p.detail = dataTexture(`fish:${key}:detail`, detail, W, H, false);
       p.job = null;
@@ -271,6 +318,36 @@ float fishDA = uWiggle.y * uWiggle.w * (-0.06 + 0.4 * fishXn);
 float fishSlope = -(fishDA * sin(fishPh) - 5.2 * fishA * cos(fishPh)) / uWiggle.w;
 `;
 
+/** Whiskers: points further along a whisker swing further and a little later than the head (fishSway = body lengths along it). */
+const SWAY_VERT = /* glsl */ `
+float fishSw = fishSway;
+float fishSwA = uWiggle.y * uWiggle.w * fishSw * (0.35 + 2.2 * fishSw);
+transformed.z += fishSwA * sin(uWiggle.x - 1.4 - 28.0 * fishSw);
+transformed.y += 0.35 * fishSwA * cos(uWiggle.x * 0.5 - 18.0 * fishSw);
+`;
+
+/** A ray: waves run back along the edges of the disc (up and down, more the further out); only the tail sways. */
+const RIPPLE_VERT = /* glsl */ `
+float fishRk = abs(position.z) / uWiggle.w;
+float fishRw = uWiggle.y * uWiggle.w * 1.6 * pow(fishRk, 1.5);
+transformed.y += fishRw * sin(uWiggle.x * 0.8 - 9.0 * fishXn);
+transformed.z += fishA * sin(fishPh) * smoothstep(0.4, 0.6, fishXn);
+`;
+
+/** See-through fins: the texture's alpha against a 4 x 4 ordered dither. */
+const CLEAR_FRAG = /* glsl */ `
+{
+  ivec2 fishP = ivec2(mod(gl_FragCoord.xy, 4.0));
+  int fishI = fishP.x + fishP.y * 4;
+  float fishB = 0.0;
+  if (fishI == 0) fishB = 0.0; else if (fishI == 1) fishB = 8.0; else if (fishI == 2) fishB = 2.0; else if (fishI == 3) fishB = 10.0;
+  else if (fishI == 4) fishB = 12.0; else if (fishI == 5) fishB = 4.0; else if (fishI == 6) fishB = 14.0; else if (fishI == 7) fishB = 6.0;
+  else if (fishI == 8) fishB = 3.0; else if (fishI == 9) fishB = 11.0; else if (fishI == 10) fishB = 1.0; else if (fishI == 11) fishB = 9.0;
+  else if (fishI == 12) fishB = 15.0; else if (fishI == 13) fishB = 7.0; else if (fishI == 14) fishB = 13.0; else fishB = 5.0;
+  if (diffuseColor.a < (fishB + 0.5) / 16.0) discard;
+}
+`;
+
 function fishMaterial(p: FishParts, uniforms: { uWiggle: { value: THREE.Vector4 } }): THREE.MeshStandardMaterial {
   // The detail texture holds the skin's facing in red and green, its roughness in blue and its metal in alpha.
   const m = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.detail, roughness: 1, metalness: 1 });
@@ -290,7 +367,27 @@ function fishMaterial(p: FishParts, uniforms: { uWiggle: { value: THREE.Vector4 
         'vec3 mapN = vec3( ( fishD.xy * 2.0 - 1.0 ) * normalScale, 0.0 );\nmapN.z = sqrt( max( 0.0, 1.0 - dot( mapN.xy, mapN.xy ) ) );\nnormal = normalize( tbn * mapN );',
       );
   };
-  m.customProgramCacheKey = () => 'fish-skin-2';
+  // Opt-in: see-through fins are drawn by dithering (each pixel either drawn or skipped against a
+  // fixed 4 x 4 pattern), so the fish still writes depth and needs no sorting; whiskers sway.
+  const clear = p.clear;
+  const sway = p.sway;
+  const ripple = p.ripple;
+  if (clear || sway || ripple) {
+    const plain = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => {
+      plain(shader, r);
+      if (ripple) shader.vertexShader = shader.vertexShader.replace('transformed.z += fishA * sin(fishPh);', RIPPLE_VERT);
+      if (sway) {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute float fishSway;')
+          .replace('#include <begin_vertex>', `#include <begin_vertex>\n${SWAY_VERT}`);
+      }
+      if (clear) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>\n${CLEAR_FRAG}`);
+      }
+    };
+  }
+  m.customProgramCacheKey = () => (clear || sway || ripple ? `fish-skin-2${clear ? '-clear' : ''}${sway ? '-sway' : ''}${ripple ? '-ripple' : ''}` : 'fish-skin-2');
   return m;
 }
 

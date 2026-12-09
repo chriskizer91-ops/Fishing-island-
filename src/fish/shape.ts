@@ -528,6 +528,14 @@ export interface FinSurf {
   /** Real length of its base line and of its longest ray (body lengths). */
   span: number;
   len: number;
+  /** Sharp spines (opt-in): the height factor of the edge at u (the spikes and the dips between), applied on the close-up build only. */
+  notch?: (u: number) => number;
+  /** The average of `notch`, applied instead on the light build (too coarse to show the spines). */
+  notchMean?: number;
+  /** The fin's own column positions on the close-up build (a column on every spine tip). */
+  heroCols?: number[];
+  /** See-through: [opacity at the base, at the edge], when the fin asks for it. */
+  opacity?: [number, number];
 }
 
 function measure(name: string, rays: number, paint: FinPainter, base: (u: number) => V3, tip: (u: number) => V3, nrm: V3, thick: (u: number) => number): FinSurf {
@@ -568,17 +576,59 @@ export function medianFinSurf(b: Body, f: MedianFin): FinSurf {
     const s = rootS(u);
     return [0.5 - s, ridge(s) - sgn * sink(s), 0];
   };
+  const sharp = f.spines?.sharp !== undefined ? f.spines : null;
   const tip = (u: number): V3 => {
     const [s, h0] = E.at(u);
     let h = h0;
-    if (f.spines && u < f.spines.until) {
+    if (f.spines && !sharp && u < f.spines.until) {
       const ph = (u / f.spines.until) * f.spines.n;
       h *= 1 - f.spines.depth * (0.5 - 0.5 * Math.cos(TAU * ph)) * smooth(0, 0.08, u);
     }
     return [0.5 - s, ridge(s) + sgn * h, 0];
   };
-  const thick = (u: number): number => Math.min(f.thick, b.ww(Math.min(rootS(u), b.tailBase)) * 0.8) * ends(u);
-  return measure(f.name, f.rays, f.paint, base, tip, [0, 0, 1], thick);
+  const thick0 = (u: number): number => Math.min(f.thick, b.ww(Math.min(rootS(u), b.tailBase)) * 0.8) * ends(u);
+  if (!sharp) return withOpacity(measure(f.name, f.rays, f.paint, base, tip, [0, 0, 1], thick0), f.opacity);
+  return withOpacity(sharpSpines(measure(f.name, f.rays, f.paint, base, tip, [0, 0, 1], thick0), sharp as Required<NonNullable<MedianFin['spines']>>), f.opacity);
+}
+
+/** The opacity a fin asks for, as [base, edge]. */
+function withOpacity(fs: FinSurf, o: number | [number, number] | undefined): FinSurf {
+  if (o !== undefined) fs.opacity = typeof o === 'number' ? [o, o] : [o[0], o[1]];
+  return fs;
+}
+
+/**
+ * Spines as thin spikes: the edge rises to a point at each spine and dips in a curve between
+ * them, and the membrane is thinner than the spines. The close-up build gets a column on every
+ * spine tip and several on the curve between.
+ */
+function sharpSpines(fs: FinSurf, sp: { until: number; n: number; depth: number; sharp: number }): FinSurf {
+  const until = clamp(sp.until, 0.01, 1);
+  const n = Math.max(1, Math.round(sp.n));
+  const p = 1.5 + 9 * clamp(sp.sharp, 0, 1);
+  /** 0 on a spine tip .. 1 halfway between two spines. */
+  const gapAt = (u: number): number => {
+    const ph = (u / until) * n;
+    return 2 * Math.abs(ph - Math.round(ph));
+  };
+  // (the first spine stands at the front of the base, where the edge is still low; the dips fade out over the last half spine)
+  const fade = (u: number): number => smooth(until + (0.5 * until) / n, until - (0.5 * until) / n, u) * smooth(0, (0.6 * until) / n, u);
+  const dip = (u: number): number => 1 - Math.pow(1 - gapAt(u), p);
+  fs.notch = (u: number): number => 1 - sp.depth * dip(u) * fade(u);
+  let mean = 0;
+  for (let i = 0; i < 400; i++) mean += 1 - sp.depth * dip((i + 0.5) / 400);
+  fs.notchMean = mix(1, mean / 400, until);
+  const thick = fs.thick;
+  fs.thick = (u: number): number => thick(u) * (u < until ? mix(1, mix(0.4, 1, Math.exp(-((gapAt(u) / 0.12) ** 2))), fade(u)) : 1);
+  // columns: on each tip, and closer together near it
+  // (a fin with many spines, like a sail, gets fewer columns per spine)
+  const offs = n <= 20 ? [0, 0.05, 0.13, 0.26, 0.42, 0.58, 0.74, 0.87, 0.95] : n <= 40 ? [0, 0.08, 0.25, 0.5, 0.75, 0.92] : [0, 0.12, 0.5, 0.88];
+  const cols: number[] = [];
+  for (let k = 0; k < n; k++) for (const o of offs) cols.push(((k + o) / n) * until);
+  const rest = Math.max(2, Math.round((1 - until) * fs.span * 150));
+  for (let i = 0; i <= rest; i++) cols.push(until + ((1 - until) * i) / rest);
+  fs.heroCols = cols.filter((u, i) => i === 0 || u > cols[i - 1] + 1e-6);
+  return fs;
 }
 
 export function tailFinSurf(b: Body, f: TailFin): FinSurf {
@@ -599,7 +649,7 @@ export function tailFinSurf(b: Body, f: TailFin): FinSurf {
     const t = 2 * clamp(u, 0, 1) - 1;
     return f.thick * Math.sqrt(Math.max(0, 1 - 0.85 * t * t));
   };
-  return measure('tail', f.rays, f.paint, base, tip, [0, 0, 1], thick);
+  return withOpacity(measure('tail', f.rays, f.paint, base, tip, [0, 0, 1], thick), f.opacity);
 }
 
 export function pairedFinSurf(b: Body, f: PairedFin, side: 1 | -1): FinSurf {
@@ -622,13 +672,14 @@ export function pairedFinSurf(b: Body, f: PairedFin, side: 1 | -1): FinSurf {
     return add(add(C, scl(dir, al)), scl(across, ac));
   };
   const thick = (u: number): number => f.thick * ends(u);
-  return measure(f.name, f.rays, f.paint, base, tip, norm(cross(dir, across)), thick);
+  return withOpacity(measure(f.name, f.rays, f.paint, base, tip, norm(cross(dir, across)), thick), f.opacity);
 }
 
 /** A point on a fin's face: v = 0 at the base .. 1 at the edge (below 0 is the root, inside the body); face = +1 or -1. */
-function finPos(f: FinSurf, u: number, v: number, face: number): V3 {
+function finPos(f: FinSurf, u: number, v: number, face: number, k = 1): V3 {
   const B = f.base(u);
-  const T = f.tip(u);
+  const T0 = f.tip(u);
+  const T: V3 = k === 1 ? T0 : [B[0] + (T0[0] - B[0]) * k, B[1] + (T0[1] - B[1]) * k, B[2] + (T0[2] - B[2]) * k];
   const th = f.thick(u) * (0.03 + 0.97 * Math.pow(1 - clamp(v, 0, 1), 1.6));
   return [B[0] + (T[0] - B[0]) * v + f.nrm[0] * face * th, B[1] + (T[1] - B[1]) * v + f.nrm[1] * face * th, B[2] + (T[2] - B[2]) * v + f.nrm[2] * face * th];
 }
@@ -646,14 +697,17 @@ export function finGeo(f: FinSurf, det: DetailSpec, sh: Sheet, rect: Rect): THRE
     return [seq[i] + (seq[i + 1] - seq[i]) * (x - i), x <= n - 1 ? 1 : -1];
   };
   const cols = clamp(Math.round(f.span * det.finCols[0]), det.finCols[1], det.finCols[2]);
+  // sharp spines: the spikes on the close-up build, the average height on the light one
+  const fine = f.notch && det.carve;
+  const notch = f.notch ? (fine ? f.notch : () => f.notchMean ?? 1) : null;
   const pos = (u: number, w: number): V3 => {
     const [v, face] = at(w);
-    return finPos(f, u, v, face);
+    return notch ? finPos(f, u, v, face, notch(u)) : finPos(f, u, v, face);
   };
   const wq = (0.5 * (n - 1)) / (rows - 1);
   const test = cross(sub(pos(0.52, wq), pos(0.48, wq)), sub(pos(0.5, wq + 0.02), pos(0.5, wq - 0.02)));
   return grid({
-    us: steps(cols),
+    us: fine && f.heroCols ? f.heroCols : steps(cols),
     vs: steps(rows - 1),
     flip: dot(test, f.nrm) < 0,
     pos,

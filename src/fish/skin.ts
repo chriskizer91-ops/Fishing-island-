@@ -14,6 +14,7 @@
 import { clamp, fract, hash, mix, mixC, mulC, noise, smooth, srgb, type C3 } from './paintkit';
 import type { BodyPoint, FinPainter, FinPoint, Form, Mark, ScaleSample, ScaleSpec, Skin } from './form';
 import { Body, type FinSurf, type Rect, type Sheet } from './shape';
+import type { BarbelPath, MouthRig } from './extras';
 
 // ---------------------------------------------------------------------------
 // Scales
@@ -143,6 +144,8 @@ export class ScaleField {
     out.under = smooth(0.2, 0, Math.max(0, gap)) * (1 - 0.45 * smooth(0.05, 0.14, aa));
     out.id = hash(i, j, seed + 5);
     out.regrown = regrown;
+    out.row = j;
+    out.col = i;
     if (small) {
       out.cs = s;
       out.cup = this.body.upAt(Math.min(s, this.body.tailBase), q);
@@ -185,6 +188,14 @@ export interface FinLook {
   /** How far the rays stand out of the web (default 1). */
   relief?: number;
   rough?: number;
+  /**
+   * See-through (optional): how solid the web between the rays is (0 clear .. 1 solid), and
+   * the rays (default 1), the free edge (default 0.6 x web) and the fleshy base (default 1).
+   * E.g. `see: { web: 0.35 }` for a clear amber paddle with solid rays.
+   */
+  see?: { web: number; ray?: number; edge?: number; base?: number };
+  /** Hard spines over the front share `until` of the fin, drawn as stout pale rays where the kit puts the spine tips (use with `MedianFin.spines`, same `until` and `n`). */
+  spines?: { until: number; n: number; col?: number };
 }
 
 /**
@@ -203,17 +214,22 @@ export function finPaint(o: FinLook): FinPainter {
   const wide = o.rayWide ?? 1;
   const relief = o.relief ?? 1;
   const rough = o.rough ?? 0.5;
+  const see = o.see;
+  const sp = o.spines;
+  const spineCol = sp ? srgb(sp.col ?? o.edge) : edge;
   return (p: FinPoint): Skin => {
     const { u, v } = p;
-    const cell = u * p.rays;
+    // (with spines, the soft rays fill the rest of the fin)
+    const inSp = !!sp && u < sp.until;
+    const cell = sp && inSp ? (u / sp.until) * sp.n + 0.5 : sp ? ((u - sp.until) / Math.max(1e-6, 1 - sp.until)) * p.rays : u * p.rays;
     const id = Math.floor(cell);
     const t = fract(cell) - 0.5;
-    const aa = Math.max(p.du * p.rays, 0.015);
+    const aa = Math.max(p.du * (sp && inSp ? sp.n / sp.until : p.rays), 0.015);
     // each ray splits in two over the outer half
     const split = smooth(0.4, 0.95, v + 0.1 * (hash(id, 3, 11) - 0.5));
     const dr = Math.abs(Math.abs(t) - 0.16 * split);
     const wRay = Math.min(0.4, mix(0.13, 0.06, v) * wide) * (1 - 0.25 * split);
-    const rayM = smooth(wRay + aa, wRay * 0.3, dr) * Math.min(1, (2.5 * wRay) / (wRay + aa));
+    const rayM = inSp ? 0 : smooth(wRay + aa, wRay * 0.3, dr) * Math.min(1, (2.5 * wRay) / (wRay + aa));
     // a soft trough of web between the rays
     const web01 = smooth(0.0, 0.5, Math.abs(t) + 0.5 * split * (0.16 - Math.abs(Math.abs(t) - 0.16)));
     const flesh = smooth(F * (1.1 + 0.25 * Math.sin(cell * 0.9)), F * 0.3, v);
@@ -230,8 +246,22 @@ export function finPaint(o: FinLook): FinPainter {
     // the edge: thin skin, lighter, a little ragged
     const rag = 0.985 - 0.035 * noise(cell * 1.7, 0.5, 9);
     col = mixC(col, mulC(edge, 1.12), smooth(rag - 0.07, rag, v) * 0.55);
-    const h = relief * (0.00055 * rayM - 0.00022 * web01) * (1 - flesh) * (1 - 0.45 * v) + 0.0005 * mott * flesh;
-    return { col, h, rough: Math.min(1, mix(rough, rough + 0.12, flesh)), metal: 0.02 };
+    let h = relief * (0.00055 * rayM - 0.00022 * web01) * (1 - flesh) * (1 - 0.45 * v) + 0.0005 * mott * flesh;
+    let spineM = 0;
+    if (sp && inSp) {
+      // a stout spine: unsplit, tapering to its tip, pale with a darker rear side
+      const w = mix(0.16, 0.05, v);
+      spineM = smooth(w + aa, w * 0.4, Math.abs(t)) * (id > 0 && id <= sp.n ? 1 : 0) * (1 - flesh);
+      col = mixC(col, mulC(spineCol, t > 0 ? 0.82 : 1.05), spineM * 0.92);
+      h += 0.0011 * spineM * (1 - 0.5 * v);
+    }
+    const out: Skin = { col, h, rough: Math.min(1, mix(rough, rough + 0.12, flesh)), metal: 0.02 };
+    if (see) {
+      let a = mix(see.web, see.ray ?? 1, Math.max(rayM * show, spineM) * (1 - 0.35 * joint));
+      a = mix(a, see.edge ?? see.web * 0.6, smooth(0.55, 1, v) * (1 - spineM));
+      out.alpha = mix(a, see.base ?? 1, flesh);
+    }
+    return out;
   };
 }
 
@@ -244,6 +274,21 @@ export interface Painted {
   H: number;
   colour: Uint8Array;
   detail: Uint8Array;
+  /** Some fin is partly see-through (its texture has alpha below 1). */
+  clear: boolean;
+}
+
+/** The opt-in parts that have pictures on the sheet (see `extras.ts`). */
+export interface ExtraRects {
+  rig: MouthRig | null;
+  cavity: Rect | null;
+  /** One per tooth colour (`rig.toothColours`). */
+  teeth: Rect[];
+  /** One per whisker definition (`form.head.barbels`). */
+  barbels: Rect[];
+  /** Real size of the mouth lining's picture (body lengths). */
+  cavitySize: { w: number; h: number } | null;
+  barbelPaths: BarbelPath[];
 }
 
 const MOUTH_DARK = srgb(0x231815);
@@ -280,7 +325,7 @@ const sideOf = (m: Mark): number => (m.side === 'right' ? 1 : m.side === 'both' 
  * The body is painted once for one side and mirrored (so species skin must
  * not depend on the side); trophy marks are then painted on their own side.
  */
-export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (Rect | null)[], eyeRect: Rect): Generator<void, Painted> {
+export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (Rect | null)[], eyeRect: Rect, extra: ExtraRects | null = null): Generator<void, Painted> {
   const f: Form = body.f;
   const { W, H, bodyW } = sh;
   const colour = new Uint8Array(W * H * 4);
@@ -293,15 +338,16 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
   const colY = new Float32Array(NQ + 1);
   const colZ = new Float32Array(NQ + 1);
   const scales = new ScaleField(f.scales, body);
-  const SC: ScaleSample = { lx: 0, ly: 0, d: 0, under: 0, id: 0, cs: 0, cup: 0, h: 0, aa: 0, regrown: 0 };
+  const SC: ScaleSample = { lx: 0, ly: 0, d: 0, under: 0, id: 0, cs: 0, cup: 0, h: 0, aa: 0, regrown: 0, row: 0, col: 0 };
   const P: BodyPoint = { s: 0, up: 0, q: 0, x: 0, y: 0, z: 0, px: 0, scale: null };
 
-  const put = (x: number, y: number, sk: Skin, m: number): void => {
+  let clear = false;
+  const put = (x: number, y: number, sk: Skin, m: number, alpha = 1): void => {
     const o = (y * W + x) * 4;
     colour[o] = clamp(Math.round(sk.col[0] * 255), 0, 255);
     colour[o + 1] = clamp(Math.round(sk.col[1] * 255), 0, 255);
     colour[o + 2] = clamp(Math.round(sk.col[2] * 255), 0, 255);
-    colour[o + 3] = 255;
+    colour[o + 3] = alpha >= 1 ? 255 : clamp(Math.round(alpha * 255), 0, 255);
     detail[o + 2] = clamp(Math.round(sk.rough * 255), 0, 255);
     detail[o + 3] = clamp(Math.round(sk.metal * 255), 0, 255);
     HB[y * W + x] = sk.h;
@@ -574,7 +620,11 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
         // real size of a sheet unit across the fin and along its rays
         const pu = (fin.span * (r.rot ? H : W)) / nu;
         const pv = (len * (r.rot ? W : H)) / nv;
-        put(x, y, fin.paint(FP), Math.max(1 / pu, 1 / pv));
+        const sk = fin.paint(FP);
+        let alpha = sk.alpha ?? 1;
+        if (fin.opacity) alpha *= mix(fin.opacity[0], fin.opacity[1], v);
+        if (alpha < 0.995) clear = true;
+        put(x, y, sk, Math.max(1 / pu, 1 / pv), alpha);
       }
     }
     regions.push({ x0: r.x - pad, y0: r.y - pad, x1: r.x + r.w + pad - 1, y1: r.y + r.h + pad - 1, wrap: false });
@@ -607,6 +657,77 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
     regions.push({ x0: r.x - pad, y0: r.y - pad, x1: r.x + r.w + pad - 1, y1: r.y + r.h + pad - 1, wrap: false });
   }
   yield;
+
+  // ---- the opt-in parts: the mouth's lining, the teeth, the whiskers ----
+  if (extra) {
+    /** Paints one picture: fn gets (u, v) in [0, 1] across its own width and height. */
+    const paintRect = (r: Rect, realW: number, realH: number, fn: (u: number, v: number) => Skin): void => {
+      const nu = r.rot ? r.h : r.w;
+      const nv = r.rot ? r.w : r.h;
+      const pu = (realW * (r.rot ? H : W)) / nu;
+      const pv = (realH * (r.rot ? W : H)) / nv;
+      const m = Math.max(1 / pu, 1 / pv);
+      for (let y = r.y - pad; y < r.y + r.h + pad; y++) {
+        for (let x = r.x - pad; x < r.x + r.w + pad; x++) {
+          const a = clamp((x - r.x + 0.5) / r.w, 0, 1);
+          const b = clamp((y - r.y + 0.5) / r.h, 0, 1);
+          put(x, y, fn(r.rot ? b : a, r.rot ? a : b), m);
+        }
+      }
+      regions.push({ x0: r.x - pad, y0: r.y - pad, x1: r.x + r.w + pad - 1, y1: r.y + r.h + pad - 1, wrap: false });
+    };
+    const open = extra.rig?.open;
+    const INSIDE: C3 = open ? srgb(open.inside) : [0.5, 0.2, 0.2];
+    const THROAT: C3 = open && open.throat !== undefined ? srgb(open.throat) : mulC(INSIDE, 0.18);
+    if (open && extra.cavity && extra.cavitySize) {
+      const { w: cw, h: chh } = extra.cavitySize;
+      paintRect(extra.cavity, cw, chh, (u, v) => {
+        // u round the rim (corner, front, corner), v from the upper lip (0) to the lower lip (1)
+        const deep = Math.sin(Math.PI * v);
+        const front = 1 - Math.abs(2 * u - 1);
+        const mott = noise(u * cw * 260, v * chh * 260, 41);
+        let col = mixC(INSIDE, THROAT, smooth(0.25, 0.95, deep) * (0.55 + 0.45 * (1 - front)));
+        // gums along both lips: fleshier and lighter
+        const gum = smooth(0.16, 0.03, Math.min(v, 1 - v));
+        col = mixC(col, mulC(INSIDE, 1.12), gum * 0.7);
+        // ridges across the roof of the mouth, and the tongue on its floor
+        const ridge = smooth(0.42, 0.12, v) * smooth(0.04, 0.12, v) * (0.5 + 0.5 * Math.sin(u * cw * 900));
+        const tongue = smooth(0.95, 0.7, v) * smooth(0.5, 0.65, v) * smooth(0.25, 0.45, front);
+        col = mulC(col, (0.88 + 0.24 * mott) * (1 - 0.12 * ridge) * (1 + 0.18 * tongue));
+        // it is dark in there: the deep middle gets little light
+        col = mulC(col, mix(1, 0.4, smooth(0.15, 0.9, deep)));
+        return { col, h: 0.0003 * ridge + 0.0002 * mott + 0.0006 * tongue, rough: 0.3 + 0.1 * mott, metal: 0 };
+      });
+      yield;
+    }
+    if (extra.rig) {
+      extra.rig.toothColours.forEach((c, i) => {
+        const T = srgb(c);
+        paintRect(extra.teeth[i], 0.01, 0.02, (u, v) => {
+          // ivory, faintly streaked along the tooth; the root in the gum, the tip paler
+          let col = mulC(T, 0.92 + 0.12 * noise(u * 12, v * 3, 51));
+          col = mixC(col, mulC(INSIDE, 1.1), smooth(0.2, 0.05, v));
+          col = mixC(col, mixC(T, [1, 1, 1], 0.4), smooth(0.7, 1, v) * 0.6);
+          return { col, h: 0, rough: mix(0.35, 0.22, v), metal: 0 };
+        });
+      });
+      yield;
+    }
+    (body.f.head.barbels ?? []).forEach((d, i) => {
+      const r = extra.barbels[i];
+      if (!r) return;
+      const root = srgb(d.colour);
+      const tip: C3 = d.tip !== undefined ? srgb(d.tip) : mixC(root, [1, 1, 1], 0.3);
+      paintRect(r, Math.max(d.r * 6.283, d.len * 0.08), d.len, (u, v) => {
+        // root to tip, with faint rings of tiny taste buds, a little darker on its upper side
+        const ring = 0.5 + 0.5 * Math.sin(v * d.len * 2400 + 3 * noise(u * 8, v * 20, 57));
+        let col = mixC(root, tip, smooth(0.05, 0.95, v));
+        col = mulC(col, (0.93 + 0.07 * ring) * (0.9 + 0.2 * noise(u * 6, v * d.len * 400, 59)) * (1 - 0.12 * smooth(0.5, 0, Math.abs(u - 0.75))));
+        return { col, h: 0.00008 * ring, rough: 0.45, metal: 0 };
+      });
+    });
+    yield;
+  }
 
   // ---- which way each dot faces, from the relief ----
   // The renderer rebuilds the surface directions from the mesh and scales
@@ -652,5 +773,5 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
       detail[o + 3] = 0;
     }
   }
-  return { W, H, colour, detail };
+  return { W, H, colour, detail, clear };
 }

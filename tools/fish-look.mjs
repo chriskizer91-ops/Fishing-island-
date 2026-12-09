@@ -4,6 +4,9 @@
 //   node tools/fish-look.mjs <fish> [class ...] [view ...] [--swim | --hero] [--size=WxH]
 //   node tools/fish-look.mjs all                   every registered fish
 //   node tools/fish-look.mjs lineup                all of them side by side, to scale
+//   node tools/fish-look.mjs lab/kitdemo.ts [...]  a species file that is not in the game's list (e.g. a test
+//                                                  fish in lab/): every SpeciesDef it exports is added under the
+//                                                  file's name (here "kitdemo"), then it works like any fish
 //
 // e.g.  node tools/fish-look.mjs arapaima                      everything (slow: every class, every view)
 //       node tools/fish-look.mjs arapaima classes              the classes stacked like the owner's plate
@@ -12,7 +15,7 @@
 //       node tools/fish-look.mjs arapaima baby water --hero    at a chosen level of detail
 //
 // Views are the lab's (plate, plate-far, top, belly, front, threeq, threeq-back,
-// head, mid, tail, swim-0..3, water) plus `classes`. Close views are taken of
+// head, jaw, mid, tail, swim-0..3, water) plus `classes`. Close views are taken of
 // the 'hero' build and `water` of the 'swim' build, unless --swim or --hero says otherwise.
 //
 // Saves lab/output/<fish>-<class>-<view>.png (with -swim or -hero added when
@@ -25,7 +28,7 @@
 import * as esbuild from 'esbuild';
 import { chromium } from 'playwright-core';
 import { mkdirSync, existsSync, writeFileSync, readFileSync } from 'node:fs';
-import { dirname, join, extname } from 'node:path';
+import { dirname, join, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,14 +41,36 @@ if (!words.length) {
   console.log('usage: node tools/fish-look.mjs <fish|all|lineup> [class ...] [view ...] [--swim|--hero]');
   process.exit(1);
 }
-const which = words[0];
+// a species file given by its path: add it to the lab under the file's name
+let which = words[0];
+let extraFile = null;
+if (/\.ts$/.test(which)) {
+  extraFile = resolve(process.cwd(), which);
+  if (!existsSync(extraFile)) {
+    console.log(`no such file: ${which}`);
+    process.exit(1);
+  }
+  which = extraFile.replace(/^.*[\\/]/, '').replace(/\.ts$/, '');
+}
 const forced = flags.includes('--swim') ? 'swim' : flags.includes('--hero') ? 'hero' : undefined;
 // --size=3200x1280 makes the pictures asked for by name that many pixels (for a closer look at one view)
 const sizeFlag = flags.find((f) => f.startsWith('--size='));
 const forcedSize = sizeFlag ? sizeFlag.slice(7).split('x').map(Number) : undefined;
 
+const entry = extraFile
+  ? {
+      stdin: {
+        contents: `import '${join(root, 'lab/fish-lab.ts').replace(/\\/g, '/')}';
+import { registerSpecies } from '${join(root, 'src/fish/kit.ts').replace(/\\/g, '/')}';
+import * as extra from '${extraFile.replace(/\\/g, '/')}';
+for (const v of Object.values(extra)) if (v && typeof v === 'object' && 'form' in v && 'classes' in v) registerSpecies(${JSON.stringify(which)}, v);`,
+        resolveDir: root,
+        loader: 'ts',
+      },
+    }
+  : { entryPoints: [join(root, 'lab/fish-lab.ts')] };
 const built = await esbuild.build({
-  entryPoints: [join(root, 'lab/fish-lab.ts')],
+  ...entry,
   bundle: true,
   format: 'iife',
   target: ['es2020'],

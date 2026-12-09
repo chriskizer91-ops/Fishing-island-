@@ -16,6 +16,7 @@
  *   threeq       a three-quarter view from the front, with perspective
  *   threeq-back  a three-quarter view from behind
  *   head, mid, tail   close-ups of the plate
+ *   jaw          a close three-quarter view of the head from the front and a little below (mouth, teeth, whiskers)
  *   swim-0..3    from above while swimming, four moments of the tail beat
  *   water        under water, lit from above, as it will be seen in the game
  * and two that show several fish:
@@ -161,6 +162,16 @@ function aim(name: string, L: number): Shot | null {
       return flat([0, 0, -1], [0, 1, 0], sx * 0.36, sy * 1.05, [-sx * 0.33, 0, 0]);
     case 'threeq':
       return view3([0.85, 0.3, -1.0]);
+    case 'jaw': {
+      // close on the head, from in front, beside and a little below
+      persp.fov = 30;
+      persp.updateProjectionMatrix();
+      const hx = sx * 0.4;
+      persp.position.set(hx + sx * 0.32, -sy * 0.12, -sx * 0.3);
+      persp.up.set(0, 1, 0);
+      persp.lookAt(hx - sx * 0.02, -sy * 0.05, 0);
+      return { cam: persp };
+    }
     case 'threeq-back':
       return view3([-0.9, 0.32, -0.95]);
     case 'swim-0':
@@ -332,8 +343,11 @@ function info(kind: string, cls: string, detailName: string): Record<string, unk
 
 window.__lab = {
   ready: true,
-  kinds: fishKinds(),
-  views: ['plate', 'plate-far', 'top', 'belly', 'front', 'threeq', 'threeq-back', 'head', 'mid', 'tail', 'swim-0', 'swim-1', 'swim-2', 'swim-3', 'water'],
+  // (read when asked, so a species file the tool adds from lab/ is listed too)
+  get kinds() {
+    return fishKinds();
+  },
+  views: ['plate', 'plate-far', 'top', 'belly', 'front', 'threeq', 'threeq-back', 'head', 'jaw', 'mid', 'tail', 'swim-0', 'swim-1', 'swim-2', 'swim-3', 'water'],
   classes: (kind) => fishClasses(kind).map((c) => c.id),
   view,
   classesShape: (kind) => {
