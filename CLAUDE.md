@@ -31,6 +31,7 @@ A fishing game: fish from an island and from a boat you build up. Catch bigger f
 - `docs/GAME-RULES.md`: the agreed rules. In code in `src/game/`: `catch.ts` weights and journal, `tackle.ts` rods and boats, `places.ts`, `spawn.ts`, `cast.ts`, `fight.ts`, `money.ts`, and `session.ts`, which is a whole fishing session with no drawing in it.
 - The game itself: `src/main.ts` (the game screen), `src/index.html`, `src/ui/hud.ts` (panels and the catch card), `src/view/` (fish in the water, the 3D fish on the card), `src/world/` (sea, sky, land, from Sandcastle Cays), `src/props/` (angler, rod, line, float, boats). `npm run build` makes `dist/fishing-island.html`.
 - `src/audio/sounds.ts`: the sounds, made in code.
+- `tools/make-handoff.mjs`: packs the whole game (guide, design documents, every source file) into `dist/fishing-island-handoff.md` and `dist/fishing-island-source.zip`, to hand to another developer or AI model. `tools/make-plumbing.mjs` does the same for just the water, land and fish.
 - `tools/game-look.mjs`: plays the built game with a scripted player in a test browser and saves pictures (`node tools/game-look.mjs laptop`, `phone`, `--hands=pointer`, `--place=lake`). `tools/world-look.mjs` and `tools/props-look.mjs` take pictures of the world and of the angler and boats on their own.
 
 ## Checks
