@@ -106,7 +106,10 @@ export class Hud {
     const head = (t: string): string => '<div class="head"><h2>' + t + '</h2><button class="small" id="closePanel" type="button">Close</button></div>';
     let html = '';
     if (this.open === 'places') {
-      html = head('Places') + '<p class="note">Your boat decides how far you can go. Heavier fish earn better boats.</p><div class="rows">';
+      const demo = '<p class="note">Demo shortcuts, for looking ahead. They are not part of the game.</p><div class="rows">' +
+        '<div class="rowi"><div><b>Skip ahead</b><small>Borrow the small sailboat and the boat rod</small></div><button class="go" type="button" id="skipAhead"' + (save.lent ? ' disabled' : '') + '>' + (save.lent ? 'Borrowed' : 'Borrow') + '</button></div>' +
+        '<div class="rowi"><div><b>Start over</b><small>Empty the journal and begin again on the shore</small></div><button class="go" type="button" id="startOver">Start over</button></div></div>';
+      html = head('Places') + demo + '<p class="note">Your boat decides how far you can go. Heavier fish earn better boats.</p><div class="rows">';
       for (const p of PLACES) {
         const fishHere = p.fish.filter((f) => this.isModelled(f));
         const reach = canGo(save, p.id), here = save.place === p.id;
@@ -115,9 +118,7 @@ export class Hud {
         html += '<div class="rowi' + (reach && fishHere.length ? '' : ' dim') + '"><div><b>' + esc(p.name) + '</b><small>' + esc(sub) + '</small></div>' +
           '<button class="go" type="button" data-go="' + p.id + '"' + (reach && fishHere.length && !here ? '' : ' disabled') + '>' + (here ? 'You are here' : 'Go') + '</button></div>';
       }
-      html += '</div><p class="note">Demo shortcuts, for looking ahead. They are not part of the game.</p><div class="rows">' +
-        '<div class="rowi"><div><b>Skip ahead</b><small>Borrow the small sailboat and the boat rod</small></div><button class="go" type="button" id="skipAhead"' + (save.lent ? ' disabled' : '') + '>' + (save.lent ? 'Borrowed' : 'Borrow') + '</button></div>' +
-        '<div class="rowi"><div><b>Start over</b><small>Empty the journal and begin again on the shore</small></div><button class="go" type="button" id="startOver">Start over</button></div></div>';
+      html += '</div>';
     } else if (this.open === 'shop') {
       html = head('Rods') + '<p class="note">Your rod decides the heaviest fish you can land. A fish too heavy for it breaks the line.</p><div class="rows">';
       const have = RODS.findIndex((r) => r.id === save.rod);

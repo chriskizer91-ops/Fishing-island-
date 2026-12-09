@@ -149,4 +149,22 @@ describe('a fishing session', () => {
     save.journal.heaviest = { species: 'dorado', record: { oz: 60 * 16, classIndex: 2 } } as never;
     expect(boatNow(save)).toBe('catamaran');
   });
+  it('after the first fish of a species is landed, the others at the spot are no longer all Babies', () => {
+    let grown = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const rng = seeded(100 + seed);
+      const s = newSession(newSave(), rng, () => true);
+      expect(s.swimmers.every((w) => w.fish.classIndex === 0)).toBe(true);
+      const target = nearest(s);
+      if (!castAt(s, target, rng).includes('landed')) continue;
+      const kind = target.fish.species;
+      const others = s.swimmers.filter((w) => w !== target && w.fish.species === kind && w.mode === 'wander');
+      // every other fish of that species was rolled again (a new id)
+      expect(others.every((w) => w.fish.id.endsWith(':r'))).toBe(true);
+      grown += others.filter((w) => w.fish.classIndex > 0).length;
+      // species never landed stay Babies
+      expect(s.swimmers.filter((w) => w.fish.species !== kind).every((w) => w.fish.classIndex === 0)).toBe(true);
+    }
+    expect(grown).toBeGreaterThan(0);
+  });
 });

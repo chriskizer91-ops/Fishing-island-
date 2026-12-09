@@ -30,5 +30,10 @@ Each file's own header says the same in more detail.
 | `sloopModel.ts`, `boat.ts` | Sandcastle Cays, `sloop.ts`, copied whole | At anchor with sails furled |
 | `build.ts` | Sandcastle Cays, `finds.ts` (shape builders) | Wood grain and the waving flag are new |
 
+## Sounds (`src/audio/`)
+| In this repo | Came from | Changed here |
+| --- | --- | --- |
+| `sounds.ts` | Sandcastle Cays, `src/audio/audio.ts` (the set-up, lapping waves, breeze, gulls, the splash, the rising chime) | The cast, the bite, the reel's clicking, the tight line singing and the line parting are new; the sand sounds stayed behind |
+
 ## Not brought over yet
-The catamaran (the game shows the small sailboat in its place for now), the dinghy, building the raft piece by piece, the shark, sea life, sounds.
+The catamaran (the game shows the small sailboat in its place for now), the dinghy, building the raft piece by piece, the shark, sea life, music.

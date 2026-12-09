@@ -12,11 +12,11 @@
  * heaviest fish you can land; a landed fish is sold by weight and type; the
  * boat you have earned decides where you can go.
  */
-import { landFish, newJournal, rulesFor, type CatchCard, type Fish, type Journal, type Rng, type SpeciesId } from './catch';
+import { landFish, newJournal, rollFish, rulesFor, type CatchCard, type Fish, type Journal, type Rng, type SpeciesId } from './catch';
 import { CAST, castLanding, judgeCast } from './cast';
 import { fightStep, newFight, type Fight } from './fight';
 import { ROD_PRICE, fishValue, nextRod } from './money';
-import { place, type PlaceId } from './places';
+import { HOME_WATER, HOME_WATER_BOOST, place, type PlaceId } from './places';
 import { FISH_PER_SPOT, fillSpot } from './spawn';
 import { boatEarned, boatReaches, rod, rodNeeded, type BoatId, type RodId } from './tackle';
 
@@ -133,8 +133,7 @@ function fill(s: Session, rng: Rng): void {
   const fish = fillSpot(s.save.journal, s.save.place, rng, `${s.save.place}:${s.save.visits}`, FISH_PER_SPOT, s.modelled);
   s.swimmers = fish.map((f, i) => {
     // spread through a fan in front of the angler, small fish nearer in
-    const rules = rulesFor(f.species);
-    const big = Math.log(f.oz / rules.minOz[0] + 1) / Math.log(rules.capOz / rules.minOz[0] + 1);
+    const big = bigness(f);
     const d = 13 + (i / Math.max(1, fish.length - 1)) * 30 + rng() * 8;
     const a = (rng() * 2 - 1) * 0.75;
     const home = { x: Math.sin(a) * d, y: Math.cos(a) * d };
@@ -144,6 +143,26 @@ function fill(s: Session, rng: Rng): void {
       wander: { p: rng() * 6.28, f: 0.14 + rng() * 0.12, ax: 3.5 + rng() * 3.5, ay: 2 + rng() * 2.5 },
     };
   });
+}
+
+/** 0 for the lightest fish of a species, 1 for the heaviest it can be (bigger fish swim deeper and further out). */
+function bigness(f: Fish): number {
+  const rules = rulesFor(f.species);
+  return Math.log(f.oz / rules.minOz[0] + 1) / Math.log(rules.capOz / rules.minOz[0] + 1);
+}
+
+/**
+ * Once the first fish of a species is landed, the rest of that species at this
+ * spot stop being Babies: each one's size is rolled afresh with the class
+ * odds, as if the spot had just been filled (docs/GAME-RULES.md, section 4).
+ */
+function regrow(s: Session, species: SpeciesId, rng: Rng): void {
+  const boost = HOME_WATER[species] === s.save.place ? HOME_WATER_BOOST : 1;
+  for (const w of s.swimmers) {
+    if (w === s.target || w.fish.species !== species || w.mode !== 'wander') continue;
+    w.fish = rollFish(s.save.journal, species, rng, `${w.fish.id}:r`, boost);
+    w.depth = 0.3 + 0.75 * bigness(w.fish) + rng() * 0.25;
+  }
 }
 
 /** The boat the player has earned so far. */
@@ -340,6 +359,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
         const card = landFish(s.save.journal, fish);
         const value = fishValue(fish);
         if (card.counted) s.save.money += value;
+        if (card.newSpecies) regrow(s, fish.species, rng);
         const after = boatNow(s.save);
         s.landed = { fish, card, value, newBoat: after !== before ? after : null, time: f.time };
         s.target.mode = 'away';

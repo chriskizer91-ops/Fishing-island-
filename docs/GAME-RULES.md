@@ -54,7 +54,7 @@ The Bull Shark is the one fish found on both sides: in the mangroves at the rive
 The fish are under the water like the shark, so you see them before you cast.
 
 - Each fishing spot holds about **eight fish you can see**, of the species that live there. You cast to the one you want.
-- **A species you have never landed only ever shows up as Babies.** After you land your first one, the bigger sizes start appearing. This is your first-catch rule, seen in the water.
+- **A species you have never landed only ever shows up as Babies.** After you land your first one, the bigger sizes start appearing. This is your first-catch rule, seen in the water. The moment the first one is landed, the others of that species already at the spot have their sizes rolled too, so you are not left catching a row of identical Babies (added 2026-12-09 while testing the demo; my choice).
 - After that, each fish's size is rolled with your odds. Because you can see eight fish and pick one, those odds feel much kinder than they look:
 
 | | Your odds per fish | A spot with 8 fish has one in view |
