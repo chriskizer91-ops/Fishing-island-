@@ -582,7 +582,8 @@ function frame(dt: number): void {
   const s = session;
   const before = s.phase;
   // the landing plays out on its own; a press skips it
-  if (landing && pressed) endLanding();
+  // (not in its first moment: a hand still working the reel when the fish comes in must not skip it)
+  if (landing && pressed && landing.t > 0.9) endLanding();
   const quiet = hud.busy || !!landing;
   if (pull && s.phase === 'aim') aimTo = pull.aim;
   const input: Input = quiet
