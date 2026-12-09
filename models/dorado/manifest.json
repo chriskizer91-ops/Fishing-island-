@@ -11,7 +11,7 @@
    "file": "baby.glb",
    "length_m": 0.4,
    "size_is_proposal": true,
-   "sculpt_triangles": 2782818,
+   "sculpt_triangles": 2810542,
    "sculpt_parts": {
     "body": 1706880,
     "fin_dorsal": 172206,
@@ -20,10 +20,10 @@
     "fin_anal": 107664,
     "fin_pelvic_l": 98100,
     "fin_pelvic_r": 98100,
-    "fin_pectoral_l": 100704,
-    "fin_pectoral_r": 100704
+    "fin_pectoral_l": 114566,
+    "fin_pectoral_r": 114566
    },
-   "triangles": 8862,
+   "triangles": 8878,
    "node_triangles": {
     "body": 6080,
     "fin_dorsal": 426,
@@ -32,14 +32,14 @@
     "fin_anal": 378,
     "fin_pelvic_l": 230,
     "fin_pelvic_r": 230,
-    "fin_pectoral_l": 306,
-    "fin_pectoral_r": 306
+    "fin_pectoral_l": 314,
+    "fin_pectoral_r": 314
    },
-   "kb": 586,
+   "kb": 581,
    "size_m": [
     0.4002,
     0.1383,
-    0.0964
+    0.0999
    ],
    "metres_per_picture_px": 0.000823,
    "hinges": {
@@ -105,7 +105,7 @@
     "sculpt_and_paint": 3,
     "total": 7
    },
-   "file_kb": 586,
+   "file_kb": 581,
    "texture": {
     "colour": "1024 px JPEG q85",
     "normal": "1024 px JPEG q80",
@@ -118,7 +118,7 @@
    "file": "adult.glb",
    "length_m": 0.8,
    "size_is_proposal": true,
-   "sculpt_triangles": 2728956,
+   "sculpt_triangles": 2759616,
    "sculpt_parts": {
     "body": 1680960,
     "fin_dorsal": 138244,
@@ -127,10 +127,10 @@
     "fin_anal": 120076,
     "fin_pelvic_l": 62314,
     "fin_pelvic_r": 62314,
-    "fin_pectoral_l": 99324,
-    "fin_pectoral_r": 99324
+    "fin_pectoral_l": 114654,
+    "fin_pectoral_r": 114654
    },
-   "triangles": 8770,
+   "triangles": 8782,
    "node_triangles": {
     "body": 6080,
     "fin_dorsal": 388,
@@ -139,14 +139,14 @@
     "fin_anal": 412,
     "fin_pelvic_l": 212,
     "fin_pelvic_r": 212,
-    "fin_pectoral_l": 294,
-    "fin_pectoral_r": 294
+    "fin_pectoral_l": 300,
+    "fin_pectoral_r": 300
    },
-   "kb": 652,
+   "kb": 654,
    "size_m": [
     0.8004,
     0.2748,
-    0.194
+    0.2098
    ],
    "metres_per_picture_px": 0.000978,
    "hinges": {
@@ -209,10 +209,10 @@
    },
    "picture": "reference/dorado/adult.png",
    "seconds": {
-    "sculpt_and_paint": 3,
+    "sculpt_and_paint": 4,
     "total": 8
    },
-   "file_kb": 652,
+   "file_kb": 654,
    "texture": {
     "colour": "1024 px JPEG q85",
     "normal": "1024 px JPEG q80",
@@ -249,7 +249,7 @@
     "fin_pectoral_l": 278,
     "fin_pectoral_r": 278
    },
-   "kb": 684,
+   "kb": 683,
    "size_m": [
     1.0503,
     0.355,
@@ -316,10 +316,10 @@
    },
    "picture": "reference/dorado/massive.png",
    "seconds": {
-    "sculpt_and_paint": 4,
-    "total": 10
+    "sculpt_and_paint": 5,
+    "total": 12
    },
-   "file_kb": 684,
+   "file_kb": 683,
    "texture": {
     "colour": "1024 px JPEG q85",
     "normal": "1024 px JPEG q80",

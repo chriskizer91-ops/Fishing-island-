@@ -499,6 +499,22 @@ def fold_rows(body, xs, phi, top_m, bot_m, kmin):
     return np.clip(R, lo, hi)
 
 
+def fill_smooth(img, mask, iters=400):
+    """Fill `mask` smoothly from the colours round it (used to take the eye out of the copy of the picture
+    that the back and belly are folded from, so the eye is not painted a second time on top of the head)."""
+    out = img.astype(np.float32).copy()
+    r, c = np.nonzero(mask)
+    r0, r1, c0, c1 = max(r.min() - 3, 0), r.max() + 4, max(c.min() - 3, 0), c.max() + 4
+    sub = out[r0:r1, c0:c1]; m = mask[r0:r1, c0:c1]
+    idx = nd.distance_transform_edt(m, return_distances=False, return_indices=True)
+    sub[m] = sub[idx[0][m], idx[1][m]]
+    for _ in range(iters):
+        bl = nd.uniform_filter(sub, size=(3, 3, 1))
+        sub[m] = bl[m]
+    out[r0:r1, c0:c1] = sub
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def detail_map(rgb, mask, s_small=1.0, s_big=5.0):
     return L.detail_map(rgb, mask, s_small, s_big)
 

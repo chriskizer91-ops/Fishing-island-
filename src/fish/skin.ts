@@ -392,7 +392,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
     if (markSide !== 0) {
       for (const pt of patches) {
         if (pt.side !== 0 && pt.side !== markSide) continue;
-        const e = 1 - ((s - pt.s) / pt.rs) ** 2 - ((up - pt.up) / pt.ru) ** 2 + 0.9 * (noise(s * 70, up * 9, 77) - 0.5);
+        const e = 1 - ((s - pt.s) / pt.rs) ** 2 - ((up - pt.up) / pt.ru) ** 2 + 0.7 * (noise(s * 45, up * 6, 77) - 0.5);
         const c = smooth(0, 0.3, e);
         if (c > reg) {
           reg = c;

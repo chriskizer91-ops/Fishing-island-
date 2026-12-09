@@ -12,7 +12,8 @@ Views:
   bottom   from below, head to the left, his side at the top
   head     head-on (looking from +X), his side on the right
   three    three-quarter: from the front, above and his side
-  bent     from above with the game's swimming bend applied (two moments of the stroke, overlaid side by side)
+  bent     from above with the game's swimming bend applied (two moments of the stroke, one picture each)
+  bent3    the same bend seen three-quarter
 Options (as --name=value): light=<preset> (default "day"; also "below", "behind", "raking", "overhead"),
   size=<px>, bend=<amount> (0.3 gentle swim, 1 thrashing; default 1), bg=<css colour>.
 Writes out_prefix_<view>.png.
@@ -72,7 +73,7 @@ window.go = async (url, views, opt) => {
   const out = {names};
   for (const v of views) {
     const D = {his:[0,0,-1], far:[0,0,1], top:[0,1,0], bottom:[0,-1,0], head:[1,0,0], three:[0.62,0.5,-0.6],
-               bent:[0,1,0], back3:[-0.7,0.45,-0.55]}[v];
+               bent:[0,1,0], bent3:[0.62,0.5,-0.6], back3:[-0.7,0.45,-0.55]}[v];
     const UP = {top:[0,0,1], bent:[0,0,1], bottom:[0,0,-1]}[v] || [0,1,0];
     const dir = new THREE.Vector3(...D).normalize();
     const half = (v === 'head') ? Math.max(sz.y, sz.z) * 0.62 : sz.x * 0.56;
@@ -84,7 +85,7 @@ window.go = async (url, views, opt) => {
     const ld = new THREE.Vector3(...L[0]).normalize().transformDirection(cam.matrixWorld);
     key.position.copy(ld); key.intensity = L[1]; hemi.intensity = L[2];
     rim.position.copy(ld.clone().multiplyScalar(-1).add(new THREE.Vector3(0, 0.3, 0))); rim.intensity = L[3];
-    if (v === 'bent') {
+    if (v.startsWith('bent')) {
       g.traverse(o => { if (o.isMesh) addWiggle(o.material); });
       const len = sz.x; uW.value.set(0, opt.bend ?? 1.0, box.max.x, len);
       // two moments of the stroke, side by side (top half and bottom half of the picture)
@@ -92,7 +93,7 @@ window.go = async (url, views, opt) => {
       for (const ph of [1.2, 1.2 + Math.PI]) {
         uW.value.x = ph; r.render(scene, cam); shots.push(r.domElement.toDataURL('image/png'));
       }
-      out['bent'] = shots;
+      out[v] = shots;
       g.traverse(o => { if (o.isMesh) { o.material.onBeforeCompile = () => {}; o.material.customProgramCacheKey = () => 'plain'; o.material.needsUpdate = true; } });
       continue;
     }

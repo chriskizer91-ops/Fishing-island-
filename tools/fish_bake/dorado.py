@@ -60,7 +60,7 @@ READ = {
                     cut=[[(540, 362), (583, 362), (653, 446), (540, 446)]],
                     hinge=[(588, 357), (655, 358)]),
         skin_shift=[((318, 520), 190)],
-        eye=((137.0, 206.0), 17.5),
+        eye=((137.0, 206.0), 17.5), nostril=((82.0, 198.0), 6.5),
         opercle=[(290, 140), (312, 175), (327, 213), (333, 242), (330, 273), (318, 305), (296, 333), (262, 354),
                  (228, 370)],
         preopercle=[(232, 158), (255, 192), (264, 222), (267, 270), (256, 305), (236, 322), (212, 330)],
@@ -82,7 +82,7 @@ READ = {
                       outline=[(207, 212), (212, 209.5), (316, 226), (318, 229.5), (303, 252), (230, 253), (207, 236)]),
         pelvic=dict(roi=[(372, 228), (464, 228), (464, 302), (372, 302)], hinge=[(381, 239), (430, 241)]),
         skin_shift=[((200, 330), 125)],
-        eye=((86.0, 145.0), 14.5),
+        eye=((86.0, 145.0), 14.5), nostril=((50.0, 141.0), 4.5),
         opercle=[(176, 88), (199, 110), (213, 140), (218, 166), (214, 195), (200, 220), (178, 236), (150, 247),
                  (128, 252)],
         preopercle=[(150, 95), (164, 125), (167, 160), (163, 190), (152, 212), (136, 224)],
@@ -103,7 +103,7 @@ READ = {
                       outline=[(129, 140), (133, 137), (197, 143), (198, 146.5), (192, 160), (140, 161), (129, 153)]),
         pelvic=dict(roi=[(222, 144), (290, 144), (290, 190), (222, 190)], hinge=[(233, 152), (263, 153)]),
         skin_shift=[((120, 212), 82)],
-        eye=((58.0, 100.0), 10.5),
+        eye=((58.0, 100.0), 10.5), nostril=((33.0, 98.0), 3.5),
         opercle=[(99, 74), (113, 85), (123, 98), (133, 113), (133, 128), (124, 143), (110, 152), (95, 157)],
         preopercle=[(80, 82), (95, 98), (100, 118), (95, 135), (82, 143)],
         maxilla=[(22, 106), (40, 112), (55, 120), (66, 128), (71, 136), (66, 140), (55, 136), (40, 128),
@@ -228,8 +228,14 @@ def build(size, log=print, even=False):
     skin_src = D["skin"].copy(); skin_src[gap] = dark.astype(np.uint8)
     reg = D["body_reg"] | gap
     skin_pic = K.bleed(skin_src, reg, 1)
+    # a copy without the eye and nostril, for the points of the back and belly that take their colour by folding (on a small
+    # picture the fold would otherwise reach the eye and paint it again on top of the head)
+    (nx, ny), nR = R["nostril"]
+    eye_disc = (np.hypot(P.cols - ex, P.rows - ey) < 1.5 * eR + 3) | (np.hypot(P.cols - nx, P.rows - ny) < 1.6 * nR + 2)
+    skin_fold = K.fill_smooth(skin_pic, eye_disc)
     log(f"  mouth: gap {gap.sum()} px painted {dark.astype(int).tolist()}")
     det_body = K.detail_map(D["skin"], D["body_reg"])
+    S_y = lambda xs_, phi_: body.section(xs_, phi_)[..., 1]
     kmin, mt, mb = 0.62, max(2.0, 7.0 * k), max(2.0, 5.0 * k)
 
     def body_mesh(xs, n_around, fine):
@@ -241,6 +247,8 @@ def build(size, log=print, even=False):
         rows = np.r_[Rr[:, jj].ravel(), [-body.frame(xs[:1])[0][0], -body.frame(xs[-1:])[0][0]]]
         colsv = np.r_[np.repeat(xs, m), [xs[0], xs[-1]]]
         src = np.c_[colsv, rows]
+        proj = np.r_[(-S_y(xs, phi)).ravel(), rows[-2:]]
+        direct = np.abs(rows - proj) < 0.75
         # head form, along the surface direction, only where the surface faces sideways
         mi = K.mirror_ring_index(n, m)
         sym = lambda A: 0.5 * (A + A[mi] * [1, 1, -1])        # keep the two sides exact mirrors
@@ -249,13 +257,15 @@ def build(size, log=print, even=False):
         V = sym(V + N * disp[:, None])
         if fine:
             N = sym(L.vertex_normals(V, F))
-            V = sym(V + N * (0.55 * U * L.bilinear(det_body, src[:, 0], src[:, 1]))[:, None])
-        return V, F, src
+            dv = np.where(direct, L.bilinear(det_body, src[:, 0], src[:, 1]), L.bilinear(det_fold, src[:, 0], src[:, 1]))
+            V = sym(V + N * (0.55 * U * dv)[:, None])
+        return V, F, (src, direct)
 
+    det_fold = K.detail_map(skin_fold, D["body_reg"])
     lin = 1.0
     xs = np.arange(lines.c0, lines.c1 + 1e-6, 0.6 * k / lin)
-    Vb, Fb, srcb = body_mesh(xs, 480, True)
-    pb = Part("body", Vb, Fb); pb.src = srcb; pb.pic = skin_pic
+    Vb, Fb, (srcb, dirb) = body_mesh(xs, 480, True)
+    pb = Part("body", Vb, Fb); pb.src = srcb; pb.pic = skin_pic; pb.pic_fold = skin_fold; pb.direct = dirb
     parts = [pb]
 
     # game body: evenly spaced rings, a little closer over the head
@@ -325,9 +335,15 @@ def build(size, log=print, even=False):
     log(f"  sculpt {sculpt_tris:,} triangles: " + ", ".join(f"{p.name} {p.ntri:,}" for p in parts))
 
     # ---- paint the sculpt
+    def paint(p, pic, pic_fold=None):
+        C = L.bilinear(pic.astype(np.float32), p.src[:, 0], p.src[:, 1])
+        if pic_fold is not None:
+            Cf = L.bilinear(pic_fold.astype(np.float32), p.src[:, 0], p.src[:, 1])
+            C = np.where(p.direct[:, None], C, Cf)
+        return C
     for p in parts:
         p.N = L.vertex_normals(p.V, p.F)
-        p.C = L.bilinear(p.pic.astype(np.float32), p.src[:, 0], p.src[:, 1])
+        p.C = paint(p, p.pic, getattr(p, "pic_fold", None))
     t_sculpt = time.time() - t0
 
     # ---- the game model and its texture layout (the far side shares his side's texture)
@@ -369,8 +385,9 @@ def build(size, log=print, even=False):
         if vname == "even":
             for p in parts:
                 if p.name == "body":
-                    pic = K.even_light(D["skin"], D["body_reg"], sigma=0.12 * depth)
-                    pic = K.bleed(pic, D["body_reg"], 1)
+                    pic = K.bleed(K.even_light(skin_src, reg, sigma=0.12 * depth), reg, 1)
+                    p.C = paint(p, pic, K.fill_smooth(pic, eye_disc))
+                    continue
                 else:
                     fm = fins[p.name[:-2] + "_l"] if p.name.endswith("_r") else fins[p.name]
                     pic = K.bleed(K.even_light(P.rgb, fm, sigma=0.12 * depth), fm, 1)
@@ -382,7 +399,7 @@ def build(size, log=print, even=False):
         extras = dict(species="dorado", game_name=TITLE, real_fish="golden dorado (Salminus brasiliensis)",
                       size_class=size, length_m=R["length_m"], length_is_proposal=True,
                       frame="head +X, back +Y, painted left side -Z, metres, origin at the bounding box centre")
-        kb = L.write_glb_nodes(path, g2, GL, f"{TITLE} ({size})", groups, rough=0.55, normal_px=1024,
+        kb = L.write_glb_nodes(path, g2, GL, f"{TITLE} ({size})", groups, rough=0.62, normal_px=1024,
                                extras=extras, node_extras=ne) / 1024
         results[vname] = dict(path=path, kb=round(kb), coverage=round(float(g["coverage"]), 3))
         log(f"  wrote {path} ({kb:.0f} KB, texture coverage {g['coverage']*100:.0f}%)")
