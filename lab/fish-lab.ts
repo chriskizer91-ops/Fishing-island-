@@ -4,6 +4,9 @@
  * the game. `tools/fish-look.mjs` builds this page, opens it in a headless
  * browser and saves a picture of each view to `lab/output/`.
  *
+ * A fish is shown in one of its size classes, at one level of detail ('hero'
+ * for close views, 'swim' for fish in the water).
+ *
  * Views (all with the head to the LEFT, like the reference plates):
  *   plate        flat side view on white, no perspective: compare this one with the picture
  *   plate-far    the other side, same framing
@@ -15,11 +18,13 @@
  *   head, mid, tail   close-ups of the plate
  *   swim-0..3    from above while swimming, four moments of the tail beat
  *   water        under water, lit from above, as it will be seen in the game
- * and `lineup` shows every registered fish side by side at true scale.
+ * and two that show several fish:
+ *   classes      every size class of one species, stacked smallest to largest like the owner's plate
+ *   lineup       every registered fish side by side at true scale
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { fishKinds, fishLength, fishModel, fishTriangles, wiggle, type FishKind } from '../src/fish/kit';
+import { disposeFish, fishClasses, fishKinds, fishLength, fishModel, fishStats, typicalClass, wiggle, type Detail, type FishKind } from '../src/fish/kit';
 import '../src/fish/species/index';
 
 declare global {
@@ -28,21 +33,32 @@ declare global {
       ready: boolean;
       kinds: string[];
       views: string[];
-      view: (kind: string, name: string) => string;
-      info: (kind: string) => Record<string, unknown>;
+      classes: (kind: string) => string[];
+      view: (kind: string, name: string, cls?: string, detail?: string) => string;
+      /** Width / height the `classes` picture wants. */
+      classesShape: (kind: string) => number;
+      info: (kind: string, cls: string, detail: string) => Record<string, unknown>;
     };
   }
 }
 
-const W = window.innerWidth;
-const H = window.innerHeight;
 const canvas = document.createElement('canvas');
 document.body.appendChild(canvas);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
-renderer.setSize(W, H, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
+let W = 0;
+let H = 0;
+/** Follows the window, so one page can take pictures of several shapes. */
+function fit(): void {
+  if (W === window.innerWidth && H === window.innerHeight) return;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  renderer.setSize(W, H, false);
+  persp.aspect = W / H;
+  persp.updateProjectionMatrix();
+}
 
 const scene = new THREE.Scene();
 const WHITE = new THREE.Color(0xffffff);
@@ -61,20 +77,22 @@ const hemi = new THREE.HemisphereLight(0xffffff, 0xd8d2c8, 0.9);
 scene.add(key, fill, hemi, key.target, fill.target);
 
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 100);
-const persp = new THREE.PerspectiveCamera(32, W / H, 0.01, 200);
+const persp = new THREE.PerspectiveCamera(32, 1, 0.01, 200);
+fit();
 
-const made = new Map<FishKind, THREE.Group>();
-const lineup = new THREE.Group();
-lineup.visible = false;
-scene.add(lineup);
+const made = new Map<string, THREE.Group>();
+const group = new THREE.Group();
+group.visible = false;
+scene.add(group);
 
-function fishFor(kind: FishKind): THREE.Group {
-  let f = made.get(kind);
+function fishFor(kind: FishKind, cls: string, detail: Detail): THREE.Group {
+  const k = `${kind}/${cls}/${detail}`;
+  let f = made.get(k);
   if (!f) {
-    f = fishModel(kind);
+    f = fishModel(kind, cls, detail);
     f.visible = false;
     scene.add(f);
-    made.set(kind, f);
+    made.set(k, f);
   }
   return f;
 }
@@ -157,11 +175,12 @@ function aim(name: string, L: number): Shot | null {
   }
 }
 
-function light(shot: Shot): void {
+function light(shot: Shot, L = 1): void {
   if (shot.water) {
     // Under water: light falls from straight above and everything fades to the water's colour.
     scene.background = DEEP;
-    scene.fog = new THREE.FogExp2(DEEP.getHex(), 0.06);
+    // (the lab frames every fish to the same size on screen, so the murk is set by body lengths, not metres)
+    scene.fog = new THREE.FogExp2(DEEP.getHex(), 0.06 / Math.max(0.5, L));
     scene.environmentIntensity = 0.18;
     key.color.set(0xbfe8e0);
     key.intensity = 2.4;
@@ -190,26 +209,15 @@ function light(shot: Shot): void {
   fill.position.copy(c).multiplyScalar(6).add(new THREE.Vector3(0, -3, 0));
 }
 
-function showLineup(): string {
-  lineup.clear();
-  const kinds = fishKinds();
-  const gap = 0.06;
-  let x = 0;
-  let tall = 0;
-  for (const k of kinds) {
-    const f = fishModel(k);
-    const L = fishLength(k);
-    // heads to the left: the longest first would hide the small ones, so go small to large, left to right
-    f.position.set(-(x + L / 2), 0, 0);
-    x += L + gap;
-    box.setFromObject(f).getSize(size);
-    tall = Math.max(tall, size.y);
-    lineup.add(f);
-  }
-  const total = x - gap;
-  lineup.position.x = total / 2;
-  lineup.visible = true;
-  frameOrtho(total, tall);
+function clearGroup(): void {
+  for (const c of [...group.children]) disposeFish(c);
+  group.clear();
+  group.position.set(0, 0, 0);
+}
+
+function showFlat(total: number, tall: number): string {
+  group.visible = true;
+  frameOrtho(total, tall, 1.04);
   ortho.position.set(0, 0, -10);
   ortho.up.set(0, 1, 0);
   ortho.lookAt(0, 0, 0);
@@ -218,21 +226,80 @@ function showLineup(): string {
   return 'ok';
 }
 
-function view(kind: string, name: string): string {
+function showLineup(): string {
+  clearGroup();
+  const gap = 0.06;
+  let x = 0;
+  let tall = 0;
+  for (const k of fishKinds()) {
+    const f = fishModel(k, typicalClass(k), 'hero');
+    const L = fishLength(k);
+    // heads to the left: small to large, left to right
+    f.position.set(-(x + L / 2), 0, 0);
+    x += L + gap;
+    box.setFromObject(f).getSize(size);
+    tall = Math.max(tall, size.y);
+    group.add(f);
+  }
+  const total = x - gap;
+  group.position.x = total / 2;
+  return showFlat(total, tall);
+}
+
+/**
+ * Every class of one species, stacked smallest (top) to largest (bottom),
+ * heads to the left and lined up on the snout. Sized like the owner's plate
+ * where the species file gives each class's drawn length, else to true scale.
+ */
+function layoutClasses(kind: FishKind, detail: Detail): { total: number; tall: number } {
+  clearGroup();
+  const classes = fishClasses(kind);
+  const widest = Math.max(...classes.map((c) => c.drawn ?? c.length));
+  const rows = classes.map((c) => {
+    const f = fishModel(kind, c.id, detail);
+    const k = (c.drawn ?? c.length) / widest / c.length;
+    f.scale.setScalar(k);
+    box.setFromObject(f).getSize(size);
+    return { f, w: size.x, h: size.y };
+  });
+  const gap = 0.022;
+  const tall = rows.reduce((a, r) => a + r.h, 0) + gap * (rows.length - 1);
+  let y = tall / 2;
+  for (const r of rows) {
+    // (seen from -z, +x is on the left: snouts line up on the left edge)
+    r.f.position.set(0.5 - r.w / 2, y - r.h / 2, 0);
+    y -= r.h + gap;
+    group.add(r.f);
+  }
+  return { total: 1, tall };
+}
+
+function view(kind: string, name: string, cls?: string, detailName?: string): string {
+  fit();
   for (const f of made.values()) f.visible = false;
-  lineup.visible = false;
+  group.visible = false;
   if (name === 'lineup') return showLineup();
   if (!fishKinds().includes(kind)) return `no such fish: ${kind}`;
-  const f = fishFor(kind);
+  const detail: Detail = detailName === 'swim' ? 'swim' : detailName === 'hero' ? 'hero' : name === 'water' ? 'swim' : 'hero';
+  if (name === 'classes') {
+    const { total, tall } = layoutClasses(kind, detail);
+    return showFlat(total, tall);
+  }
+  const c = cls ?? typicalClass(kind);
+  if (!fishClasses(kind).some((x) => x.id === c)) return `no such class: ${c}`;
+  const f = fishFor(kind, c, detail);
   f.visible = true;
   f.position.set(0, 0, 0);
   f.rotation.set(0, 0, 0);
   wiggle(f, 0, 0);
   box.setFromObject(f).getSize(size);
-  const L = fishLength(kind);
+  const L = fishLength(kind, c);
   const shot = aim(name, L);
   if (!shot) return `no such view: ${name}`;
   const swim = /^swim-(\d)$/.exec(name);
+  // (start each swim from rest, so a view looks the same whenever it is taken)
+  f.userData.phase = 0;
+  f.userData.lastTime = NaN;
   if (swim) {
     // Run the swim for a moment, then stop at one of four points of the tail beat.
     const steps = 20 + Number(swim[1]) * 3;
@@ -240,21 +307,39 @@ function view(kind: string, name: string): string {
   } else if (name === 'water') {
     for (let i = 0; i <= 24; i++) wiggle(f, i / 60, 0.3);
   }
-  light(shot);
+  light(shot, L);
   renderer.render(scene, shot.cam);
   return 'ok';
 }
 
-function info(kind: string): Record<string, unknown> {
-  const f = fishFor(kind);
+function info(kind: string, cls: string, detailName: string): Record<string, unknown> {
+  const detail: Detail = detailName === 'swim' ? 'swim' : 'hero';
+  const st = fishStats(kind, cls, detail);
+  const f = fishFor(kind, cls, detail);
   box.setFromObject(f).getSize(size);
-  return { kind, lengthM: fishLength(kind), box: size.toArray().map((v) => +v.toFixed(4)), triangles: fishTriangles(kind) };
+  return {
+    kind,
+    cls,
+    detail,
+    lengthM: fishLength(kind, cls),
+    box: size.toArray().map((v) => +v.toFixed(4)),
+    triangles: st.triangles,
+    texture: st.texture.join('x'),
+    meshMs: Math.round(st.meshMs),
+    paintMs: Math.round(st.paintMs),
+  };
 }
 
 window.__lab = {
   ready: true,
   kinds: fishKinds(),
   views: ['plate', 'plate-far', 'top', 'belly', 'front', 'threeq', 'threeq-back', 'head', 'mid', 'tail', 'swim-0', 'swim-1', 'swim-2', 'swim-3', 'water'],
+  classes: (kind) => fishClasses(kind).map((c) => c.id),
   view,
+  classesShape: (kind) => {
+    const { total, tall } = layoutClasses(kind, 'swim');
+    clearGroup();
+    return total / tall;
+  },
   info,
 };

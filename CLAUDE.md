@@ -8,12 +8,14 @@
 A fishing game: fish from an island and from a boat you build up. Catch bigger fish, earn better boats. Runs in the browser, one HTML file per version (same approach as the owner's other games).
 
 ## Rules
-- Everything in the game is made in code: models, textures, water, sky, sounds. No image, model or sound files are loaded by the game. The owner's fish pictures in `reference/` are for modelling from only.
+- How the fish are made is being decided (see `docs/DECISIONS.md`, "Open"). Two methods are on trial: built from formulas in code (`src/fish/`), and the owner's sword method from `chriskizer91-ops/Fantasy-item-modeling-resource-` (a million-triangle sculpt painted from his picture, baked onto a light game model; `tools/fish_bake/`). Don't assume either until he has chosen.
+- The water, sky, islands, boats and sounds are made in code, as in his earlier games.
 - Fish names in the game are the owner's invented names (`docs/WEIGHT-RULES.md`), not the real species' names.
 - Before sending the owner a build, run the checks and say plainly what passed, what failed and what you couldn't test.
 
 ## Where things came from (the owner asked for code from two of their other games)
 - **Sandcastle Cays** (`chriskizer91-ops/sand`, branch `claude/confident-meitner-extr8v`, folder `sandcastle-cays/`): the sailboat game. Source for the fish builder, fishing rod and line, sea, sky, islands, sharks, dinghy, sloop and catamaran.
+- **Fantasy item modeling resource** (`chriskizer91-ops/Fantasy-item-modeling-resource-`, branch `main`): the owner's picture-to-model method for swords and ritual items. Read `docs/technique.md` there. His standing rules there: the modelling helper is Opus 5.5 at high effort; every model starts as a sculpt of a million triangles or more, baked onto a light game model; painted from his picture, not invented colours.
 - **Raft Simulation** (`chriskizer91-ops/atoms-games-`, branch `claude/zen-hypatia-okccjz`, folder `raft-simulation/`): the raft game. Source for the raft you build piece by piece, the shark, sea life, islands you sail to.
 - `docs/SOURCES.md` lists what has been brought over so far.
 

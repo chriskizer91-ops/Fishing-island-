@@ -9,5 +9,6 @@
 7. **Weights, size classes and the journal** follow `WEIGHT-RULES.md` (the owner's document).
 
 ## Open
+- **How the fish are made** (raised by the owner, 2026-12-09). He agreed to fish built in code (decision 1), then asked whether his sword method (a million-triangle sculpt painted from his picture, baked onto a light model) would be better. Both are on trial: the Crimsonscale Arapaima in code, the Gilded River Dorado by the picture method. He chooses after seeing them side by side. Decision 1 stands until then.
 - The Arapaima is the heaviest fish at 900 lb (`WEIGHT-RULES.md`, rule 5). A sea marlin could reach 1,400 lb. Does the marlin become the heaviest, or is it capped?
 - Boat ladder (raft, dinghy, sailboat) and which water each one reaches: proposed, not agreed.
