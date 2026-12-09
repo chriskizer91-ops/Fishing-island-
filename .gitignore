@@ -1,3 +1,4 @@
 node_modules/
 dist/
 lab/output/
+.claude/worktrees/
