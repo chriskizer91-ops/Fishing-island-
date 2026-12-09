@@ -209,8 +209,8 @@
    },
    "picture": "reference/dorado/adult.png",
    "seconds": {
-    "sculpt_and_paint": 4,
-    "total": 8
+    "sculpt_and_paint": 3,
+    "total": 7
    },
    "file_kb": 654,
    "texture": {
@@ -316,8 +316,8 @@
    },
    "picture": "reference/dorado/massive.png",
    "seconds": {
-    "sculpt_and_paint": 5,
-    "total": 12
+    "sculpt_and_paint": 4,
+    "total": 9
    },
    "file_kb": 683,
    "texture": {

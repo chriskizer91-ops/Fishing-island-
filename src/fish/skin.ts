@@ -222,8 +222,8 @@ export function finPaint(o: FinLook): FinPainter {
     let col = mixC(web, edge, smooth(0.45, 1, v) * 0.5);
     col = mulC(col, (0.94 + 0.12 * noise(cell * 0.7, v * 9, 6)) * (1.04 - 0.1 * web01));
     // streaks: long light and dark stretches along each ray, broken by finer ones
-    const run = noise(id * 3.7 + 1.3, v * 4.5 + id * 0.61, 5) * (0.5 + noise(cell * 4.3, v * 19, 7)) * (0.7 + 0.6 * noise(cell * 11, v * 5, 8));
-    col = mixC(col, mulC(ray, 1 - 0.8 * streak + 2.2 * streak * run), rayM * show * (1 - flesh) * (1 - 0.35 * joint));
+    const run = smooth(0.32, 0.72, 0.5 * noise(id * 3.7 + 1.3, v * 6 + id * 0.61, 5) + 0.3 * noise(cell * 4.3, v * 34, 7) + 0.2 * noise(cell * 11, v * 9, 8));
+    col = mixC(col, mulC(ray, 1 - 0.75 * streak + 2 * streak * run), rayM * show * (1 - flesh) * (1 - 0.35 * joint));
     // the fleshy base: thick skin, faintly mottled like small scales
     const mott = noise((u * p.span) / 0.006, (v * p.len) / 0.005, 23);
     col = mixC(col, mulC(base, 0.86 + 0.28 * mott), flesh);
