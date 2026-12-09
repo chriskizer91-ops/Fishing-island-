@@ -67,9 +67,43 @@ The fish are under the water like the shark, so you see them before you cast.
 - Big fish are harder to land, not just rarer: they fight longer and run more often, so seeing one is the start of the story, not the end.
 
 ## 5. Money
-A fish sells by **weight and type**: pounds times a price per pound for that species, with a bonus for Massive and Supermassive fish. Rarer species pay more per pound, so a 5 lb Arowana can be worth more than a 5 lb Catfish. Money buys the next rod. The prices are not set yet.
+A fish sells by **weight and type**: pounds times a price per pound for that species, with a bonus for Massive (1.5 times) and Supermassive (3 times) fish. Rarer species pay more per pound, so a 5 lb Arowana is worth more than a 5 lb Catfish. A landed fish is sold on the spot and the catch card shows what it fetched. Money buys the next rod.
 
-## 6. The sea fish's sizes (to go with the river table in `WEIGHT-RULES.md`)
+Starting prices, not yet agreed (`src/game/money.ts`):
+
+| Coins per pound | Fish |
+|---:|---|
+| 9 | Arowana |
+| 8 | Bonefish |
+| 7 | Sailfish |
+| 6 | Peacock Bass, Dorado, Snook, Mahi, Marlin |
+| 5 | Payara, Ray, Arapaima |
+| 4 | Wolffish, Tambaqui, Shovelnose, Jack, Barracuda, Tarpon, Grouper, Shark |
+| 3 | Embertail Catfish |
+
+| Rod | Price |
+|---|---:|
+| Cane pole | you start with it |
+| Light rod | 15 |
+| Boat rod | 150 |
+| Big-game rod | 1,500 |
+| Fighting chair | 9,000 |
+
+## 6. Casting (owner, 2026-12-09)
+You see the fish and cast to the one you want (`src/game/cast.ts`).
+- Aim, hold to build power, let go. The power runs up and back down while you hold; the float lands 8 to 58 m out.
+- Within about 9 m of a fish: it swims over and bites. You then have a moment to strike.
+- Within about 2 m of a fish: it is scared off.
+- Further than that from every fish: nothing happens.
+
+## 7. The fight (owner, 2026-12-09)
+A slider sets how fast you reel (`src/game/fight.ts`).
+- Reeling faster brings a resting fish in sooner and tires it sooner, but puts more strain on the line.
+- When the fish runs, ease off. Fully off, it takes line; a little pressure holds some back; too much and the line breaks. If it takes all your line, it is gone.
+- How hard a fish fights depends mostly on how close it is to your rod's limit, and a little on its sheer size. The first 2 oz fish cannot break the line however badly it is played.
+- A fish too heavy for the rod bites and fights until its first run, which breaks the line whatever you do. It does not count as caught, so its first catch is still to come.
+
+## 8. The sea fish's sizes (to go with the river table in `WEIGHT-RULES.md`)
 Smallest weight in each size, then the cap. The first number is the first catch.
 
 | Sea fish | Class minimums | Cap |

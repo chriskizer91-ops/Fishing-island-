@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fishing Island</title>
+<meta name="claude:search" content="Fishing Island, an early demo of a 3D fishing game. Stand on a sandbar island at a river mouth, aim at a fish you can see under the water, hold to cast, strike when it bites and reel it in with a slider without snapping the line. Each catch shows a card with the fish swimming in 3D, its weight and what it sold for; bigger fish earn a raft and a sailboat to reach new water. Blue sea, sky and island seen from behind the angler.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: the sea fills the screen; a strip of facts on top, the reel slider and one big button at the bottom, cards in the middle */
+  color-scheme: dark;
+  --panel: rgba(7, 42, 64, 0.86);
+  --panel-solid: #072a40;
+  --panel-2: #0d3c59;
+  --sea: #1479a8;
+  --sand: #ecdcae;
+  --text: #eaf6f8;
+  --muted: #9ec4d0;
+  --accent: #ff8a3c;
+  --safe: #56d68b;
+  --warn: #ffc94a;
+  --danger: #ff5545;
+  --display: 'Barlow Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  --body: 'Barlow', 'Helvetica Neue', Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: #0a3554; color: var(--text); font-family: var(--body); font-size: 15px; line-height: 1.35; overflow: hidden; -webkit-user-select: none; user-select: none; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+.hud { position: absolute; left: 0; right: 0; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+#top { top: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; }
+#facts { background: var(--panel); border-radius: 10px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; max-width: 100%; }
+#facts b { font: 700 18px var(--display); letter-spacing: 0.02em; text-transform: uppercase; }
+#facts span { color: var(--muted); font-size: 14px; }
+#facts span i { font-style: normal; color: var(--text); font-weight: 600; }
+#menu { display: flex; gap: 6px; }
+.small { font: 600 14px var(--body); color: var(--text); background: var(--panel); border: 1px solid transparent; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+.small:hover { border-color: var(--sea); }
+.small.ready { border-color: var(--accent); color: var(--accent); }
+button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+#mid { top: 70px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 12px; }
+#strain { width: min(560px, 100%); display: none; }
+#strain.on { display: block; }
+#bar { position: relative; height: 14px; border-radius: 4px; overflow: visible; background: linear-gradient(90deg, var(--safe) 0 60%, var(--warn) 60% 85%, var(--danger) 85% 100%); box-shadow: 0 0 0 4px rgba(4, 26, 40, 0.55); }
+#mark { position: absolute; top: -5px; width: 5px; height: 24px; margin-left: -2.5px; background: #fff; left: 0; }
+#strain div.ends { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
+#msg { font: 700 30px/1.1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; text-align: center; text-shadow: 0 2px 3px rgba(4, 26, 40, 0.75); text-wrap: balance; }
+#msg[data-tone="warn"] { color: var(--warn); }
+#msg[data-tone="danger"] { color: var(--danger); }
+#msg[data-tone="safe"] { color: var(--safe); }
+#bottom { bottom: 0; display: flex; gap: 12px; align-items: stretch; padding: 10px 12px; background: linear-gradient(0deg, rgba(7, 42, 64, 0.9), rgba(7, 42, 64, 0)); }
+.reel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.reel .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.reel .ends b { color: var(--text); font-weight: 600; }
+#slider { position: relative; height: 38px; border-radius: 19px; background: var(--panel-2); border: 2px solid var(--sea); touch-action: none; cursor: ew-resize; }
+#slider[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+#fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 17px; background: var(--sea); }
+#thumb { position: absolute; top: -5px; width: 44px; height: 44px; margin-left: -22px; left: 0; border-radius: 50%; background: var(--sand); border: 3px solid #3a2410; }
+#act { font: 700 20px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: #1c0d02; background: var(--accent); border: 2px solid var(--accent); border-radius: 10px; min-height: 62px; width: 150px; padding: 0 10px; cursor: pointer; touch-action: none; }
+#act.down { background: #ffb37a; }
+.sheet { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 26, 40, 0.35); }
+.sheet.on { display: flex; }
+.card { background: var(--panel-solid); border: 1px solid var(--panel-2); border-radius: 14px; width: min(560px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); }
+.card h2 { font: 700 28px/1.1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; margin: 0; text-wrap: balance; }
+.card .pad { padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+#cardFish { display: block; width: 100%; height: clamp(150px, 34vh, 240px); background: radial-gradient(ellipse at 50% 30%, #2a9cc0 0%, #0f5d86 55%, #0a3554 100%); border-radius: 13px 13px 0 0; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font: 600 13px var(--body); padding: 3px 9px; border-radius: 999px; background: var(--panel-2); color: var(--text); }
+.tag.new { background: var(--accent); color: #1c0d02; }
+.tag.best { background: var(--warn); color: #2b1d00; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats div { background: var(--panel-2); border-radius: 8px; padding: 8px 10px; }
+.stats small { display: block; color: var(--muted); font-size: 12px; }
+.stats b { font: 700 22px var(--display); font-variant-numeric: tabular-nums; }
+.note { color: var(--muted); font-size: 14px; }
+.note b { color: var(--text); }
+.go { font: 700 18px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: #1c0d02; background: var(--accent); border: 0; border-radius: 9px; padding: 12px 16px; cursor: pointer; }
+.go[disabled] { background: var(--panel-2); color: var(--muted); cursor: default; }
+.rows { display: flex; flex-direction: column; gap: 6px; }
+.rowi { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--panel-2); border-radius: 8px; padding: 9px 12px; }
+.rowi div { min-width: 0; }
+.rowi b { display: block; font-weight: 600; }
+.rowi small { color: var(--muted); font-size: 13px; }
+.rowi.dim { opacity: 0.55; }
+.rowi .go { font-size: 15px; padding: 8px 12px; white-space: nowrap; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0a3554; font: 700 26px var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
+#loading.off { display: none; }
+@media (max-width: 520px) { #msg { font-size: 23px; } #act { width: 108px; font-size: 18px; } #mid { top: 108px; } .stats b { font-size: 19px; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud" id="top">
+  <div id="facts"><b id="placeName"></b><span>Coins <i id="coins">0</i></span><span>Rod <i id="rodName"></i></span><span>Boat <i id="boatName"></i></span></div>
+  <div id="menu">
+    <button class="small" id="openPlaces" type="button">Places</button>
+    <button class="small" id="openShop" type="button">Rods</button>
+    <button class="small" id="openJournal" type="button">Journal</button>
+  </div>
+</div>
+<div class="hud" id="mid">
+  <div id="strain"><div id="bar"><div id="mark"></div></div><div class="ends"><span>Line strain</span><span id="lineOut"></span></div></div>
+  <div id="msg"></div>
+</div>
+<div class="hud" id="bottom">
+  <div class="reel">
+    <div id="slider" role="slider" tabindex="0" aria-label="Reel speed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"><div id="fill"></div><div id="thumb"></div></div>
+    <div class="ends"><span>Stop</span><b>Reel speed</b><span>Fast</span></div>
+  </div>
+  <button id="act" type="button">Hold to cast</button>
+</div>
+<div class="sheet" id="cardSheet"><div class="card"><canvas id="cardFish"></canvas><div class="pad" id="cardBody"></div></div></div>
+<div class="sheet" id="lostSheet"><div class="card"><div class="pad" id="lostBody"></div></div></div>
+<div class="sheet" id="panelSheet"><div class="card"><div class="pad" id="panelBody"></div></div></div>
+<div id="loading">Rigging the rod…</div>
+<script>/*__APP__*/</script>
+</body>
+</html>

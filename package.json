@@ -3,11 +3,12 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "A fishing game: fish from an island and from a boat you build up. Runs in the browser. Everything is made in code.",
+  "description": "A fishing game: fish from an island and from a boat you build up. Runs in the browser.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "fish-look": "node tools/fish-look.mjs"
+    "fish-look": "node tools/fish-look.mjs",
+    "build": "node tools/build.mjs"
   },
   "dependencies": {
     "three": "0.186.1"

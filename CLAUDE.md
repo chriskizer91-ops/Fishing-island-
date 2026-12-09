@@ -28,12 +28,14 @@ A fishing game: fish from an island and from a boat you build up. Catch bigger f
 - `lab/reel-lab.html`: the Cast and Reel Lab, a test page for casting and reeling in.
 - `reference/`: the owner's pictures, one folder per fish with one picture per size (`reference/arapaima/baby.png`).
 - `docs/WEIGHT-RULES.md`: the owner's rules for catch weights, size classes and the journal.
-- `docs/GAME-RULES.md`: the agreed rules for rods, boats, places and what swims where. In code in `src/game/` (`catch.ts` weights and journal, `tackle.ts` rods and boats, `places.ts`, `spawn.ts`).
+- `docs/GAME-RULES.md`: the agreed rules. In code in `src/game/`: `catch.ts` weights and journal, `tackle.ts` rods and boats, `places.ts`, `spawn.ts`, `cast.ts`, `fight.ts`, `money.ts`, and `session.ts`, which is a whole fishing session with no drawing in it.
+- The game itself: `src/main.ts` (the game screen), `src/index.html`, `src/ui/hud.ts` (panels and the catch card), `src/view/` (fish in the water, the 3D fish on the card), `src/world/` (sea, sky, land, from Sandcastle Cays), `src/props/` (angler, rod, line, float, boats). `npm run build` makes `dist/fishing-island.html`.
 
 ## Checks
 ```
 npm ci
 npm run typecheck
 npm test
+npm run build
 node tools/fish-look.mjs all
 ```

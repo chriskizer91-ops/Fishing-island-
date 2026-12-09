@@ -1,0 +1,487 @@
+/**
+ * The water. Brought over from the sailboat game (Sandcastle Cays,
+ * `src/render/ocean.ts`), with a few things from the raft game's newer copy
+ * of the same water (`raft-simulation/src/ocean.js`): light dancing on
+ * whatever is just under the surface, the wash sliding up a beach, and the
+ * sun's "burning road" when it is low.
+ *
+ * You can see into it. Whatever is under the surface (sand, a fish, a hull)
+ * is drawn first into a small hidden picture; the water then shows that
+ * picture, bent a little by the ripples and fading into the water's own
+ * colour the deeper the thing lies. On top of that the surface reflects the
+ * sky, sparkles where the sun hits it, and foams in a thin line wherever
+ * something breaks it. At night anything that disturbs it glows.
+ *
+ * Changes for the fishing game:
+ *  - How fast things fade is worked out from how DEEP they are (and the way
+ *    light bends going into water), not from how far the line of sight runs
+ *    under the surface. From the angler's low viewpoint that is what lets a
+ *    fish two metres down, twenty metres out, still show as a shape with some
+ *    of its colour. The clearness of each water is one setting (`absorb`).
+ *  - Each place has its own water: colours, clearness, how big the waves are,
+ *    how rippled the surface is (`WaterLook`).
+ *  - Still water mirrors the trees on the bank (`bank`), not just the sky.
+ *  - The squalls and the "sheltered behind an island" map are left out.
+ *
+ * The same wave numbers run on the processor (`heightAt`) for anything that
+ * floats, so what you see is where things float.
+ */
+import * as THREE from 'three';
+import { waterDetailTexture } from './paint';
+
+const G = 9.8;
+
+/** Chop and a longer swell that rolls in toward the angler (+z is behind them, where the beach is). */
+const WAVES = [
+  { dir: [0.25, 1.0], len: 14, amp: 0.14, phase: 0.0 },
+  { dir: [-1.0, 0.3], len: 7.5, amp: 0.075, phase: 1.7 },
+  { dir: [-0.55, 0.8], len: 4.2, amp: 0.04, phase: 4.1 },
+  { dir: [-0.9, -0.45], len: 2.4, amp: 0.018, phase: 2.6 },
+].map(wave);
+
+/** The open sea's long swell: only used out on blue water and the reef edge. */
+const OPEN_WAVES = [
+  { dir: [-1.0, 0.12], len: 52, amp: 0.5, phase: 0.4 },
+  { dir: [-0.85, -0.5], len: 33, amp: 0.27, phase: 2.2 },
+  { dir: [-0.95, 0.38], len: 21, amp: 0.13, phase: 5.0 },
+].map(wave);
+
+function wave(w: { dir: number[]; len: number; amp: number; phase: number }) {
+  const l = Math.hypot(w.dir[0], w.dir[1]);
+  const k = (Math.PI * 2) / w.len;
+  return { dx: w.dir[0] / l, dz: w.dir[1] / l, k, w: Math.sqrt(G * k), amp: w.amp, phase: w.phase };
+}
+const OPEN_SWELL_MAX = OPEN_WAVES.reduce((a, w) => a + w.amp, 0);
+
+function sumWaves(list: typeof WAVES, x: number, z: number, t: number): number {
+  let h = 0;
+  for (const w of list) h += w.amp * Math.sin(w.k * (w.dx * x + w.dz * z) - w.w * t + w.phase);
+  return h;
+}
+
+function smoothstep(a: number, b: number, v: number): number {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * How big the waves are over a sea floor at height `floor` (metres, water
+ * level = 0): nothing over the beach, gentle in the shallows, full size in
+ * deep water. The water's drawing program computes exactly the same thing.
+ */
+export function swellAt(floor: number): number {
+  const shore = smoothstep(0.32, -0.1, floor);
+  const deep = smoothstep(-5, -14, floor);
+  return shore * (0.42 + 0.58 * deep);
+}
+
+/** The height of the sea floor and land around a place, as a picture the water can read (so waves die at the beach). */
+export class SeaFloorMap {
+  readonly tex: THREE.DataTexture;
+  readonly rect: THREE.Vector4;
+  /**
+   * @param floorAt height of the sea floor and land (metres)
+   * @param size    metres covered, centred on (cx, cz)
+   */
+  constructor(
+    readonly floorAt: (x: number, z: number) => number,
+    cx: number,
+    cz: number,
+    size: number,
+    res: number,
+  ) {
+    const data = new Uint16Array(res * res);
+    const x0 = cx - size / 2;
+    const z0 = cz - size / 2;
+    for (let zi = 0; zi < res; zi++) {
+      for (let xi = 0; xi < res; xi++) {
+        const x = x0 + ((xi + 0.5) / res) * size;
+        const z = z0 + ((zi + 0.5) / res) * size;
+        data[xi + zi * res] = THREE.DataUtils.toHalfFloat(floorAt(x, z));
+      }
+    }
+    this.tex = new THREE.DataTexture(data, res, res, THREE.RedFormat, THREE.HalfFloatType);
+    this.tex.magFilter = THREE.LinearFilter;
+    this.tex.minFilter = THREE.LinearFilter;
+    this.tex.wrapS = this.tex.wrapT = THREE.ClampToEdgeWrapping;
+    this.tex.needsUpdate = true;
+    this.rect = new THREE.Vector4(x0, z0, size, size);
+  }
+  /** Is (x, z) on the map? Off it, the water is taken to be deep. */
+  covers(x: number, z: number): boolean {
+    return x > this.rect.x && z > this.rect.y && x < this.rect.x + this.rect.z && z < this.rect.y + this.rect.w;
+  }
+  dispose(): void {
+    this.tex.dispose();
+  }
+}
+
+/** How the water of one place looks and moves. Colours are ordinary (sRGB) hex colours. */
+export interface WaterLook {
+  /** The water's own colour where it is deep. */
+  deep: number;
+  /** The colour of light coming up through thin wave crests. */
+  shallow: number;
+  /** How quickly red, green and blue light are lost per metre of water. Small numbers = clear water. */
+  absorb: [number, number, number];
+  /** Size of the everyday waves (1 = the sailboat game's lagoon and sea). */
+  swell: number;
+  /** Size of the long ocean swell (0 = none). */
+  openSwell: number;
+  /** How rippled the surface is (1 = sea breeze, 0.2 = nearly a mirror). */
+  ripple: number;
+  /** Wind in metres a second; above about 8 the sea shows whitecaps. */
+  wind: number;
+  /** Trees the still water should mirror: a ring round a lake, or a bank down each side of a river. */
+  bank?: { kind: 'ring' | 'sides'; distance: number; height: number; color: number };
+}
+
+const f = (n: number) => n.toFixed(5);
+const glslSum = (list: typeof WAVES) =>
+  list
+    .map(
+      (w) => `{
+    float th = ${f(w.k)} * (${f(w.dx)} * p.x + ${f(w.dz)} * p.y) - ${f(w.w)} * t + ${f(w.phase)};
+    h += ${f(w.amp)} * sin(th);
+    float c = ${f(w.amp * w.k)} * cos(th);
+    dx += c * ${f(w.dx)};
+    dz += c * ${f(w.dz)};
+  }`,
+    )
+    .join('\n');
+
+const VERT = /* glsl */ `
+uniform float uTime, uSwell, uOpenSwell;
+uniform sampler2D tFloor;
+uniform vec4 uFloorRect;
+varying vec3 vWorld;
+varying vec3 vNormalW;
+varying float vH;
+varying float vViewZ;
+varying float vFloor;
+varying float vHo;
+
+void waves(vec2 p, float t, out float h, out float dx, out float dz) {
+  h = 0.0; dx = 0.0; dz = 0.0;
+  ${glslSum(WAVES)}
+}
+void openWaves(vec2 p, float t, out float h, out float dx, out float dz) {
+  h = 0.0; dx = 0.0; dz = 0.0;
+  ${glslSum(OPEN_WAVES)}
+}
+
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec2 fuv = (wp.xz - uFloorRect.xy) / uFloorRect.zw;
+  float floorH = (fuv.x > 0.0 && fuv.y > 0.0 && fuv.x < 1.0 && fuv.y < 1.0) ? texture2D(tFloor, fuv).r : -30.0;
+  float shore = 1.0 - smoothstep(-0.1, 0.32, floorH);
+  float amp = shore * (0.42 + 0.58 * (1.0 - smoothstep(-14.0, -5.0, floorH))) * uSwell;
+  float h, dx, dz;
+  waves(wp.xz, uTime, h, dx, dz);
+  // Far away the waves flatten out under the haze; saves shimmer.
+  float camDist = length(wp.xz - cameraPosition.xz);
+  float fade = 1.0 - smoothstep(140.0, 450.0, camDist);
+  amp *= fade;
+  // The open sea's long swell (fades further out, so the horizon stays lumpy).
+  float oh = 0.0, odx = 0.0, odz = 0.0;
+  float oamp = uOpenSwell * (1.0 - smoothstep(220.0, 700.0, camDist));
+  if (oamp > 0.0) openWaves(wp.xz, uTime, oh, odx, odz);
+  wp.y += h * amp + oh * oamp;
+  vH = h * amp;
+  vHo = oh / ${f(OPEN_SWELL_MAX)} * step(0.001, oamp);
+  vFloor = floorH;
+  vNormalW = normalize(vec3(-dx * amp - odx * oamp, 1.0, -dz * amp - odz * oamp));
+  vWorld = wp.xyz;
+  vec4 mv = viewMatrix * wp;
+  vViewZ = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const FRAG = /* glsl */ `
+#include <packing>
+uniform float uTime, uNear, uFar, uFogDensity, uRefract, uGlow, uDay, uWind, uRipple;
+uniform vec2 uScreen;
+uniform vec3 uSunDir, uSunColor, uDeep, uShallow, uFogColor, uAbsorb, uBankColor;
+uniform vec4 uBank; // kind (0 none, 1 ring, 2 both sides), distance, tree height, unused
+uniform sampler2D tDetail, tScene, tDepth;
+uniform samplerCube tSky;
+varying vec3 vWorld;
+varying vec3 vNormalW;
+varying float vH;
+varying float vViewZ;
+varying float vFloor;
+varying float vHo;
+
+float sceneViewZ(vec2 uv) {
+  float d = texture2D(tDepth, uv).x;
+  // Nothing there at all (open water with no floor): as far away as can be.
+  if (d > 0.99999) return 1.0e6;
+  return -perspectiveDepthToViewZ(d, uNear, uFar);
+}
+
+// Does the mirrored line of sight from p, going in direction r, run into the
+// trees on the bank? Returns how much (0..1) and how far away they are.
+vec2 bankMirror(vec3 p, vec3 r) {
+  if (uBank.x < 0.5) return vec2(0.0);
+  float rl = length(r.xz);
+  if (rl < 1.0e-4) return vec2(0.0);
+  vec2 dir = r.xz / rl;
+  float d;
+  if (uBank.x < 1.5) {
+    float b = dot(p.xz, dir);
+    float disc = b * b - dot(p.xz, p.xz) + uBank.y * uBank.y;
+    if (disc < 0.0) return vec2(0.0);
+    d = -b + sqrt(disc);
+  } else {
+    if (abs(dir.x) < 1.0e-3) return vec2(0.0);
+    d = (sign(dir.x) * uBank.y - p.x) / dir.x;
+  }
+  if (d < 0.0) return vec2(0.0);
+  float hitY = r.y / rl * d;
+  vec2 hp = p.xz + dir * d;
+  // A lumpy tree line, so the mirror image has a broken top like the real one.
+  float top = uBank.z * (0.78 + 0.16 * sin(hp.x * 0.13 + hp.y * 0.11) + 0.1 * sin(hp.x * 0.047 - hp.y * 0.061 + 1.3));
+  return vec2(1.0 - smoothstep(top * 0.86, top * 1.06, hitY), d);
+}
+
+void main() {
+  vec3 toCam = cameraPosition - vWorld;
+  float dist = length(toCam);
+  vec3 V = toCam / dist;
+
+  // Two scrolling layers of small ripples on top of the waves (calmer over the sand).
+  float calm = (0.45 + 0.55 * (1.0 - smoothstep(-2.5, 0.1, vFloor))) * uRipple;
+  vec2 uvA = vWorld.xz * 0.11 + vec2(uTime * 0.018, uTime * 0.011);
+  vec2 uvB = vWorld.xz * 0.37 + vec2(-uTime * 0.021, uTime * 0.03);
+  vec4 dA = texture2D(tDetail, uvA);
+  vec4 dB = texture2D(tDetail, uvB);
+  vec2 bump = (dA.xy * 2.0 - 1.0) * 0.5 + (dB.xy * 2.0 - 1.0) * 0.32;
+  bump *= (1.0 - smoothstep(20.0, 160.0, dist) * 0.8) * calm;
+  vec3 N = normalize(vNormalW + vec3(bump.x, 0.0, bump.y));
+
+  float NdV = max(dot(N, V), 0.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
+
+  float sunUp = clamp(uSunDir.y * 2.0, 0.2, 1.0);
+  float lightLvl = mix(0.08, 1.0, uDay);
+
+  vec3 R = reflect(-V, N);
+  R.y = abs(R.y);
+  vec3 refl = textureCube(tSky, R).rgb;
+  // Still water mirrors the trees on the bank.
+  vec2 bank = bankMirror(vWorld, R);
+  if (bank.x > 0.0) {
+    float bf = 1.0 - exp(-uFogDensity * uFogDensity * bank.y * bank.y);
+    refl = mix(refl, mix(uBankColor * sunUp * lightLvl, uFogColor, bf), bank.x);
+  }
+
+  // What is under the surface: the picture of the scene behind it, bent a
+  // little by the ripples.
+  vec2 suv = gl_FragCoord.xy / uScreen;
+  vec2 off = N.xz * uRefract / max(1.0, dist * 0.15);
+  float behindZ = sceneViewZ(suv + off);
+  if (behindZ < vViewZ) { off = vec2(0.0); behindZ = sceneViewZ(suv); }
+  float thick = behindZ - vViewZ;
+  bool inFront = thick < -0.05;
+  thick = inFront ? 60.0 : max(thick, 0.0);
+  vec3 behind = texture2D(tScene, suv + off).rgb;
+
+  // How far below the surface the thing behind it lies (not how far along the
+  // line of sight), and how far light travels through water to reach the eye
+  // from there. Light bends steeply downward as it enters water, so even at a
+  // low viewing angle that path is only about one and a half times the depth.
+  float below = inFront ? 60.0 : max(0.0, thick * max(V.y, 0.0) * dist / vViewZ);
+  float sinIn = sqrt(max(0.0, 1.0 - V.y * V.y));
+  float cosUnder = sqrt(1.0 - sinIn * sinIn * 0.5625);
+  float path = below / cosUnder;
+  vec3 absorb = exp(-uAbsorb * path);
+  float shallows = 1.0 - smoothstep(0.2, 3.5, below);
+
+  // Sunlight focused by the ripples dances on whatever is close under the surface.
+  if (shallows > 0.0) {
+    float ca = texture2D(tDetail, vWorld.xz * 0.55 + vec2(uTime * 0.045, uTime * 0.03)).a;
+    float cb = texture2D(tDetail, vWorld.xz * 0.83 - vec2(uTime * 0.036, -uTime * 0.041)).a;
+    float caustic = pow(clamp(1.0 - abs(ca - cb) * 3.2, 0.0, 1.0), 6.0);
+    behind *= 1.0 + caustic * shallows * smoothstep(0.03, 0.5, below) * 0.7 * uDay * uRipple;
+  }
+
+  float lowSun = 1.0 - smoothstep(0.08, 0.5, uSunDir.y);
+  vec3 body = uDeep * sunUp * lightLvl;
+  // Light scattering up through thin crests on the far side of a wave.
+  float back = pow(max(dot(-V, uSunDir) * 0.5 + 0.5, 0.0), 3.0);
+  float crestH = vH * 3.0 + vHo * 0.9;
+  body += uShallow * clamp(crestH + 0.25, 0.0, 1.3) * (0.35 + back * 0.8) * lightLvl * lightLvl;
+  vec3 under = behind * absorb + body * (1.0 - absorb);
+
+  vec3 col = mix(under, refl, fresnel);
+
+  vec3 Hh = normalize(V + uSunDir);
+  float NdH = max(dot(N, Hh), 0.0);
+  // The sun's glitter: pin-sharp sparkles, and at a low sun a broad burning road to the horizon.
+  col += uSunColor * (pow(NdH, 1600.0) * 26.0 + pow(NdH, 200.0) * (0.3 + 0.9 * lowSun) + pow(NdH, 40.0) * 0.16 * lowSun) * smoothstep(0.0, 0.1, uSunDir.y);
+
+  // Foam where things break the surface (the beach, a hull, a fish's back), and on the tallest crests.
+  float fn = dA.a * 0.6 + texture2D(tDetail, vWorld.xz * 0.9 + uTime * 0.03).a * 0.4;
+  float edge = 1.0 - smoothstep(0.0, 0.03 + fn * 0.06, thick);
+  edge *= smoothstep(0.3, 0.6, fn + 0.2) * 0.85 * (1.0 - smoothstep(25.0, 60.0, dist));
+  float crest = smoothstep(0.2, 0.34, vH + (fn - 0.5) * 0.12) * smoothstep(0.58, 0.82, fn);
+  // Whitecaps: breaking crests scattered over the sea once the wind passes about 15 knots.
+  float cover = clamp((uWind - 8.0) / 14.0, 0.0, 0.32);
+  float whitecap = 0.0;
+  if (cover > 0.0) {
+    vec2 wuv = vWorld.xz * 0.045 + vec2(uTime * 0.035, uTime * 0.004);
+    float wn = texture2D(tDetail, wuv).a * 0.65 + texture2D(tDetail, wuv * 2.7 + 0.3).a * 0.35;
+    whitecap = smoothstep(1.0 - cover, 1.06 - cover * 0.6, wn) * (0.45 + 0.55 * smoothstep(-0.2, 0.55, vHo + vH * 2.0));
+    whitecap *= 1.0 - smoothstep(120.0, 600.0, dist) * 0.6;
+  }
+  // On a beach the water's edge surges up and slides back, leaving lace.
+  float wash = 0.0;
+  if (vFloor > -1.5 && !inFront) {
+    float surge = 0.16 + 0.12 * sin(uTime * 0.8 + vWorld.x * 0.21 + vWorld.z * 0.17);
+    wash = (1.0 - smoothstep(surge * 0.4, surge, below)) * smoothstep(0.28, 0.62, fn + 0.12);
+    wash += (1.0 - smoothstep(0.0, 0.55, below)) * smoothstep(0.62, 0.86, fn) * 0.5;
+    wash *= 1.0 - smoothstep(22.0, 85.0, dist);
+  }
+  float foam = clamp(edge + crest * 0.45 + whitecap * 0.75 + wash * 0.65, 0.0, 1.0);
+  vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.55 + 0.45 * sunUp) * lightLvl + uSunColor * 0.08;
+  // At night anything that disturbs the water lights it up.
+  foamCol = mix(foamCol, vec3(0.2, 1.5, 1.7), uGlow);
+  foam *= mix(1.0, 1.0 - smoothstep(20.0, 70.0, dist), uGlow);
+  col = mix(col, foamCol, foam * 0.92);
+
+  float fog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+  col = mix(col, uFogColor, fog);
+
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+/** A grid that is dense under the viewer and stretches toward the horizon. */
+function oceanGrid(n: number, inner: number, outer: number): { geo: THREE.BufferGeometry; step: number } {
+  const geo = new THREE.PlaneGeometry(2, 2, n, n);
+  geo.rotateX(-Math.PI / 2);
+  geo.deleteAttribute('uv');
+  geo.deleteAttribute('normal');
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const span = (u: number) => Math.sign(u) * (inner * Math.abs(u) + (outer - inner) * Math.abs(u) ** 3);
+  for (let i = 0; i < pos.count; i++) {
+    pos.setX(i, span(pos.getX(i)));
+    pos.setZ(i, span(pos.getZ(i)));
+  }
+  geo.computeBoundingSphere();
+  return { geo, step: (inner * 2) / n };
+}
+
+export class Ocean {
+  readonly mesh: THREE.Mesh;
+  readonly uniforms: Record<string, THREE.IUniform>;
+  private step: number;
+  private floor: SeaFloorMap | null = null;
+  private noFloor: THREE.DataTexture;
+  private swell = 1;
+  private openSwell = 0;
+
+  constructor(sunDir: THREE.Vector3, sunColor: THREE.Color, fogColor: THREE.Color, gridN = 180) {
+    const { geo, step } = oceanGrid(gridN, 40, 1400);
+    this.step = step;
+    // Where there is no map of the floor, the water is simply deep.
+    this.noFloor = new THREE.DataTexture(new Uint16Array([THREE.DataUtils.toHalfFloat(-30)]), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
+    this.noFloor.needsUpdate = true;
+    this.uniforms = {
+      uTime: { value: 0 },
+      uSwell: { value: 1 },
+      uOpenSwell: { value: 0 },
+      uWind: { value: 6.5 },
+      uRipple: { value: 1 },
+      uGlow: { value: 0 },
+      uDay: { value: 1 },
+      uNear: { value: 0.1 },
+      uFar: { value: 2000 },
+      uScreen: { value: new THREE.Vector2(1, 1) },
+      uRefract: { value: 0.03 },
+      uSunDir: { value: sunDir },
+      uSunColor: { value: sunColor },
+      // The sailboat game's sea: red light is soaked up fast, blue-green
+      // travels far, so pale sand under clear water reads turquoise and depth reads blue.
+      uDeep: { value: new THREE.Color(0x0b5f86) },
+      uShallow: { value: new THREE.Color(0x1aa39a) },
+      uAbsorb: { value: new THREE.Vector3(0.42, 0.085, 0.07) },
+      uBank: { value: new THREE.Vector4(0, 100, 25, 0) },
+      uBankColor: { value: new THREE.Color(0x1d3a1a) },
+      uFogColor: { value: fogColor },
+      uFogDensity: { value: 0.003 },
+      tDetail: { value: waterDetailTexture() },
+      tScene: { value: null },
+      tDepth: { value: null },
+      tSky: { value: null },
+      tFloor: { value: this.noFloor },
+      uFloorRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    };
+    const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG });
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.name = 'water';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+  }
+
+  /** Switch to another place's water. */
+  setLook(look: WaterLook, floor: SeaFloorMap | null): void {
+    const u = this.uniforms;
+    (u.uDeep.value as THREE.Color).setHex(look.deep);
+    (u.uShallow.value as THREE.Color).setHex(look.shallow);
+    (u.uAbsorb.value as THREE.Vector3).fromArray(look.absorb);
+    this.swell = look.swell;
+    this.openSwell = look.openSwell;
+    u.uSwell.value = look.swell;
+    u.uOpenSwell.value = look.openSwell;
+    u.uRipple.value = look.ripple;
+    u.uWind.value = look.wind;
+    const b = look.bank;
+    (u.uBank.value as THREE.Vector4).set(b ? (b.kind === 'ring' ? 1 : 2) : 0, b?.distance ?? 100, b?.height ?? 25, 0);
+    if (b) (u.uBankColor.value as THREE.Color).setHex(b.color);
+    this.floor = floor;
+    u.tFloor.value = floor ? floor.tex : this.noFloor;
+    if (floor) (u.uFloorRect.value as THREE.Vector4).copy(floor.rect);
+    else (u.uFloorRect.value as THREE.Vector4).set(0, 0, 1, 1);
+  }
+
+  /** Height of the water surface at x, z and time t, as drawn (metres above the mean level). */
+  heightAt(x: number, z: number, t: number): number {
+    const floorH = this.floor && this.floor.covers(x, z) ? this.floor.floorAt(x, z) : -30;
+    let h = sumWaves(WAVES, x, z, t) * swellAt(floorH) * this.swell;
+    if (this.openSwell > 0) h += sumWaves(OPEN_WAVES, x, z, t) * this.openSwell;
+    return h;
+  }
+
+  setSources(sceneTex: THREE.Texture, depth: THREE.DepthTexture, sky: THREE.CubeTexture): void {
+    this.uniforms.tScene.value = sceneTex;
+    this.uniforms.tDepth.value = depth;
+    this.uniforms.tSky.value = sky;
+  }
+
+  /** Per frame: the time, the camera's range and where the viewer is. */
+  frame(t: number, cam: THREE.Camera, screenW: number, screenH: number): void {
+    const u = this.uniforms;
+    u.uTime.value = t;
+    const p = cam as THREE.PerspectiveCamera;
+    u.uNear.value = p.near ?? 0.1;
+    u.uFar.value = p.far ?? 2000;
+    (u.uScreen.value as THREE.Vector2).set(screenW, screenH);
+    // Follow the viewer in whole grid steps so the surface doesn't swim.
+    const e = cam.matrixWorld.elements;
+    this.mesh.position.set(Math.round(e[12] / this.step) * this.step, 0, Math.round(e[14] / this.step) * this.step);
+  }
+
+  setLight(day: number, glow: number, fogDensity: number): void {
+    this.uniforms.uDay.value = day;
+    this.uniforms.uGlow.value = glow;
+    this.uniforms.uFogDensity.value = fogDensity;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.noFloor.dispose();
+  }
+}
