@@ -1,6 +1,6 @@
 # Crimsonscale Arapaima: what the owner's picture shows
 
-The owner's picture was pasted into the chat, so it is not a file here. This is a careful description of it, written by the session that can see it. Real model: the arapaima (pirarucu), *Arapaima gigas*.
+A written description of the owner's plate (`species-sheet.png` in this folder), made before the picture files arrived. Where it and the pictures disagree, the pictures win. Real model: the arapaima (pirarucu), *Arapaima gigas*.
 
 ## The plate
 Five side views on white, heads to the LEFT, stacked from smallest (top) to largest (bottom): **Baby, Medium, Large, Massive, Supermassive**. A natural-history painting: realistic, soft light from above, every scale drawn as a separate overlapping plate with real relief (a shadow line under its rear edge, a soft highlight on its middle). No cartoon outline, no big cartoon eye.

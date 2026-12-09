@@ -1,6 +1,6 @@
 # Embertail Catfish: what the owner's picture shows
 
-The owner's picture was pasted into the chat, so it is not a file here. This is a careful description of it, written by the session that can see it. Real model: the Amazon redtail catfish (pirarara), *Phractocephalus hemioliopterus*.
+A written description of the owner's plate (`species-sheet.png` in this folder), made before the picture files arrived. Where it and the pictures disagree, the pictures win. Real model: the Amazon redtail catfish (pirarara), *Phractocephalus hemioliopterus*.
 
 ## The plate
 Five side views on white, heads to the LEFT, stacked from smallest (top) to largest (bottom): **Baby, Medium, Large, Massive, Supermassive**. A realistic natural-history painting with soft light from above. Smooth, scaleless skin. The two biggest are turned very slightly toward the viewer, so a little of the top of the broad head shows.
