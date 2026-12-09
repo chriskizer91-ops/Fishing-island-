@@ -208,9 +208,13 @@ export interface ScaleSpec {
   to: number;
   /** How much shorter the scales are at the tail than at the front: 0.2 = a fifth shorter. */
   shrink?: number;
-  /** How much smaller the rows are on the belly and back ridges than on the middle of the side. */
+  /** How much smaller the rows are on the belly and back ridges than on the middle of the side (default 0.15).
+   *  Below zero makes them larger instead, so the rows look evenly spaced in a side view, where the
+   *  ridges are seen edge-on. */
   pinch?: number;
-  /** A scale's plate, as [length, height] in units of the spacing: bigger = more overlap. Height at most 1. */
+  /** A scale's plate: half its length and half its height, in units of the spacing. Bigger = more overlap.
+   *  Default [1, 0.85]: tall rounded arcs, each showing one spacing of its length. [1.1, 0.7] = long tongues.
+   *  Height at most 1. */
   lap?: [number, number];
   /** Height of a scale's rear step over the next scale, as a share of the scale's length. */
   relief?: number;

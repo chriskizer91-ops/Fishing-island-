@@ -62,7 +62,8 @@ def block(m):
     size = m["id"]; glb = os.path.join(OUT, m["file"]); even = os.path.join(WORK, f"{size}-even.glb")
     pre = os.path.join(TMP, size)
     S = 1200
-    render(pre, glb, ["his", "far", "top", "bottom", "head", "three", "bent"], size=S)
+    render(pre, glb, ["his"], size=S, light="neutral")
+    render(pre, glb, ["far", "top", "bottom", "head", "three", "bent"], size=S)
     lights = [("below", "lit from below"), ("raking", "lit low from the head end"), ("overhead", "from above, sun overhead")]
     for lt, _ in lights:
         v = "top" if lt == "overhead" else "his"
@@ -84,7 +85,7 @@ def block(m):
     B.paste(pic.crop(pb).resize((fw, ph), Image.LANCZOS), (10, y)); y += ph + 2
     label(d, (12, y), "His picture"); y += 28
     B.paste(ren.crop(rb).resize((fw, rh), Image.LANCZOS), (10, y)); y += rh + 2
-    label(d, (12, y), "Game model, same angle (his painted side)"); y += 28
+    label(d, (12, y), "Game model, same angle (his painted side), plain white light"); y += 28
     names = [("far", "far side (the mirror)"), ("top", "from above"), ("bottom", "from below"),
              ("head", "head-on"), ("three", "three-quarter"), ("bent", "swimming bend, from above")]
     for k, (v, lb) in enumerate(names):

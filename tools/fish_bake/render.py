@@ -62,10 +62,12 @@ const LIGHTS = {   // key light direction (toward the light), in the view's own 
   below: [[0.1, -1.0, 0.35], 2.4, 0.6, 0.0],
   behind: [[-0.3, 0.3, -1.0], 2.6, 0.7, 0.0],
   raking: [[-1.0, 0.25, 0.15], 2.8, 0.45, 0.0],
+  neutral: [[0.0, 0.25, 1.0], 0.3 * Math.PI, 0.75 * Math.PI, 0.0],
 };
 window.go = async (url, views, opt) => {
   const gltf = await new GLTFLoader().loadAsync(url);
   const g = gltf.scene; const names = [];
+  if (opt.unlit) g.traverse(o => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({map: o.material.map}); });
   g.traverse(o => { if (o.isMesh) { names.push(o.name); } });
   scene.add(g);
   const box = new THREE.Box3().setFromObject(g); const c = box.getCenter(new THREE.Vector3());
@@ -84,6 +86,9 @@ window.go = async (url, views, opt) => {
     const L = LIGHTS[opt.light || 'day'];
     const ld = new THREE.Vector3(...L[0]).normalize().transformDirection(cam.matrixWorld);
     key.position.copy(ld); key.intensity = L[1]; hemi.intensity = L[2];
+    const neutral = (opt.light === 'neutral');
+    key.color.set(neutral ? '#ffffff' : '#fff4e0'); hemi.color.set(neutral ? '#ffffff' : '#f4f1e8');
+    hemi.groundColor.set(neutral ? '#ffffff' : '#8c857a');
     rim.position.copy(ld.clone().multiplyScalar(-1).add(new THREE.Vector3(0, 0.3, 0))); rim.intensity = L[3];
     if (v.startsWith('bent')) {
       g.traverse(o => { if (o.isMesh) addWiggle(o.material); });

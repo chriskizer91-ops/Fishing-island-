@@ -199,10 +199,10 @@ function light(shot: Shot, L = 1): void {
   key.color.set(0xffffff);
   fill.color.set(0xffffff);
   hemi.color.set(0xffffff);
-  hemi.groundColor.set(0x9a9488);
+  hemi.groundColor.set(0xc8c2b6);
   hemi.intensity = 0.9;
   key.intensity = 2.2;
-  fill.intensity = 0.35;
+  fill.intensity = 0.45;
   // The key comes from above and a little toward the camera, wherever the camera is.
   const c = shot.cam.position.clone().normalize();
   key.position.copy(c).multiplyScalar(4).add(new THREE.Vector3(0, 7, 0));

@@ -12,7 +12,10 @@ In plain words, for one picture:
    the painted light carry straight across, blended softly at the edge.
 4. Sculpt the body as a loft: at every column a rounded cross-section as deep as the picture shows and as wide
    as the real fish is (a width-to-depth ratio along the body), with the head given real form: the gill cover
-   stands proud with an edge, the jaw bone and jaw line are cut in, the eye is domed, the mouth is a cut slot.
+   stands proud with an edge, the jaw bone and jaw line are cut in, the eye is domed, the open mouth is a
+   shallow recess painted with his own teeth and pink inside. Where the head faces forward, up or down, and
+   along the belly's middle line, a folded side picture would show as a mirror, so those take a plain colour
+   read from his picture nearby (his back's olive above, his jaw's pale gold below), blended into his picture.
    Fins are thin sheets, thicker at the base. The paired fins are hinged where they join the body, angled out
    from it, and copied mirrored to the far side.
 5. Paint it: every point takes its colour from the picture. The far side is the picture mirrored (his rule:

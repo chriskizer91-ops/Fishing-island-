@@ -35,7 +35,7 @@
     "fin_pectoral_l": 314,
     "fin_pectoral_r": 314
    },
-   "kb": 581,
+   "kb": 549,
    "size_m": [
     0.4002,
     0.1383,
@@ -105,7 +105,7 @@
     "sculpt_and_paint": 3,
     "total": 7
    },
-   "file_kb": 581,
+   "file_kb": 549,
    "texture": {
     "colour": "1024 px JPEG q85",
     "normal": "1024 px JPEG q80",
@@ -142,9 +142,9 @@
     "fin_pectoral_l": 300,
     "fin_pectoral_r": 300
    },
-   "kb": 654,
+   "kb": 592,
    "size_m": [
-    0.8004,
+    0.8003,
     0.2748,
     0.2098
    ],
@@ -152,7 +152,7 @@
    "hinges": {
     "fin_pectoral_l": {
      "hinge_point": [
-      0.20176,
+      0.2018,
       -0.06015,
       -0.04535
      ],
@@ -166,7 +166,7 @@
     },
     "fin_pectoral_r": {
      "hinge_point": [
-      0.20176,
+      0.2018,
       -0.06015,
       0.04535
      ],
@@ -180,7 +180,7 @@
     },
     "fin_pelvic_l": {
      "hinge_point": [
-      0.01789,
+      0.01793,
       -0.08264,
       -0.01867
      ],
@@ -194,7 +194,7 @@
     },
     "fin_pelvic_r": {
      "hinge_point": [
-      0.01789,
+      0.01793,
       -0.08264,
       0.01867
      ],
@@ -212,7 +212,7 @@
     "sculpt_and_paint": 3,
     "total": 7
    },
-   "file_kb": 654,
+   "file_kb": 592,
    "texture": {
     "colour": "1024 px JPEG q85",
     "normal": "1024 px JPEG q80",
@@ -249,9 +249,9 @@
     "fin_pectoral_l": 278,
     "fin_pectoral_r": 278
    },
-   "kb": 683,
+   "kb": 633,
    "size_m": [
-    1.0503,
+    1.0504,
     0.355,
     0.2833
    ],
@@ -259,7 +259,7 @@
    "hinges": {
     "fin_pectoral_l": {
      "hinge_point": [
-      0.25812,
+      0.25807,
       -0.08119,
       -0.06302
      ],
@@ -273,7 +273,7 @@
     },
     "fin_pectoral_r": {
      "hinge_point": [
-      0.25812,
+      0.25807,
       -0.08119,
       0.06302
      ],
@@ -287,7 +287,7 @@
     },
     "fin_pelvic_l": {
      "hinge_point": [
-      0.01455,
+      0.0145,
       -0.11064,
       -0.02504
      ],
@@ -301,7 +301,7 @@
     },
     "fin_pelvic_r": {
      "hinge_point": [
-      0.01455,
+      0.0145,
       -0.11064,
       0.02504
      ],
@@ -317,9 +317,9 @@
    "picture": "reference/dorado/massive.png",
    "seconds": {
     "sculpt_and_paint": 4,
-    "total": 9
+    "total": 10
    },
-   "file_kb": 683,
+   "file_kb": 633,
    "texture": {
     "colour": "1024 px JPEG q85",
     "normal": "1024 px JPEG q80",

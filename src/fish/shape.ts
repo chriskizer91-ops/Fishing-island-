@@ -55,7 +55,7 @@ export const DETAILS: Record<Detail, DetailSpec> = {
     around: 16,
     step: 0.038,
     headStep: 0.022,
-    finCols: [45, 4, 14],
+    finCols: [70, 5, 22],
     finRows: [-0.1, 0.45, 1],
     eye: [8, 2],
     carve: false,

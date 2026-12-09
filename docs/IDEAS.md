@@ -50,16 +50,26 @@ What it does to the odds (starting values):
 
 His odds for each single fish stay exactly as in `WEIGHT-RULES.md`. More lines only means more fish get a turn.
 
-## Reeling in (being tried out)
-The owner wants this to be fun on a laptop first, and also on a phone. He suggested tapping a rhythm, or holding a combination of buttons. Three ways are playable side by side in the Reel-In Lab (`lab/reel-lab.html`, published at https://claude.ai/artifact/RcgerAyxHXpfbtrBS4Q7Jx):
+## Casting and reeling in (chosen by the owner, 2026-12-09; numbers still being tuned)
+Laptop first, phone as well. Both are playable in the Cast and Reel Lab (`lab/reel-lab.html`, published at https://claude.ai/artifact/RcgerAyxHXpfbtrBS4Q7Jx).
 
-| | How it plays | Laptop | Phone |
-|---|---|---|---|
-| **A. Hold and ease** | Hold to reel. Let go when the fish runs, or the line snaps. | Space | One thumb |
-| **B. Hold and steer** | The same, and you pull the rod away from the way the fish is heading, which tires it much faster. | Space and the arrow keys | Two thumbs |
-| **C. Crank in rhythm** | Tap each time the reel handle comes round to the top. Stop when the fish runs. Small fish have a quick beat, giants a slow heavy one. | Space | One thumb |
+**Reeling: a slider for how fast you reel.** The owner tried three ways (hold and ease; hold and steer; crank in rhythm) and chose hold and ease, changed so that a slider from left to right sets the reel speed.
+- Slide right to reel faster. A resting fish comes in sooner and tires sooner, but the line carries more strain.
+- When the fish runs, slide left. All the way left it takes line freely; a little pressure holds some line back; too much and the strain climbs until the line snaps.
+- So there is a choice on every fish: reel hard and risk the next run, or reel gently and take longer.
+- Laptop: drag with the mouse, or the arrow keys, with Space to let go at once. Phone: drag a thumb.
 
-In all three a Baby comes in within a couple of seconds and a giant takes about half a minute of careful play; holding the button down without thinking snaps the line on anything from the Dorado up. The owner picks after playing them. They can also be mixed, for example B for the fight with C's rhythm for the last few metres.
+**Casting: aim, hold for power, let go.** This is the agreed rule "you see the fish and cast to the one you want", made into something you do.
+- Aim at a fish shadow. Hold, and a marker runs out along the aim line and back; let go to drop the float where the marker is.
+- Near a fish (within about 9 m): it swims over and bites.
+- On top of a fish (within about 2 m): it is scared off.
+- Nowhere near one: nothing happens, cast again.
+- Laptop: the mouse, or the arrow keys and Space. Phone: touch, drag to aim, lift to cast.
+
+Still to try: wind that pushes the cast, bait that changes how far a fish will come, and nervous species (the Bonefish) that spook from further away.
+
+## Bait models
+The owner asked whether he needs to make pictures for the bait. He does not: worms, shrimp, crabs, fruit, beetles and minnows are small and simple, and are seen an inch high on a hook, so a modelling helper builds them in code, the way the small found objects in Sandcastle Cays were made. Live bait is one of the game's own fish at its smallest size, which already has a model. A picture would only be wanted if he has a particular look in mind for one.
 
 ## Other mechanics worth having
 My picks for the first version are marked **(pick)**.

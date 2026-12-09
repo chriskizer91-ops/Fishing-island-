@@ -13,8 +13,8 @@ How each picture was read (numbers are picture pixels: column from the left, row
   Head        the gill cover's back edge (the bold curved line behind the cheek) is a raised plate with a groove
               behind it; the curved line in front of it (the preopercle) is a low ridge; the long jaw bone above
               the mouth is a raised lobe with a groove round it; the line along the lower jaw is cut in; the eye is
-              domed with a slight rim; the open mouth is a cut slot (dark inside, read from the mouth's own
-              colours). Each line was placed by hand near the painted line, then moved onto the darkest pixels.
+              domed with a slight rim; the open mouth is a shallow recess painted with his own mouth (teeth,
+              pink inside). Each line was placed by hand near the painted line, then moved onto the darkest pixels.
   Fins        dorsal, adipose, anal and tail: what lies beyond the body line, as thin sheets on the middle line,
               reaching a little into the body so they stay attached. Pectoral and pelvic: their orange inside a
               box drawn round each, plus what hangs below the belly. On the adult and the baby the pectoral's
@@ -203,7 +203,7 @@ def build(size, log=print, even=False):
     # ---- the body
     body = K.Body(lines, RATIO, p=2.3, asym=0.08, end_half=0.8 * t_base, end_len=45 * k)
     mo = nd.gaussian_filter(K.poly(P.M.shape, R["mouth"]).astype(np.float32), 1.5 * k)
-    body.carve = lambda col, row: 0.93 * L.bilinear(mo, np.asarray(col, float).ravel(),
+    body.carve = lambda col, row: 0.22 * L.bilinear(mo, np.asarray(col, float).ravel(),
                                                     np.asarray(row, float).ravel()).reshape(np.shape(col))
     (ex, ey), eR = R["eye"]
     op = D["opercle"]
@@ -218,14 +218,21 @@ def build(size, log=print, even=False):
     Hmap = K.head_form(P.M.shape, feats)
     body.relief = Hmap
 
-    # the open mouth: where the picture shows the gap between the jaws (see-through), paint the mouth's own
-    # dark inside colour (the darkest third of the painted mouth), so the slot reads as an open mouth
+    # the open mouth: a shallow recess painted with his own mouth. Where the picture shows the gap between the
+    # jaws (see-through), it is filled with his mouth's pink inside (the middle tones of the painted mouth,
+    # leaving out the pale teeth and the darkest shadow), blended into his teeth and lips at the edge.
     mpoly = K.poly(P.M.shape, R["mouth"])
     inside = mpoly & P.M
     lum_in = P.lum[inside]
-    dark = np.median(P.rgb[inside][lum_in <= np.percentile(lum_in, 33)], axis=0)
+    mid = (lum_in >= np.percentile(lum_in, 30)) & (lum_in <= np.percentile(lum_in, 70))
+    pink = np.median(P.rgb[inside][mid], axis=0)
     gap = mpoly & ~P.M
-    skin_src = D["skin"].copy(); skin_src[gap] = dark.astype(np.uint8)
+    skin_src = D["skin"].copy()
+    # his picture's half-see-through pixels round the gap are dark; those (not the pale teeth) go pink too
+    rim = nd.binary_dilation(gap, iterations=max(1, int(round(2 * k)))) & mpoly & ~gap & (P.lum < P.lum[inside].mean())
+    fillm = gap | rim
+    a_gap = np.clip((nd.distance_transform_edt(fillm) + 0.5) / 1.5, 0, 1)[..., None]
+    skin_src = np.where(fillm[..., None], skin_src * (1 - a_gap) + pink * a_gap, skin_src).astype(np.uint8)
     reg = D["body_reg"] | gap
     skin_pic = K.bleed(skin_src, reg, 1)
     # a copy without the eye and nostril, for the points of the back and belly that take their colour by folding (on a small
@@ -233,7 +240,22 @@ def build(size, log=print, even=False):
     (nx, ny), nR = R["nostril"]
     eye_disc = (np.hypot(P.cols - ex, P.rows - ey) < 1.5 * eR + 3) | (np.hypot(P.cols - nx, P.rows - ny) < 1.6 * nR + 2)
     skin_fold = K.fill_smooth(skin_pic, eye_disc)
-    log(f"  mouth: gap {gap.sum()} px painted {dark.astype(int).tolist()}")
+    log(f"  mouth: gap {gap.sum()} px painted {pink.astype(int).tolist()}")
+    # plain colours for where the head faces forward, up or down, and for the belly's middle line: there the
+    # folded side picture would show as a mirror, so they take a plain, softly varied colour read from his
+    # picture nearby, column by column (the olive just inside his back line, the pale gold just inside his
+    # belly line), blended into his picture as the surface turns toward the side.
+    head_end = float(np.max(op[:, 0]))
+    def plain_rows(pic):
+        cols = np.arange(lines.c0, lines.c1 + 1)
+        tc = np.zeros((len(cols), 3)); bc = np.zeros((len(cols), 3))
+        f = pic.astype(np.float32)
+        for i, c in enumerate(cols):
+            t, b = lines.top(c), lines.bot(c); band = max(3.0, 0.08 * (b - t))
+            r1 = np.arange(int(t + mt), int(t + mt + band) + 1); r2 = np.arange(int(b - mb - band), int(b - mb) + 1)
+            tc[i] = np.median(f[np.clip(r1, 0, P.H - 1), int(c)], 0); bc[i] = np.median(f[np.clip(r2, 0, P.H - 1), int(c)], 0)
+        sg = 18.0 * k
+        return cols, nd.gaussian_filter1d(tc, sg, axis=0, mode="nearest"), nd.gaussian_filter1d(bc, sg, axis=0, mode="nearest")
     det_body = K.detail_map(D["skin"], D["body_reg"])
     S_y = lambda xs_, phi_: body.section(xs_, phi_)[..., 1]
     kmin, mt, mb = 0.62, max(2.0, 7.0 * k), max(2.0, 5.0 * k)
@@ -255,17 +277,24 @@ def build(size, log=print, even=False):
         N = sym(L.vertex_normals(V, F))
         disp = L.bilinear(Hmap, V[:, 0], -V[:, 1]) * N[:, 2] ** 2
         V = sym(V + N * disp[:, None])
+        # how much of the plain colour each point takes (see plain_rows)
+        hz = np.clip((head_end + 40 * k - V[:, 0]) / (40 * k), 0, 1)
+        w_head = hz * np.clip((0.62 - np.abs(N[:, 2])) / 0.3, 0, 1)
+        w_belly = np.clip((-N[:, 1] - 0.93) / 0.05, 0, 1)
+        wpl = np.maximum(w_head, w_belly)
+        tpos = np.clip((proj - body.lines.top(colsv)) / np.maximum(body.lines.bot(colsv) - body.lines.top(colsv), 1), 0, 1)
         if fine:
             N = sym(L.vertex_normals(V, F))
             dv = np.where(direct, L.bilinear(det_body, src[:, 0], src[:, 1]), L.bilinear(det_fold, src[:, 0], src[:, 1]))
-            V = sym(V + N * (0.55 * U * dv)[:, None])
-        return V, F, (src, direct)
+            V = sym(V + N * (0.55 * U * dv * (1 - wpl))[:, None])
+        return V, F, (src, direct, wpl, tpos)
 
     det_fold = K.detail_map(skin_fold, D["body_reg"])
     lin = 1.0
     xs = np.arange(lines.c0, lines.c1 + 1e-6, 0.6 * k / lin)
-    Vb, Fb, (srcb, dirb) = body_mesh(xs, 480, True)
+    Vb, Fb, (srcb, dirb, wplb, tposb) = body_mesh(xs, 480, True)
     pb = Part("body", Vb, Fb); pb.src = srcb; pb.pic = skin_pic; pb.pic_fold = skin_fold; pb.direct = dirb
+    pb.wpl, pb.tpos = wplb, tposb
     parts = [pb]
 
     # game body: evenly spaced rings, a little closer over the head
@@ -340,6 +369,13 @@ def build(size, log=print, even=False):
         if pic_fold is not None:
             Cf = L.bilinear(pic_fold.astype(np.float32), p.src[:, 0], p.src[:, 1])
             C = np.where(p.direct[:, None], C, Cf)
+            cols, tc, bc = plain_rows(pic_fold)
+            x = p.src[:, 0]
+            top_c = np.stack([np.interp(x, cols, tc[:, j]) for j in range(3)], 1)
+            bot_c = np.stack([np.interp(x, cols, bc[:, j]) for j in range(3)], 1)
+            b = np.clip((p.tpos - 0.3) / 0.4, 0, 1); b = b * b * (3 - 2 * b)
+            plain = top_c * (1 - b[:, None]) + bot_c * b[:, None]
+            C = C * (1 - p.wpl[:, None]) + plain * p.wpl[:, None]
         return C
     for p in parts:
         p.N = L.vertex_normals(p.V, p.F)

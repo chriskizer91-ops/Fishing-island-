@@ -14,10 +14,13 @@
 11. **Rods and boats are earned** (owner, 2026-12-09). The boats go: on the shore, then a raft, then a small sailboat, then a bigger sailboat. All three boats are already built in his earlier games (the raft in Raft Simulation; the sloop and the 45 ft catamaran in Sandcastle Cays).
 12. **The rest of the rules proposal is agreed** (owner, 2026-12-09: "every thing in the rules proposal is good"): the nine places and which fish live where, about eight visible fish to a spot, a species you have never landed shows only as Babies, home water makes big sizes three times likelier, and the sea fish's weights. It is now `GAME-RULES.md`, in code in `src/game/` and checked by `npm test`.
 
+13. **Reeling in is "hold and ease" with a slider** (owner, 2026-12-09, after trying three ways in the lab): a slider from left to right sets how fast you reel. Laptop first, phone as well.
+14. **Casting is something you do and can be good at** (owner, 2026-12-09: "we should do a cast test"). Tried in the Cast and Reel Lab (`lab/reel-lab.html`): aim at a fish you can see, hold for power, let go. The numbers are not settled.
+15. **Bait is modelled in code by a helper; the owner does not need to make bait pictures** (he asked; this was my recommendation, 2026-12-09).
+
 ## Open
 - **How the fish are made** (raised by the owner, 2026-12-09). He agreed to fish built in code (decision 1), then asked whether his sword method (a million-triangle sculpt painted from his picture, baked onto a light model) would be better. Both are on trial: the Crimsonscale Arapaima in code, the Gilded River Dorado by the picture method. He chooses after seeing them side by side. Decision 1 stands until then.
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
-- **How you reel a fish in.** Laptop first, phone as well. Three ways are playable in the Reel-In Lab (`lab/reel-lab.html`); he picks after trying them.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.
 - `WEIGHT-RULES.md` rule 5 says the Arapaima is the heaviest fish. With decision 8 the shark is heavier; the Arapaima stays the heaviest in the river. The owner's document has not been edited.
