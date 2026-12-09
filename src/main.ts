@@ -5,8 +5,9 @@
  * this file only reads the player's hands and draws what the rules say.
  */
 import * as THREE from 'three';
-import { CAST, castLanding } from './game/cast';
+import { CAST, castLanding, judgeCast } from './game/cast';
 import { place } from './game/places';
+import { RODS } from './game/tackle';
 import { NO_INPUT, boatNow, buyRod, newSave, newSession, stepSession, travel, type Input, type Save, type Session } from './game/session';
 import { createAngler, createBoat, createFloat, createLine, type Boat } from './props';
 import { Hud, type Tone } from './ui/hud';
@@ -70,6 +71,39 @@ function splash(x: number, z: number, size = 1): void {
   splashes.push({ mesh, age: 0 });
 }
 
+// a faint ring on the water over each fish, so they can be found at a glance; brighter over the one a cast would bring
+const markGeo = new THREE.RingGeometry(0.88, 1, 36);
+const markPool: THREE.Mesh[] = [];
+function marks(s: Session): void {
+  const show = s.phase === 'aim' || s.phase === 'charge';
+  let chosen: unknown = null;
+  if (s.phase === 'charge') {
+    const l = castLanding(s.power, s.aim);
+    const j = judgeCast(l.x, l.y, s.swimmers);
+    if (j.what === 'interested') chosen = j.fish;
+  }
+  for (let i = 0; i < Math.max(markPool.length, s.swimmers.length); i++) {
+    let m = markPool[i];
+    if (!m) {
+      m = new THREE.Mesh(markGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+      m.rotation.x = -Math.PI / 2;
+      m.renderOrder = 8;
+      world.scene.add(m);
+      markPool.push(m);
+    }
+    const w = s.swimmers[i];
+    m.visible = show && !!w && w.alpha > 0.5;
+    if (!m.visible || !w) continue;
+    const far = Math.hypot(w.x, w.y);
+    const on = w === chosen;
+    m.position.set(w.x, world.waterHeight(w.x, -w.y) + 0.05, -w.y);
+    m.scale.setScalar((0.9 + far * 0.035) * (1 + 0.1 * Math.sin(time * 2.2 + i * 1.7)) * (on ? 1.25 : 1));
+    const mat = m.material as THREE.MeshBasicMaterial;
+    mat.opacity = on ? 0.95 : 0.3 + 0.12 * Math.sin(time * 2.2 + i * 1.7);
+    mat.color.setHex(on ? 0x7dff9a : 0xffffff);
+  }
+}
+
 const card = new CardView(document.getElementById('cardFish') as HTMLCanvasElement);
 const hud = new Hud(
   {
@@ -84,6 +118,22 @@ const hud = new Hud(
       }
     },
     close: () => undefined,
+    // demo shortcuts: look ahead without earning it, or begin again
+    skipAhead: () => {
+      save.lent = 'sloop';
+      if (RODS.findIndex((r) => r.id === save.rod) < RODS.findIndex((r) => r.id === 'boat')) save.rod = 'boat';
+      angler.setRod(save.rod);
+      storeSave(save);
+      hud.facts(save);
+    },
+    startOver: () => {
+      const fresh = newSave();
+      delete save.lent;
+      Object.assign(save, fresh);
+      angler.setRod(save.rod);
+      travel(session, 'home', Math.random);
+      arrive();
+    },
   },
   (species) => hasModel(species as Parameters<typeof hasModel>[0]),
 );
@@ -253,7 +303,8 @@ function frame(dt: number): void {
   angler.group.position.set(0, feet, 0);
 
   // the fish
-  swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z));
+  swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z), camera.position);
+  marks(s);
 
   // the angler, the float and the line
   angler.setAim(s.aim);
@@ -296,6 +347,8 @@ function frame(dt: number): void {
     if (s.phase === 'charge') {
       const l = castLanding(s.power, s.aim);
       ring.position.set(l.x, world.waterHeight(l.x, -l.y) + 0.08, -l.y);
+      const would = judgeCast(l.x, l.y, s.swimmers).what;
+      (ring.material as THREE.MeshBasicMaterial).color.setHex(would === 'interested' ? 0x7dff9a : would === 'spooked' ? 0xff5a4a : 0xffffff);
       ring.scale.setScalar(1 + 0.08 * Math.sin(time * 14));
     }
   }
@@ -315,8 +368,8 @@ function frame(dt: number): void {
   // the camera: behind and above the angler, leaning a little the way you aim or the fish pulls
   const lean = fighting && s.target ? Math.atan2(s.target.x, s.target.y) : s.aim;
   camYaw += (lean * 0.35 - camYaw) * Math.min(1, 2 * dt);
-  camera.position.set(-Math.sin(camYaw) * 7.5, feet + 5.6, Math.cos(camYaw) * 7.5);
-  camera.lookAt(camAt.set(Math.sin(camYaw) * 16, feet - 0.5, -Math.cos(camYaw) * 16));
+  camera.position.set(-Math.sin(camYaw) * 8, feet + 5.4, Math.cos(camYaw) * 8);
+  camera.lookAt(camAt.set(Math.sin(camYaw) * 12, feet - 0.5, -Math.cos(camYaw) * 12));
 
   // the words and the dials
   const [msg, tone] = words();
@@ -342,4 +395,4 @@ function loop(now: number): void {
 requestAnimationFrame(loop);
 
 // for the checks: lets a script read the game and drive it
-(window as unknown as { __game: unknown }).__game = { session, save, world, camera, frame, reset: () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing to clear */ } } };
+(window as unknown as { __game: unknown }).__game = { session, save, world, camera, card, frame, reset: () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing to clear */ } } };

@@ -1,5 +1,9 @@
+// BROUGHT OVER from Raft Simulation (chriskizer91-ops/atoms-games-, raft-simulation/src/people/body.js), unchanged
+// apart from where it finds rig.js. With it came kit/rig.js (here rig.js: the skeleton and the way it moves) and
+// folk/castaway-man-A.js (the castaway himself: his shape and the pictures he wears, packed into one file by that
+// game's own tools). `../angler.ts` is what the fishing game asks of this body.
 import * as THREE from 'three';
-import { makeRig } from './kit/rig.js';
+import { makeRig } from './rig.js';
 
 // Puts a baked person (folk/*.js) on the rig: unpacks the meshes, loads the
 // pictures and makes the materials. The looks are Moon Faire's

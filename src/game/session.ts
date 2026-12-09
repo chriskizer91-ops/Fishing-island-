@@ -28,6 +28,8 @@ export interface Save {
   place: PlaceId;
   /** How many times each spot has been filled, so every filling's fish get their own ids. */
   visits: number;
+  /** A boat lent for the demo, so its player can look ahead without earning it (not part of the rules). */
+  lent?: BoatId;
 }
 export function newSave(): Save {
   return { journal: newJournal(), money: 0, rod: 'cane', place: 'home', visits: 0 };
@@ -146,7 +148,8 @@ function fill(s: Session, rng: Rng): void {
 
 /** The boat the player has earned so far. */
 export function boatNow(save: Save): BoatId {
-  return boatEarned(save.journal);
+  const earned = boatEarned(save.journal);
+  return save.lent && boatReaches(save.lent, earned) ? save.lent : earned;
 }
 /** Whether the player's boat reaches a place. */
 export function canGo(save: Save, id: PlaceId): boolean {

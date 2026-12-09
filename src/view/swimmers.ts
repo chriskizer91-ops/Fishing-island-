@@ -35,14 +35,20 @@ export function shownLength(fish: Fish): number {
   return Math.max(real, 0.5 + 0.84 * real);
 }
 
-interface View { obj: THREE.Group; swimmer: Swimmer; length: number }
+/**
+ * The least a fish may measure on screen, as a share of its distance from the
+ * eye: beyond about 13 m a small fish is drawn bigger still, the way the float is.
+ */
+const LEAST_SIGHT = 0.045;
+
+interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number }
 
 export class SwimmerViews {
   readonly group = new THREE.Group();
   private readonly views = new Map<string, View>();
 
   /** Make the models match the session's list of fish and put each where the session says it is. */
-  sync(swimmers: Swimmer[], time: number, waterHeight: (x: number, z: number) => number): void {
+  sync(swimmers: Swimmer[], time: number, waterHeight: (x: number, z: number) => number, eye?: THREE.Vector3): void {
     const seen = new Set<string>();
     for (const w of swimmers) {
       seen.add(w.fish.id);
@@ -50,14 +56,15 @@ export class SwimmerViews {
       if (!v) {
         const obj = fishModel(w.fish.species, classId(w.fish), 'swim');
         const length = shownLength(w.fish);
-        obj.scale.setScalar(length / fishLength(w.fish.species, classId(w.fish)));
-        v = { obj, swimmer: w, length };
+        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)) };
         this.views.set(w.fish.id, v);
         this.group.add(obj);
       }
       const x = w.x, z = -w.y;
       // keep the whole fish under the surface: at least a third of its own depth of body below the water
-      const depth = Math.max(w.depth, v.length * 0.12 + 0.12);
+      const length = eye ? Math.max(v.length, LEAST_SIGHT * Math.hypot(x - eye.x, z - eye.z, eye.y)) : v.length;
+      v.obj.scale.setScalar(length / v.model);
+      const depth = Math.max(w.depth, length * 0.12 + 0.12);
       v.obj.position.set(x, waterHeight(x, z) - depth, z);
       v.obj.rotation.y = w.heading;
       v.obj.visible = w.alpha > 0.03;

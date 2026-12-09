@@ -379,7 +379,7 @@ export function mangrove(rand: () => number, size: number): THREE.BufferGeometry
 }
 
 /** Jungle greens, darkest to lightest: a crown is shaded from the first (underneath) toward one of the others (on top). */
-const JUNGLE = [0x16301a, 0x2c5a26, 0x3f7a2e, 0x5a9238, 0x7aa644];
+const JUNGLE = [0x10260f, 0x24491f, 0x2f5f25, 0x44742c, 0x5f8a36];
 
 /**
  * One tree crown of the far jungle: a lumpy ball, dark underneath and lit on

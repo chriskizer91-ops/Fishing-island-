@@ -15,8 +15,11 @@
  * - The cane pole is the raft game's rod (`raft-simulation/src/rod.js`,
  *   `makeRod`): a tapered cane with knuckles and a rope-bound grip, no reel.
  *
- * All rods are drawn thicker than a real one (1.5 to 2.6 times), because a
+ * All rods are drawn thicker than a real one (1.5 to 2.8 times), because a
  * real rod is thinner than one dot of the screen from where the game looks.
+ * On top of that, a rod more than 4 m from the camera is drawn fatter still
+ * (up to 2.6 times at 10 m and beyond), so close up it looks right and from
+ * the game camera it can still be seen.
  *
  * Rod space: butt at the origin, the rod along +x, the reel underneath (-y),
  * its handle on the left (-z). One mesh, one draw call.
@@ -53,10 +56,10 @@ export interface RodSpec {
 /** The five rods. The fighting chair uses the big-game rod for now. */
 export const RODS: Record<RodId, RodSpec> = {
   cane: { length: 2.9, thick: 1.5, kind: 'cane', blank: 0xc9a55a, wrap: 0x8a6a3a, grip: 0xb89a6a, trim: 0x6a5230, reel: 0, reelBody: 0, bend: 1.45 },
-  light: { length: 2.0, thick: 1.9, kind: 'reel', blank: 0x1f4f7a, wrap: 0x9a2a24, grip: 0xd2a676, trim: 0xc9a24a, reel: 1.7, reelBody: 0x2a2d31, bend: 1.3 },
-  boat: { length: 2.15, thick: 2.3, kind: 'reel', blank: 0x1d5a3c, wrap: 0xd8c27a, grip: 0x2c2c30, trim: 0xb9bdc2, reel: 2.3, reelBody: 0x3a4046, bend: 1.1 },
-  biggame: { length: 2.1, thick: 2.8, kind: 'reel', blank: 0x1a1a1e, wrap: 0xc9a24a, grip: 0x26262a, trim: 0xd4a93c, reel: 3.0, reelBody: 0xc79a3c, bend: 0.9 },
-  chair: { length: 2.1, thick: 2.8, kind: 'reel', blank: 0x1a1a1e, wrap: 0xc9a24a, grip: 0x26262a, trim: 0xd4a93c, reel: 3.0, reelBody: 0xc79a3c, bend: 0.9 },
+  light: { length: 2.0, thick: 1.9, kind: 'reel', blank: 0x1f4f7a, wrap: 0x9a2a24, grip: 0xd2a676, trim: 0xc9a24a, reel: 1.5, reelBody: 0x2a2d31, bend: 1.3 },
+  boat: { length: 2.15, thick: 2.3, kind: 'reel', blank: 0x1d5a3c, wrap: 0xd8c27a, grip: 0x2c2c30, trim: 0xb9bdc2, reel: 1.9, reelBody: 0x3a4046, bend: 1.1 },
+  biggame: { length: 2.1, thick: 2.8, kind: 'reel', blank: 0x1a1a1e, wrap: 0xc9a24a, grip: 0x26262a, trim: 0xd4a93c, reel: 2.3, reelBody: 0xc79a3c, bend: 0.9 },
+  chair: { length: 2.1, thick: 2.8, kind: 'reel', blank: 0x1a1a1e, wrap: 0xc9a24a, grip: 0x26262a, trim: 0xd4a93c, reel: 2.3, reelBody: 0xc79a3c, bend: 0.9 },
 };
 
 export interface RodModel {
@@ -99,10 +102,16 @@ function bentPoint(x: number, y: number, bend: number, from: number, len: number
   return out.set(from + ax - Math.sin(ph) * y, ay + Math.cos(ph) * y);
 }
 
+/** Past this distance from the camera the rod is drawn fatter, so it does not thin away to nothing (metres), and the most it fattens. */
+const FAT_FROM = 4;
+const FAT_MAX = 2.6;
+
 const BEND_GLSL = /* glsl */ `
-float rodT = position.x - uBendFrom;
+vec3 rodP = position;
+rodP.yz *= clamp(distance(cameraPosition, (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz) / ${FAT_FROM.toFixed(1)}, 1.0, ${FAT_MAX.toFixed(1)});
+float rodT = rodP.x - uBendFrom;
 float rodPh = 0.0;
-vec2 rodC = position.xy;
+vec2 rodC = rodP.xy;
 if (rodT > 0.0 && uBend != 0.0) {
   float q = rodT / uBendLen;
   vec2 acc = vec2(0.0);
@@ -112,7 +121,7 @@ if (rodT > 0.0 && uBend != 0.0) {
   }
   acc *= rodT / ${BEND_STEPS.toFixed(1)};
   rodPh = -uBend * uBendPhi * pow(q, ${BEND_POW.toFixed(4)});
-  rodC = vec2(uBendFrom + acc.x - sin(rodPh) * position.y, acc.y + cos(rodPh) * position.y);
+  rodC = vec2(uBendFrom + acc.x - sin(rodPh) * rodP.y, acc.y + cos(rodPh) * rodP.y);
 }
 `;
 
@@ -135,7 +144,7 @@ function rodMaterial(u: BendUniforms): THREE.MeshStandardMaterial {
         '#include <beginnormal_vertex>',
         `#include <beginnormal_vertex>\n${BEND_GLSL}\nobjectNormal.xy = mat2(cos(rodPh), sin(rodPh), -sin(rodPh), cos(rodPh)) * objectNormal.xy;\nvRm = rm;`,
       )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy = rodC;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xy = rodC;\ntransformed.z = rodP.z;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vRm;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRm.x;')
@@ -210,7 +219,7 @@ function buildReelRod(s: RodSpec): Built {
     for (const w of wraps) {
       const d = Math.abs(x - w);
       const half = halfOf(w);
-      if (d < half) return d < half - 0.0025 ? 1 : 2; // 2 = the bright trim at each end of a wrap
+      if (d < half) return 1;
     }
     return 0;
   };

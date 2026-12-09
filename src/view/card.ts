@@ -30,17 +30,33 @@ export class CardView {
     this.scene.add(key, fill, new THREE.HemisphereLight(0xffffff, 0x9fb8c0, 0.9));
   }
 
-  /** Show this fish. The close-up skin takes a moment to paint; the fish appears when it is ready. */
+  /** Which build of the fish is on the card now (for the checks). */
+  detail: 'none' | 'swim' | 'hero' = 'none';
+
+  /**
+   * Show this fish. The close-up skin takes a moment to paint, so the in-water
+   * build goes on the card at once and is swapped for the close-up when it is ready.
+   */
   async show(fish: Fish): Promise<void> {
-    const mine = ++this.ticket;
     const cls = classId(fish);
     this.clear();
-    await prepareFish(fish.species, cls, 'hero', 10);
-    if (mine !== this.ticket) return;
-    this.fish = fishModel(fish.species, cls, 'hero');
-    this.shown = { species: fish.species, cls };
-    this.scene.add(this.fish);
+    const mine = this.ticket;
+    this.put(fishModel(fish.species, cls, 'swim'), 'swim');
     this.frame(fishLength(fish.species, cls));
+    this.shown = { species: fish.species, cls };
+    await prepareFish(fish.species, cls, 'hero', 14);
+    if (mine !== this.ticket) return;
+    this.put(fishModel(fish.species, cls, 'hero'), 'hero');
+  }
+
+  private put(model: THREE.Group, detail: 'swim' | 'hero'): void {
+    if (this.fish) {
+      this.scene.remove(this.fish);
+      disposeFish(this.fish);
+    }
+    this.fish = model;
+    this.detail = detail;
+    this.scene.add(model);
   }
 
   private frame(length: number): void {
@@ -74,6 +90,7 @@ export class CardView {
       disposeFish(this.fish);
       this.fish = null;
     }
+    this.detail = 'none';
     // the close-up skin is large; let it go once the card is closed
     if (this.shown) releaseFish(this.shown.species, this.shown.cls, 'hero');
     this.shown = null;

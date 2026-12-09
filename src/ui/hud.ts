@@ -15,7 +15,7 @@ const boatName = (id: BoatId): string => BOATS.find((b) => b.id === id)?.name ??
 const coins = (n: number): string => n.toLocaleString('en-US') + (n === 1 ? ' coin' : ' coins');
 
 export type Tone = '' | 'warn' | 'danger' | 'safe';
-export interface PanelActions { travel: (id: string) => void; buyRod: () => void; close: () => void }
+export interface PanelActions { travel: (id: string) => void; buyRod: () => void; close: () => void; skipAhead: () => void; startOver: () => void }
 
 export class Hud {
   readonly slider = $('slider');
@@ -115,7 +115,9 @@ export class Hud {
         html += '<div class="rowi' + (reach && fishHere.length ? '' : ' dim') + '"><div><b>' + esc(p.name) + '</b><small>' + esc(sub) + '</small></div>' +
           '<button class="go" type="button" data-go="' + p.id + '"' + (reach && fishHere.length && !here ? '' : ' disabled') + '>' + (here ? 'You are here' : 'Go') + '</button></div>';
       }
-      html += '</div>';
+      html += '</div><p class="note">Demo shortcuts, for looking ahead. They are not part of the game.</p><div class="rows">' +
+        '<div class="rowi"><div><b>Skip ahead</b><small>Borrow the small sailboat and the boat rod</small></div><button class="go" type="button" id="skipAhead"' + (save.lent ? ' disabled' : '') + '>' + (save.lent ? 'Borrowed' : 'Borrow') + '</button></div>' +
+        '<div class="rowi"><div><b>Start over</b><small>Empty the journal and begin again on the shore</small></div><button class="go" type="button" id="startOver">Start over</button></div></div>';
     } else if (this.open === 'shop') {
       html = head('Rods') + '<p class="note">Your rod decides the heaviest fish you can land. A fish too heavy for it breaks the line.</p><div class="rows">';
       const have = RODS.findIndex((r) => r.id === save.rod);
@@ -133,6 +135,8 @@ export class Hud {
     $('closePanel').addEventListener('click', () => this.closePanel());
     body.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => { this.actions.travel(b.dataset.go as string); this.closePanel(); }));
     document.getElementById('buyRod')?.addEventListener('click', () => this.actions.buyRod());
+    document.getElementById('skipAhead')?.addEventListener('click', () => this.actions.skipAhead());
+    document.getElementById('startOver')?.addEventListener('click', () => { this.actions.startOver(); this.closePanel(); });
   }
 }
 

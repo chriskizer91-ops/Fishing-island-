@@ -138,4 +138,15 @@ describe('a fishing session', () => {
     expect(save.money).toBe(3);
     expect(save.rod).toBe('light');
   });
+  it('a boat lent for the demo reaches further, and never takes away one that was earned', () => {
+    const save = newSave();
+    expect(canGo(save, 'lake')).toBe(false);
+    save.lent = 'sloop';
+    expect(boatNow(save)).toBe('sloop');
+    expect(canGo(save, 'lake')).toBe(true);
+    expect(canGo(save, 'bluewater')).toBe(false);
+    save.lent = 'raft';
+    save.journal.heaviest = { species: 'dorado', record: { oz: 60 * 16, classIndex: 2 } } as never;
+    expect(boatNow(save)).toBe('catamaran');
+  });
 });

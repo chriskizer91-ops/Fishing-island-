@@ -3,5 +3,9 @@
  */
 import { registerSpecies } from '../kit';
 import { ARAPAIMA } from './arapaima';
+import { BASS } from './bass';
+import { DORADO } from './dorado';
 
 registerSpecies('arapaima', ARAPAIMA);
+registerSpecies('bass', BASS);
+registerSpecies('dorado', DORADO);

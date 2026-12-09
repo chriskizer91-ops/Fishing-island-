@@ -1,0 +1,182 @@
+// Opens the built game (dist/fishing-island.html) in a test browser, plays it
+// with a scripted player, and saves pictures of each step.
+//
+//   npm run build && node tools/game-look.mjs [laptop|phone] [--catches=N] [--place=lake] [--name=lake]
+//
+// --place uses the demo's "Skip ahead" shortcut and goes there first. --name is
+// put in the pictures' file names.
+//
+// Saves lab/output/game-<screen>-<step>.png and prints what happened, including
+// any errors the page reported. The scripted player uses the same keys a person
+// would: arrows to aim, Space to cast and strike, arrows to work the reel.
+import { chromium } from 'playwright-core';
+import { mkdirSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const out = join(root, 'lab/output');
+mkdirSync(out, { recursive: true });
+const args = process.argv.slice(2);
+const screen = args.find((a) => !a.startsWith('--')) ?? 'laptop';
+const num = (name, dflt) => Number((args.find((a) => a.startsWith(`--${name}=`)) ?? `=${dflt}`).split('=')[1]);
+const str = (name, dflt) => (args.find((a) => a.startsWith(`--${name}=`)) ?? `=${dflt}`).split('=')[1];
+const catches = num('catches', 1);
+const saveJson = str('save', '');
+const goTo = str('place', '');
+const label = str('name', goTo || screen) === screen ? screen : `${screen}-${str('name', goTo)}`;
+const game = join(root, 'dist/fishing-island.html');
+if (!existsSync(game)) {
+  console.error('dist/fishing-island.html is missing: run `npm run build` first');
+  process.exit(1);
+}
+const SIZES = { laptop: { width: 1280, height: 720 }, phone: { width: 390, height: 844 } };
+const exe = undefined;
+const browser = await chromium.launch({
+  executablePath: exe,
+  args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
+const ctx = await browser.newContext({ viewport: SIZES[screen] ?? SIZES.laptop, deviceScaleFactor: 1, hasTouch: screen === 'phone', isMobile: screen === 'phone' });
+const page = await ctx.newPage();
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('pageerror', (e) => errors.push(String(e)));
+if (saveJson) await page.addInitScript((s) => { try { localStorage.setItem('fishing-island-save-v1', s); } catch { /* no storage */ } }, saveJson);
+await page.goto(pathToFileURL(game).href);
+await page.waitForFunction(() => !!window.__game, null, { timeout: 120000 });
+const shot = async (name) => {
+  const file = join(out, `game-${label}-${name}.png`);
+  await page.screenshot({ path: file });
+  console.log('saved', file);
+};
+const state = () => page.evaluate(() => {
+  const g = window.__game, s = g.session;
+  return {
+    phase: s.phase, money: g.save.money, rod: g.save.rod, place: g.save.place, reel: s.reel,
+    swimmers: s.swimmers.map((w) => ({ id: w.fish.id, species: w.fish.species, oz: w.fish.oz, x: +w.x.toFixed(1), y: +w.y.toFixed(1) })),
+    fight: s.fight ? { tension: +s.fight.tension.toFixed(2), dist: +s.fight.dist.toFixed(1), stamina: +s.fight.stamina.toFixed(2), mood: s.fight.mood } : null,
+    landed: s.landed ? { species: s.landed.fish.species, oz: s.landed.fish.oz, value: s.landed.value, newBoat: s.landed.newBoat } : null,
+    lost: s.lost,
+  };
+});
+
+// let the first frames draw
+await page.waitForTimeout(3000);
+if (goTo) {
+  await page.click('#openPlaces');
+  await page.click('#skipAhead');
+  await page.click(`[data-go="${goTo}"]`);
+  await page.waitForTimeout(4000);
+}
+console.log('start', JSON.stringify(await state()));
+await shot('start');
+
+// The scripted player, running inside the page once per frame.
+await page.evaluate(() => {
+  const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+  const bot = (window.__bot = { on: true, hold: false, log: [], want: null, spaceDown: false, turning: 0 });
+  const turn = (dir) => {
+    if (bot.turning === dir) return;
+    if (bot.turning === -1) key('keyup', 'ArrowLeft');
+    if (bot.turning === 1) key('keyup', 'ArrowRight');
+    if (dir === -1) key('keydown', 'ArrowLeft');
+    if (dir === 1) key('keydown', 'ArrowRight');
+    bot.turning = dir;
+  };
+  let last = '';
+  const tick = () => {
+    requestAnimationFrame(tick);
+    const g = window.__game, s = g.session;
+    if (s.phase !== last) { bot.log.push(s.phase); last = s.phase; }
+    if (!bot.on || bot.hold) return;
+    if (s.phase === 'aim') {
+      // the lightest fish this rod can land
+      const t = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz)[0];
+      if (!t) return;
+      bot.want = t.fish.id;
+      const d = Math.hypot(t.x, t.y), aim = Math.atan2(t.x, t.y);
+      // land the float short of the fish, not on top of it
+      bot.dist = Math.max(8.5, d - 6);
+      const off = aim - s.aim;
+      if (Math.abs(off) > 0.03) turn(off > 0 ? 1 : -1);
+      else { turn(0); if (!bot.spaceDown) { key('keydown', 'Space'); bot.spaceDown = true; } }
+    } else if (s.phase === 'charge') {
+      turn(0);
+      const reach = 8 + 50 * s.power;
+      if (Math.abs(reach - bot.dist) < 1.2 && bot.spaceDown) { key('keyup', 'Space'); bot.spaceDown = false; }
+    } else if (s.phase === 'bite') {
+      key('keydown', 'Space'); key('keyup', 'Space');
+    } else if (s.phase === 'fight' && s.fight) {
+      const f = s.fight;
+      if (f.mood === 'run' || f.mood === 'warn') { turn(0); key('keydown', 'ArrowDown'); key('keyup', 'ArrowDown'); }
+      else if (f.tension > 0.6) turn(-1);
+      else if (s.reel < 0.85) turn(1);
+      else turn(0);
+    } else if (s.phase === 'card' || s.phase === 'lost') {
+      turn(0);
+      if (bot.spaceDown) { key('keyup', 'Space'); bot.spaceDown = false; }
+      bot.hold = true; // the outside script takes a picture, then lets go
+    } else turn(0);
+  };
+  requestAnimationFrame(tick);
+});
+
+let landed = 0, tries = 0;
+const seen = new Set();
+const t0 = Date.now();
+while (landed < catches && tries < catches * 4 + 4 && Date.now() - t0 < 15 * 60 * 1000) {
+  const st = await state();
+  if (!seen.has(st.phase) && ['charge', 'wait', 'bite', 'fight'].includes(st.phase)) {
+    seen.add(st.phase);
+    if (st.phase === 'fight') await page.waitForTimeout(1500);
+    await shot(st.phase);
+  }
+  const held = await page.evaluate(() => window.__bot.hold);
+  if (held) {
+    tries++;
+    await page.waitForTimeout(1500);
+    const now = await state();
+    if (now.phase === 'card') {
+      landed++;
+      await shot(`card-${landed}-first`);
+      // the close-up fish takes a while to paint in this slow test browser
+      const painted = await page.waitForFunction(() => window.__game.card.detail === 'hero', null, { timeout: 240000 }).then(() => true, () => false);
+      console.log(painted ? 'the close-up fish arrived on the card' : 'THE CLOSE-UP FISH NEVER ARRIVED on the card');
+      if (!painted) errors.push('card close-up never painted');
+      await page.waitForTimeout(1200);
+      console.log('landed', JSON.stringify(now.landed), 'money', now.money);
+      await shot(`card-${landed}`);
+    } else {
+      console.log('lost', JSON.stringify(now.lost));
+      if (!seen.has('lost')) { seen.add('lost'); await shot('lost'); }
+    }
+    await page.evaluate(() => {
+      dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+      dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
+      window.__bot.hold = false;
+    });
+    await page.waitForTimeout(600);
+  }
+  await page.waitForTimeout(120);
+}
+console.log('phases seen:', (await page.evaluate(() => window.__bot.log)).join(' > '));
+console.log('end', JSON.stringify(await state()));
+
+// the panels
+await page.evaluate(() => { window.__bot.on = false; });
+for (const name of ['Places', 'Rods', 'Journal']) {
+  const btn = page.getByRole('button', { name, exact: false }).first();
+  if (await btn.count()) {
+    await btn.click({ timeout: 5000 }).catch((e) => errors.push(`could not open ${name}: ${e.message.split('\n')[0]}`));
+    await page.waitForTimeout(500);
+    await shot(`panel-${name.toLowerCase()}`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+  } else errors.push(`no ${name} button found`);
+}
+const fps = await page.evaluate(() => new Promise((res) => { let n = 0; const t = performance.now(); const f = () => { n++; if (performance.now() - t > 2000) res(n / 2); else requestAnimationFrame(f); }; requestAnimationFrame(f); }));
+console.log(`frames a second in this test browser (software drawing, far slower than a real machine): ${fps}`);
+console.log(errors.length ? `PAGE ERRORS (${errors.length}):\n` + [...new Set(errors)].join('\n') : 'no page errors');
+console.log(`landed ${landed} of ${catches} wanted, in ${tries} tries`);
+await browser.close();
+process.exit(errors.length || landed < catches ? 1 : 0);

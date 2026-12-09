@@ -1,3 +1,6 @@
+// BROUGHT OVER from Sandcastle Cays (chriskizer91-ops/sand, sandcastle-cays/src/render/sloop.ts), unchanged below this
+// note. It is the whole boat as that game has it (about 48,600 triangles, 12 draw calls with the sails furled);
+// `boat.ts` is what the fishing game asks of it: lying at anchor, sails furled, with a place for the angler to stand.
 /**
  * Your home: an 8.4 m cruising sloop, built entirely in code, detailed enough to
  * stand on and look at up close in first person. Also describes where a person

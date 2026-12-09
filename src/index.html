@@ -57,6 +57,9 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 .reel .ends b { color: var(--text); font-weight: 600; }
 #slider { position: relative; height: 38px; border-radius: 19px; background: var(--panel-2); border: 2px solid var(--sea); touch-action: none; cursor: ew-resize; }
 #slider[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+/* the reel only shows while a fish is on */
+.reel:has(#slider[aria-disabled="true"]) { visibility: hidden; }
+#bottom:has(#slider[aria-disabled="true"]) { background: none; }
 #fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 17px; background: var(--sea); }
 #thumb { position: absolute; top: -5px; width: 44px; height: 44px; margin-left: -22px; left: 0; border-radius: 50%; background: var(--sand); border: 3px solid #3a2410; }
 #act { font: 700 20px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: #1c0d02; background: var(--accent); border: 2px solid var(--accent); border-radius: 10px; min-height: 62px; width: 150px; padding: 0 10px; cursor: pointer; touch-action: none; }
