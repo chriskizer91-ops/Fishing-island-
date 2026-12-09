@@ -1,6 +1,6 @@
-# Ideas for mechanics (not agreed)
+# Ideas for mechanics
 
-The owner asked on 2026-12-09 for bait, and for "all the cool mechanics that could be in a fishing game". This is a list to pick from. Nothing here is a rule until he says so; agreed rules live in `GAME-RULES.md`.
+The owner asked on 2026-12-09 for bait, and for "all the cool mechanics that could be in a fishing game". He then said "I do like all the ideas that you've listed already", so everything below is wanted. The details and numbers are still open; a mechanic becomes a rule when it moves to `GAME-RULES.md`.
 
 ## Bait (the owner's idea, sketched out)
 He said: buy bait, catch bait, use smaller fish as bait, and caught bait should be better than bought bait.
@@ -30,6 +30,36 @@ How it would work with the agreed rules:
 - The journal could record each species' favourite bait once you find it out.
 - A bait fish was landed first, so it has already counted in the journal. Using it as bait changes nothing there.
 - Lures could be a later addition: never used up, but never a favourite.
+
+## More lines in the water (the owner's idea, 2026-12-09)
+He said: one line, two, three, four, and all it does is raise your odds of a bite and of a high-quality fish. The player never sees a dice roll.
+
+- **Each line is one more bait in the water**, with its own hidden roll for a bite. More lines means less waiting and more chances that one of the fish is a big one.
+- **Lines come with the boat**, as rod holders: one on the shore, two on the raft, three on the small sailboat, four on the big sailboat. It is one more thing a better boat gives you.
+- **Each line can carry different bait**, so you can fish for the Dorado and the Catfish at once.
+- **Two bites at once** is the exciting moment: you can only fight one fish, and the other may come off while it waits.
+
+What it does to the odds (starting values):
+
+| Lines | A bite within a minute | At least one Massive among the fish that bite |
+|---:|---:|---:|
+| 1 | 40% | 3% |
+| 2 | 64% | 6% |
+| 3 | 78% | 9% |
+| 4 | 87% | 11% |
+
+His odds for each single fish stay exactly as in `WEIGHT-RULES.md`. More lines only means more fish get a turn.
+
+## Reeling in (being tried out)
+The owner wants this to be fun on a laptop first, and also on a phone. He suggested tapping a rhythm, or holding a combination of buttons. Three ways are playable side by side in the Reel-In Lab (`lab/reel-lab.html`, published at https://claude.ai/artifact/RcgerAyxHXpfbtrBS4Q7Jx):
+
+| | How it plays | Laptop | Phone |
+|---|---|---|---|
+| **A. Hold and ease** | Hold to reel. Let go when the fish runs, or the line snaps. | Space | One thumb |
+| **B. Hold and steer** | The same, and you pull the rod away from the way the fish is heading, which tires it much faster. | Space and the arrow keys | Two thumbs |
+| **C. Crank in rhythm** | Tap each time the reel handle comes round to the top. Stop when the fish runs. Small fish have a quick beat, giants a slow heavy one. | Space | One thumb |
+
+In all three a Baby comes in within a couple of seconds and a giant takes about half a minute of careful play; holding the button down without thinking snaps the line on anything from the Dorado up. The owner picks after playing them. They can also be mixed, for example B for the fight with C's rhythm for the last few metres.
 
 ## Other mechanics worth having
 My picks for the first version are marked **(pick)**.

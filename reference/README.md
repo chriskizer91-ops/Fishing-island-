@@ -17,3 +17,15 @@ The owner's fish pictures, for modelling from only: the game never loads them.
 | `shovelnose` | Tigerstripe Shovelnose |
 | `catfish` | Embertail Catfish |
 | `arapaima` | Crimsonscale Arapaima |
+| `bonefish` | Greyghost Bonefish |
+| `snook` | Inkline Snook |
+| `jack` | Brassflank Jack |
+| `mahi` | Greengold Mahi |
+| `barracuda` | Daggerjaw Barracuda |
+| `sailfish` | Stormsail Sailfish |
+| `tarpon` | Silverking Tarpon |
+| `grouper` | Boulderback Grouper |
+| `marlin` | Cobaltback Marlin |
+| `shark` | Brackwater Bull Shark |
+
+`sea-field-guide.jpg` is the owner's overview of all ten sea fish, every size on one page. The weights printed on it are the picture prompts' example weights, not the game's rules (those are in `docs/GAME-RULES.md`).

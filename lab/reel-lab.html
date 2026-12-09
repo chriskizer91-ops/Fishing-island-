@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel-In Lab</title>
+<meta name="claude:search" content="A small test page for a fishing game: try three ways of reeling in a fish and compare how they feel. Pick a way of reeling and a fish size, cast, strike when the fish bites, then land it without snapping the line. Works with a keyboard on a laptop and with on-screen buttons on a phone. A top-down view of blue water with a raft, a fishing line and a fish shadow.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: a header strip of choices, the water filling the rest, a strip of big buttons at the bottom */
+  color-scheme: dark;
+  --deep: #0a3554;
+  --sea: #1479a8;
+  --shallow: #58bfcd;
+  --sand: #ecdcae;
+  --panel: #072a40;
+  --panel-2: #0d3c59;
+  --text: #eaf6f8;
+  --muted: #9ec4d0;
+  --accent: #ff8a3c;
+  --safe: #56d68b;
+  --warn: #ffc94a;
+  --danger: #ff5545;
+  --display: 'Barlow Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  --body: 'Barlow', 'Helvetica Neue', Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.35;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--panel-2);
+}
+h1 {
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.group > span { color: var(--muted); font-size: 13px; margin-right: 2px; }
+.pick {
+  font: 600 14px var(--body);
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.pick small { color: var(--muted); font-weight: 500; font-size: 12px; margin-left: 4px; }
+.pick[aria-pressed="true"] { background: var(--accent); color: #1c0d02; }
+.pick[aria-pressed="true"] small { color: #4a2408; }
+.pick:focus-visible, .btn:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+#how {
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--panel-2);
+  font-size: 14px;
+}
+#how b { font-weight: 600; }
+#how span { color: var(--muted); }
+main { flex: 1; min-height: 0; position: relative; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+footer {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--panel-2);
+}
+.btn {
+  font: 700 20px var(--display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 2px solid var(--sea);
+  border-radius: 10px;
+  min-height: 58px;
+  padding: 0 18px;
+  cursor: pointer;
+  touch-action: none;
+}
+.btn.down { background: var(--sea); }
+#reel { flex: 1; background: var(--accent); border-color: var(--accent); color: #1c0d02; }
+#reel.down { background: #ffb37a; }
+.lean { width: 84px; }
+.lean[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Reel-In Lab</h1>
+  <div class="group" id="styles"><span>Way of reeling</span></div>
+  <div class="group" id="fishes"><span>Fish</span></div>
+</header>
+<p id="how"></p>
+<main><canvas id="c"></canvas></main>
+<footer>
+  <button class="btn lean" id="left" type="button" aria-label="Pull the rod left">&#9664; Rod</button>
+  <button class="btn lean" id="right" type="button" aria-label="Pull the rod right">Rod &#9654;</button>
+  <button class="btn" id="reel" type="button">Cast</button>
+</footer>
+<script>
+'use strict';
+const FISH = [
+  { id: 'bass', name: 'Baby Peacock Bass', label: '2 oz', lb: 0.125 },
+  { id: 'dorado', name: 'Dorado', label: '12 lb', lb: 12 },
+  { id: 'arapaima', name: 'Arapaima', label: '200 lb', lb: 200 },
+  { id: 'marlin', name: 'Marlin', label: '1,400 lb', lb: 1400 },
+];
+const STYLES = [
+  { id: 'hold', name: 'A. Hold and ease', how: 'Hold to reel. Let go when the fish runs, or the line snaps.', keys: 'Laptop: Space.' },
+  { id: 'steer', name: 'B. Hold and steer', how: 'Hold to reel, and pull the rod away from the way the fish is heading. That tires it much faster.', keys: 'Laptop: Space, with the left and right arrow keys.' },
+  { id: 'rhythm', name: 'C. Crank in rhythm', how: 'Tap each time the reel handle comes round to the top. Stop tapping when the fish runs.', keys: 'Laptop: Space.' },
+];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- the rules (no drawing in here, so they can be tested on their own) ---------- */
+function newGame(styleId, fishId) {
+  const fish = FISH.find((f) => f.id === fishId);
+  const st = clamp((Math.log10(fish.lb) + 1) / 4.2, 0.05, 1); // how strong the fish is, 0..1
+  const dist0 = 10 + 55 * st;
+  return {
+    style: styleId, fish, st, phase: 'ready', t: 0, wait: 0, time: 0, result: '',
+    dist: dist0, dist0, maxDist: dist0 + 22 + 10 * st, tension: 0, stamina: 1,
+    mood: 'rest', moodT: 0, side: 1, sideT: 2, good: false,
+    handle: 0.5, tapped: false, tap: '', tapT: 9,
+    x: 0.3, ang: 0,
+  };
+}
+function cast(g, rand) {
+  const n = newGame(g.style, g.fish.id);
+  Object.assign(g, n, { phase: 'wait', wait: 1.1 + rand() * 1.6 });
+}
+function update(g, dt, inp, rand) {
+  g.t += dt;
+  g.tapT += dt;
+  if (g.phase === 'ready') { if (inp.tap) cast(g, rand); return; }
+  if (g.phase === 'done') { if (inp.tap && g.t > 0.7) cast(g, rand); return; }
+  if (g.phase === 'wait') { if (g.t >= g.wait) { g.phase = 'bite'; g.t = 0; } return; }
+  if (g.phase === 'bite') {
+    if (inp.tap) { g.phase = 'fight'; g.t = 0; g.tension = 0.15; g.moodT = 1.4 + rand() * 1.5; g.side = rand() < 0.5 ? -1 : 1; }
+    else if (g.t > 1.4) { g.phase = 'done'; g.result = 'missed'; g.t = 0; }
+    return;
+  }
+  // the fight
+  const st = g.st;
+  g.time += dt;
+  const tired = g.stamina <= 0.05;
+  g.moodT -= dt;
+  if (tired) g.mood = 'rest';
+  else if (g.moodT <= 0) {
+    if (g.mood === 'rest') { g.mood = 'warn'; g.moodT = 0.5; }
+    else if (g.mood === 'warn') { g.mood = 'run'; g.moodT = (0.7 + 1.3 * st) * (0.4 + 0.6 * g.stamina); if (rand() < 0.6) g.side = -g.side; g.sideT = g.moodT + 1; }
+    else { g.mood = 'rest'; g.moodT = (1.8 + rand() * 2.2) * (1.6 - 0.5 * st) * (1 + (1 - g.stamina) * 0.9); }
+  }
+  g.sideT -= dt;
+  if (g.sideT <= 0) { g.side = -g.side; g.sideT = 2.2 + rand() * 2.6; }
+  const running = g.mood === 'run';
+  const reelSpeed = 6 - 2.8 * st; // metres of line a second
+  const runSpeed = 1.5 + 3 * st;
+  if (running) g.stamina -= dt / (2 + 9 * st);
+
+  if (g.style === 'rhythm') {
+    const beats = 2.1 - 1.2 * st; // turns of the handle a second
+    const before = g.handle;
+    g.handle = (g.handle + dt * beats * (running ? -1.6 : 1) + 1) % 1;
+    if (!running && g.handle < before) g.tapped = false;
+    g.tension = Math.max(0.04, g.tension - 0.3 * dt);
+    if (running) g.dist += runSpeed * 0.7 * dt;
+    else g.stamina -= dt * 0.5 / (3 + 20 * st);
+    if (inp.tap) {
+      const off = Math.min(g.handle, 1 - g.handle);
+      if (running) { g.tension += 0.26 + 0.3 * st; g.tap = 'run'; }
+      else if (g.tapped || off > 0.17) { g.tension += 0.12 + 0.12 * st; g.tap = 'miss'; }
+      else {
+        const perfect = off < 0.07;
+        g.dist -= (reelSpeed / beats) * (perfect ? 1.35 : 1) * (tired ? 1.2 : 1);
+        g.tension += perfect ? 0.03 : 0.05;
+        g.tap = perfect ? 'perfect' : 'good';
+        g.tapped = true;
+      }
+      g.tapT = 0;
+    }
+  } else {
+    let speed = 1, strain = 1, tire = 1;
+    if (g.style === 'steer') {
+      g.good = inp.lean === -g.side;
+      speed = g.good ? 1.5 : inp.lean === 0 ? 0.75 : 0.4;
+      strain = g.good ? 0.65 : 1;
+      tire = g.good ? 2.4 : 1;
+    }
+    if (inp.reel) {
+      if (running) { g.dist += runSpeed * 0.25 * dt; g.tension += (0.3 + 0.95 * st) * strain * dt; }
+      else { g.dist -= reelSpeed * speed * (tired ? 1.2 : 1) * dt; g.tension += (0.28 + 0.3 * st - g.tension) * Math.min(1, 2.5 * dt); }
+    } else {
+      if (running) g.dist += runSpeed * dt;
+      g.tension = Math.max(running ? 0.18 : 0.04, g.tension - 0.9 * dt);
+    }
+    g.stamina -= dt * g.tension * tire / (3 + 20 * st);
+  }
+  g.stamina = clamp(g.stamina, 0, 1);
+  if (g.tension >= 1) { g.phase = 'done'; g.result = 'snapped'; g.t = 0; }
+  else if (g.dist <= 0) { g.dist = 0; g.phase = 'done'; g.result = 'landed'; g.t = 0; }
+  else if (g.dist >= g.maxDist) { g.phase = 'done'; g.result = 'spooled'; g.t = 0; }
+}
+
+/* ---------- choices ---------- */
+let g = newGame('hold', 'dorado');
+const how = document.getElementById('how');
+function picks(holder, list, current, label, onPick) {
+  for (const item of list) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pick';
+    b.id = holder.id + '-' + item.id;
+    b.innerHTML = label(item);
+    b.setAttribute('aria-pressed', String(item.id === current));
+    b.addEventListener('click', () => {
+      for (const o of holder.querySelectorAll('.pick')) o.setAttribute('aria-pressed', String(o === b));
+      onPick(item.id);
+      b.blur();
+    });
+    holder.appendChild(b);
+  }
+}
+function describe() {
+  const s = STYLES.find((x) => x.id === g.style);
+  how.innerHTML = '<b>' + s.how + '</b> <span>' + s.keys + ' Phone: the buttons below.</span>';
+  document.getElementById('left').hidden = document.getElementById('right').hidden = g.style !== 'steer';
+}
+picks(document.getElementById('styles'), STYLES, g.style, (s) => s.name, (id) => { g = newGame(id, g.fish.id); describe(); });
+picks(document.getElementById('fishes'), FISH, g.fish.id, (f) => f.name + '<small>' + f.label + '</small>', (id) => { g = newGame(g.style, id); });
+describe();
+
+/* ---------- controls: keyboard, and buttons for touch or mouse ---------- */
+const inp = { reel: false, tap: false, lean: 0 };
+const held = { left: false, right: false };
+const reelBtn = document.getElementById('reel');
+function press(on) { if (on && !inp.reel) inp.tap = true; inp.reel = on; reelBtn.classList.toggle('down', on); }
+function lean(which, on) { held[which] = on; document.getElementById(which).classList.toggle('down', on); inp.lean = (held.right ? 1 : 0) - (held.left ? 1 : 0); }
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) press(true); }
+  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); lean('left', true); }
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); lean('right', true); }
+});
+addEventListener('keyup', (e) => {
+  if (e.code === 'Space') press(false);
+  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') lean('left', false);
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') lean('right', false);
+});
+addEventListener('blur', () => { press(false); lean('left', false); lean('right', false); });
+function hold(el, fn) {
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* fine without it */ } fn(true); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(type, () => fn(false));
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+const canvas = document.getElementById('c');
+hold(reelBtn, press);
+hold(canvas, press);
+hold(document.getElementById('left'), (on) => lean('left', on));
+hold(document.getElementById('right'), (on) => lean('right', on));
+
+/* ---------- drawing ---------- */
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0;
+function fit() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(200, r.width); H = Math.max(160, r.height);
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+new ResizeObserver(fit).observe(canvas);
+fit();
+const css = getComputedStyle(document.documentElement);
+const C = {};
+for (const k of ['deep', 'sea', 'shallow', 'sand', 'text', 'muted', 'accent', 'safe', 'warn', 'danger', 'panel']) C[k] = css.getPropertyValue('--' + k).trim();
+const DISPLAY = "'Barlow Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif";
+const BODY = "'Barlow', 'Helvetica Neue', Arial, sans-serif";
+let clock = 0;
+const rings = [];
+
+function message() {
+  if (g.phase === 'ready') return ['Cast to start', C.text];
+  if (g.phase === 'wait') return ['Waiting for a bite', C.muted];
+  if (g.phase === 'bite') return ['Bite! Strike now', C.warn];
+  if (g.phase === 'done') return ['', C.text];
+  if (g.mood === 'run') return [g.style === 'rhythm' ? 'It is running. Stop tapping' : 'It is running. Let go', C.danger];
+  if (g.mood === 'warn') return ['It is about to run', C.warn];
+  if (g.stamina <= 0.05) return ['It is beaten. Bring it in', C.safe];
+  if (g.style === 'steer') return g.good ? ['Good. Keep the pressure on', C.safe] : ['It is heading ' + (g.side < 0 ? 'left' : 'right') + '. Pull the rod ' + (g.side < 0 ? 'right' : 'left'), C.text];
+  if (g.style === 'rhythm') return [{ perfect: 'Perfect', good: 'Good', miss: 'Off the beat', run: 'Not while it runs' }[g.tapT < 0.6 ? g.tap : ''] || 'Tap when the handle is at the top', g.tapT < 0.6 && (g.tap === 'miss' || g.tap === 'run') ? C.danger : C.text];
+  return ['Reel', C.text];
+}
+function result() {
+  const secs = Math.round(g.time);
+  if (g.result === 'landed') return ['Landed', g.fish.label + ' ' + g.fish.name + ' in ' + secs + ' seconds'];
+  if (g.result === 'snapped') return ['The line snapped', g.style === 'rhythm' ? 'Stop tapping while the fish runs, and stay on the beat.' : 'Let go of the reel while the fish runs.'];
+  if (g.result === 'spooled') return ['It took all your line', 'Reel whenever the fish is not running.'];
+  return ['Too slow', 'Strike as soon as the fish bites.'];
+}
+
+function draw(dt) {
+  clock += dt;
+  const cx = W / 2;
+  const top = 78, bottom = H - 64;
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, C.deep); grad.addColorStop(0.6, C.sea); grad.addColorStop(1, C.shallow);
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+  // ripples
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 14; i++) {
+    const y = top - 30 + ((i * 53 + clock * 9) % (H - top + 40));
+    const x = (i * 197) % W;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + 22, y - 5, x + 44, y); ctx.stroke();
+  }
+  // where the fish is
+  const fighting = g.phase === 'fight';
+  const out = g.phase === 'ready' ? 0 : g.dist / g.maxDist;
+  const fy = bottom - 40 - out * (bottom - 40 - top);
+  const wantX = fighting ? g.side * (g.style === 'steer' ? 0.6 : 0.3) : Math.sin(clock * 0.6) * 0.4;
+  g.x += (wantX - g.x) * Math.min(1, 2.2 * dt);
+  const fx = cx + g.x * W * 0.3 + (fighting && g.mood === 'run' ? Math.sin(clock * 30) * 2 : 0);
+  const wantAng = fighting && g.mood === 'run' ? -Math.PI / 2 + g.side * 0.5 : (g.side > 0 ? -0.25 : -Math.PI + 0.25);
+  let da = wantAng - g.ang; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+  g.ang += da * Math.min(1, 5 * dt);
+  const len = (16 + 62 * g.st) * clamp(W / 700, 0.7, 1.2);
+  const shown = g.phase !== 'ready' && g.result !== 'missed' && g.result !== 'snapped' && g.result !== 'spooled';
+  // splashes when it runs
+  if (fighting && g.mood !== 'rest' && Math.random() < dt * (g.mood === 'run' ? 9 : 4)) rings.push({ x: fx, y: fy, r: len * 0.3, a: 0.5 });
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i]; r.r += 40 * dt; r.a -= 0.7 * dt;
+    if (r.a <= 0) { rings.splice(i, 1); continue; }
+    ctx.strokeStyle = 'rgba(255,255,255,' + r.a.toFixed(3) + ')'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.6, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // rod
+  const leanNow = g.style === 'steer' ? inp.lean : clamp(g.x, -0.4, 0.4);
+  const bx = cx, by = bottom + 8;
+  const tx = cx + leanNow * 58 + (fighting ? (fx - cx) * 0.08 * g.tension : 0), ty = bottom - 62 + g.tension * 14;
+  // line
+  if (g.phase !== 'ready' && g.phase !== 'done' || g.result === 'landed') {
+    const t = g.tension;
+    ctx.strokeStyle = t > 0.85 ? C.danger : t > 0.6 ? C.warn : 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.5;
+    const sag = (1 - clamp(t * 2.2, 0, 1)) * 26;
+    ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo((tx + fx) / 2 + sag, (ty + fy) / 2 + sag * 0.5, fx, fy); ctx.stroke();
+  }
+  // float, before the fish is hooked
+  if (g.phase === 'wait' || g.phase === 'bite') {
+    const dip = g.phase === 'bite' ? Math.sin(clock * 22) * 3 : 0;
+    ctx.fillStyle = C.accent; ctx.beginPath(); ctx.arc(fx, fy + dip, g.phase === 'bite' ? 5 : 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(fx, fy + dip, 2.5, 0, Math.PI * 2); ctx.fill();
+    if (g.phase === 'bite' && Math.random() < dt * 8) rings.push({ x: fx, y: fy, r: 6, a: 0.6 });
+  }
+  // fish shadow
+  if (shown && g.phase !== 'wait') {
+    const wag = Math.sin(clock * (fighting && g.mood === 'run' ? 26 : 9)) * 0.35;
+    ctx.save(); ctx.translate(fx, fy); ctx.rotate(g.ang);
+    ctx.fillStyle = 'rgba(3,26,40,0.72)';
+    ctx.beginPath(); ctx.ellipse(0, 0, len * 0.5, len * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-len * 0.42, 0);
+    ctx.lineTo(-len * 0.72, -len * 0.18 + wag * len * 0.2); ctx.lineTo(-len * 0.72, len * 0.18 + wag * len * 0.2); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // raft and angler
+  ctx.fillStyle = C.sand;
+  const rw = 132, rh = 46;
+  ctx.beginPath(); ctx.roundRect(cx - rw / 2, bottom + 2, rw, rh, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,60,20,0.35)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(cx - rw / 2 + i * rw / 6, bottom + 2); ctx.lineTo(cx - rw / 2 + i * rw / 6, bottom + 2 + rh); ctx.stroke(); }
+  ctx.strokeStyle = '#3a2410'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(bx, by + 14); ctx.quadraticCurveTo(bx + leanNow * 10, by - 30, tx, ty); ctx.stroke();
+  ctx.fillStyle = '#c8553d'; ctx.beginPath(); ctx.arc(bx, by + 20, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f3d9a4'; ctx.beginPath(); ctx.arc(bx, by + 20, 6, 0, Math.PI * 2); ctx.fill();
+
+  // line tension bar
+  const bw = Math.min(W - 32, 560), bxx = cx - bw / 2, byy = 16, bh = 14;
+  ctx.fillStyle = 'rgba(4,26,40,0.55)'; ctx.beginPath(); ctx.roundRect(bxx - 4, byy - 4, bw + 8, bh + 8, 6); ctx.fill();
+  ctx.fillStyle = C.safe; ctx.fillRect(bxx, byy, bw * 0.6, bh);
+  ctx.fillStyle = C.warn; ctx.fillRect(bxx + bw * 0.6, byy, bw * 0.25, bh);
+  ctx.fillStyle = C.danger; ctx.fillRect(bxx + bw * 0.85, byy, bw * 0.15, bh);
+  const mx = bxx + clamp(g.tension, 0, 1) * bw;
+  ctx.fillStyle = '#fff'; ctx.fillRect(mx - 2.5, byy - 5, 5, bh + 10);
+  ctx.font = '500 13px ' + BODY; ctx.fillStyle = C.text; ctx.textBaseline = 'top';
+  ctx.textAlign = 'left'; ctx.fillText('Line tension', bxx, byy + bh + 9);
+  ctx.textAlign = 'right';
+  ctx.fillText(fighting ? 'Line out ' + Math.ceil(g.dist) + ' m' : g.fish.label + ' ' + g.fish.name, bxx + bw, byy + bh + 9);
+
+  // the reel handle, for cranking in rhythm
+  if (g.style === 'rhythm' && fighting) {
+    const R = 40, hx = Math.min(W - R - 22, cx + 190), hy = bottom - R + 12;
+    ctx.fillStyle = 'rgba(4,26,40,0.6)'; ctx.beginPath(); ctx.arc(hx, hy, R + 12, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(hx, hy, R, 0, Math.PI * 2); ctx.stroke();
+    const run = g.mood === 'run';
+    ctx.strokeStyle = run ? C.danger : C.safe;
+    ctx.beginPath(); ctx.arc(hx, hy, R, -Math.PI / 2 - 0.17 * 2 * Math.PI, -Math.PI / 2 + 0.17 * 2 * Math.PI); ctx.stroke();
+    const a = -Math.PI / 2 + g.handle * 2 * Math.PI;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a) * R, hy + Math.sin(a) * R); ctx.stroke();
+    const flash = g.tapT < 0.25 ? (g.tap === 'perfect' || g.tap === 'good' ? C.safe : C.danger) : '#fff';
+    ctx.fillStyle = flash; ctx.beginPath(); ctx.arc(hx + Math.cos(a) * R, hy + Math.sin(a) * R, 9, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // words
+  const [msg, col] = message();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  if (msg) {
+    ctx.font = '700 ' + (W < 520 ? 24 : 30) + 'px ' + DISPLAY;
+    ctx.fillStyle = 'rgba(4,26,40,0.5)'; ctx.fillText(msg.toUpperCase(), cx + 1, 62 + 2);
+    ctx.fillStyle = col; ctx.fillText(msg.toUpperCase(), cx, 62);
+  }
+  if (g.phase === 'done') {
+    const [big, small] = result();
+    const pw = Math.min(W - 32, 460), ph = 132, py = (top + bottom) / 2 - ph / 2;
+    ctx.fillStyle = 'rgba(4,26,40,0.82)'; ctx.beginPath(); ctx.roundRect(cx - pw / 2, py, pw, ph, 10); ctx.fill();
+    ctx.font = '700 38px ' + DISPLAY; ctx.fillStyle = g.result === 'landed' ? C.safe : C.accent; ctx.fillText(big.toUpperCase(), cx, py + 16);
+    ctx.font = '500 15px ' + BODY; ctx.fillStyle = C.text; ctx.fillText(small, cx, py + 66, pw - 24);
+    ctx.fillStyle = C.muted; ctx.fillText('Press Space or Cast to go again', cx, py + 96, pw - 24);
+  }
+  reelBtn.textContent = g.phase === 'bite' ? 'Strike' : g.phase === 'fight' ? (g.style === 'rhythm' ? 'Tap' : 'Hold to reel') : g.phase === 'wait' ? 'Wait' : 'Cast';
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(g, dt, inp, Math.random);
+  inp.tap = false;
+  draw(dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.__reel = { newGame, update, FISH, STYLES, get game() { return g; } };
+</script>
+</body>
+</html>
