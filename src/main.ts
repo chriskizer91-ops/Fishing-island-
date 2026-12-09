@@ -333,7 +333,7 @@ const dropPos = new Float32Array(DROPS * 3).fill(-999);
 const dropVel = new Float32Array(DROPS * 3);
 const dropGeo = new THREE.BufferGeometry();
 dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
-const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.045, transparent: true, opacity: 0.9, depthWrite: false }));
+const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.03, transparent: true, opacity: 0.9, depthWrite: false }));
 drops.frustumCulled = false;
 drops.visible = false;
 world.scene.add(drops);
@@ -355,7 +355,8 @@ function startLanding(landed: Landed, feet: number): void {
   const cls = classId(fish);
   const obj = fishModel(fish.species, cls, 'swim');
   obj.rotation.order = 'YXZ';
-  const length = realLength(fish);
+  // (a fish of a few ounces is drawn at least half a metre long here, or it would be a speck in the water)
+  const length = Math.max(0.5, realLength(fish));
   // his eyes: on a boat he leans out over the side
   eyeZ = boat ? -0.4 : 0.5;
   closeCam.position.set(0, feet + 1.62, eyeZ);
