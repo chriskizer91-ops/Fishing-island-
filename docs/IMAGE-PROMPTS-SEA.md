@@ -4,7 +4,7 @@ Ten fish for the salt water beyond the river mouth, to go with your ten river fi
 
 ## The ten, at a glance
 
-Weights follow your rules: the first number is the first catch, the last is the heaviest it can ever be, and each cap is within 10% of the real fish's record. The real records are from memory and should be checked before they go into the weight rules.
+Weights follow your rules: the first number is the first catch, the last is the heaviest it can ever be, and each cap is within 10% of the real fish's record, except the shark's. The real records are from memory and should be checked before they go into the weight rules.
 
 | # | Game name | Real fish | Real record | Where it lives | Sizes | Weights | How hard to model |
 |---:|---|---|---:|---|---:|---|---|
@@ -16,10 +16,10 @@ Weights follow your rules: the first number is the first catch, the last is the 
 | 16 | Stormsail Sailfish | Atlantic sailfish | 142 lb | the open blue water | 3 | 5 lb · 55 lb · 150 lb | Medium: the bill and the big sail are new parts. |
 | 17 | Silverking Tarpon | tarpon | 286 lb | the river mouth, where salt and fresh water meet | 3 | 5 lb · 80 lb · 290 lb | Easy: the same big plate scales as the arapaima and arowana, so their scale work carries straight over. |
 | 18 | Boulderback Grouper | Atlantic goliath grouper | 680 lb | the mangrove channels and wrecks off the islands | 5 | 8 lb · 60 lb · 200 lb · 450 lb · 700 lb | Easy to medium: a bulky ordinary fish, no scales to speak of. |
-| 19 | Brackwater Bull Shark | bull shark | 771 lb | the river mouth, and far up the river itself | 3 | 12 lb · 250 lb · 800 lb | Easy: both of your earlier games already have a shark built in code. |
-| 20 | Cobaltback Marlin | Atlantic blue marlin | 1,402 lb | the far blue water, the end of the sea | 5 | 20 lb · 150 lb · 400 lb · 900 lb · 1,400 lb | Medium: the bill is a new part, and it is the biggest model. |
+| 19 | Cobaltback Marlin | Atlantic blue marlin | 1,402 lb | the far blue water, the end of the sea | 5 | 20 lb · 150 lb · 400 lb · 900 lb · 1,400 lb | Medium: the bill is a new part, and it is the biggest model. |
+| 20 | Brackwater Bull Shark | bull shark | 771 lb | the river mouth, and far up the river itself | 5 | 12 lb · 150 lb · 400 lb · 770 lb · 2,000 lb | Easy: both of your earlier games already have a shark built in code. The heaviest fish in the game: its Massive is the real record and its Supermassive goes far beyond, like the Arapaima. |
 
-**One thing to decide:** your rules say the Arapaima is the heaviest fish, at 900 lb. A real blue marlin reaches 1,400 lb. Either the marlin becomes the heaviest fish in the game (the Arapaima stays the heaviest in the river), or the marlin is capped below 900 lb. The prompts work either way.
+**The shark is the heaviest fish in the game** (your call, 2026-12-09), and has five sizes. The marlin keeps its real record of 1,400 lb. The Arapaima stays the heaviest fish in the river.
 
 ## Saving the pictures
 
@@ -34,8 +34,8 @@ Same as your first zip: one folder per fish, one picture per size, and a transpa
 16-stormsail-sailfish/  baby.png  adult.png  massive.png
 17-silverking-tarpon/  baby.png  adult.png  massive.png
 18-boulderback-grouper/  baby.png  medium.png  large.png  massive.png  supermassive.png
-19-brackwater-bull-shark/  baby.png  adult.png  massive.png
-20-cobaltback-marlin/  baby.png  medium.png  large.png  massive.png  supermassive.png
+19-cobaltback-marlin/  baby.png  medium.png  large.png  massive.png  supermassive.png
+20-brackwater-bull-shark/  baby.png  medium.png  large.png  massive.png  supermassive.png
 ```
 
 Tip: make the largest size of a fish first, then give that picture to the image tool as the style reference for the smaller sizes, so the five look like one fish growing up.
@@ -242,29 +242,7 @@ Natural-history illustration of one single fish for a field guide, painted reali
 Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. An Atlantic goliath grouper (Epinephelus itajara): a massive, thick-bodied fish with a broad flat head, small eyes and a very wide mouth with thick lips. A rounded tail fin and rounded pectoral fins. A long low dorsal fin whose spiny front part is lower than the soft rear part. Yellowish brown to olive grey, with small dark spots over the head, body and fins, and irregular darker vertical bars on the sides. A colossal old fish like a boulder: an enormous head and lips, mottled grey and olive, healed scars on the head, a notch missing from the tail and a pale patch of healed skin on the side.
 ```
 
-### 19. Brackwater Bull Shark
-
-Real fish: bull shark (Carcharhinus leucas). Lives in the river mouth, and far up the river itself.
-
-**Baby** (about 12 lb) · save as `baby.png`
-
-```
-Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A pup: slender, with large fins and a large eye for its size, and dark tips to its fins.
-```
-
-**Adult** (about 250 lb) · save as `adult.png`
-
-```
-Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A healthy adult: thick, grey and powerful.
-```
-
-**Massive** (about 800 lb) · save as `massive.png`
-
-```
-Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A huge old female: enormously thick with a deep belly, a crescent-shaped healed bite scar on the side and a notch missing from the rear edge of the dorsal fin.
-```
-
-### 20. Cobaltback Marlin
+### 19. Cobaltback Marlin
 
 Real fish: Atlantic blue marlin (Makaira nigricans). Lives in the far blue water, the end of the sea.
 
@@ -296,4 +274,38 @@ Natural-history illustration of one single fish for a field guide, painted reali
 
 ```
 Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. An Atlantic blue marlin (Makaira nigricans): a powerful, deep-shouldered fish with a long, stout, round spear for an upper jaw. The dorsal fin has a tall pointed front lobe that drops to a long low fin along the back (not a sail). Long narrow pectoral fins. A stiff crescent-shaped tail. A cobalt-blue back, silvery white sides and belly, and about fifteen pale blue vertical stripes down the sides made of dots and bars. A colossal old fish: vast girth so that the bill looks short, a dark bronze-blue back, stripes almost gone, the bill tip broken and worn blunt, a long healed scar on the shoulder and a notch missing from the upper tail lobe.
+```
+
+### 20. Brackwater Bull Shark
+
+Real fish: bull shark (Carcharhinus leucas). Lives in the river mouth, and far up the river itself.
+
+**Baby** (about 12 lb) · save as `baby.png`
+
+```
+Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A pup: slender, with large fins and a large eye for its size, and dark tips to its fins.
+```
+
+**Medium** (about 150 lb) · save as `medium.png`
+
+```
+Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A young shark: lean and quick-looking, the fin tips still dusky.
+```
+
+**Large** (about 400 lb) · save as `large.png`
+
+```
+Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A grown shark: thick through the chest, grey and powerful.
+```
+
+**Massive** (about 770 lb) · save as `massive.png`
+
+```
+Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A huge old female: enormously thick with a deep belly, and a crescent-shaped healed bite scar on the side.
+```
+
+**Supermassive** (about 2,000 lb) · save as `supermassive.png`
+
+```
+Natural-history illustration of one single fish for a field guide, painted realistically in fine detail. Exact side view, the fish's left side, head pointing to the LEFT, body level and straight, the whole fish in frame with every fin and the whole tail visible and naturally spread. Every scale, fin ray and the eye carefully painted; soft even light from above that shows the roundness of the body; rich natural colour. Plain pure white background. No cast shadow, no water, no bubbles, no plants, no hook or line, no hands, no other animals, no text, no labels, no border. A bull shark (Carcharhinus leucas): a stout, heavy-bodied shark with a very short, blunt, rounded snout, small eyes and five gill slits. A large triangular first dorsal fin, a small second one, big pectoral fins, and a tail whose upper lobe is much longer than the lower. Plain grey above and white below with a soft border between, dusky fin tips. Smooth skin with no pattern. A monstrous, ancient shark far beyond any real one: a vast barrel of a body, a broad battered head, darker slate-grey skin, several crescent-shaped healed bite scars, a notch missing from the rear edge of the dorsal fin and a torn tip to the upper tail lobe.
 ```

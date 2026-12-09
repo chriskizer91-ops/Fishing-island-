@@ -322,9 +322,9 @@ export class Body {
     if (det.carve && s < this.mouthEnd + 0.03) {
       const md = this.mouthDist(s, y);
       const ad = Math.abs(md);
-      const w = m.lip * 0.55;
+      const w = m.lip * 1.1;
       d -= m.cut * Math.exp(-((ad / w) ** 2));
-      d += m.cut * 0.35 * Math.exp(-(((ad - m.lip * 1.1) / (m.lip * 0.7)) ** 2));
+      d += m.cut * 0.3 * Math.exp(-(((ad - m.lip * 2.2) / (m.lip * 1.2)) ** 2));
     }
     return d;
   }
@@ -557,10 +557,15 @@ export function medianFinSurf(b: Body, f: MedianFin): FinSurf {
     const sc = Math.min(s, b.tailBase);
     return b.cen(sc) + sgn * b.hh(sc);
   };
-  const lean = 1 + 2 * f.rake;
-  const sink = (s: number): number => Math.min(f.thick * 0.9, b.hh(Math.min(s, b.tailBase)) * 0.5);
+  const sink = (s: number): number => Math.min(f.thick * 0.3, b.hh(Math.min(s, b.tailBase)) * 0.3);
+  // Rays lean back side by side: each starts `rake` of its height in front of its tip. Past either end of the base they fan out from the end.
+  const lean = 2 * f.rake;
+  const rootS = lut((u) => {
+    const [s, h] = E.at(u);
+    return clamp(s - lean * h, f.from, f.to);
+  }, 256);
   const base = (u: number): V3 => {
-    const s = mix(f.from, f.to, Math.pow(clamp(u, 0, 1), lean));
+    const s = rootS(u);
     return [0.5 - s, ridge(s) - sgn * sink(s), 0];
   };
   const tip = (u: number): V3 => {
@@ -572,10 +577,7 @@ export function medianFinSurf(b: Body, f: MedianFin): FinSurf {
     }
     return [0.5 - s, ridge(s) + sgn * h, 0];
   };
-  const thick = (u: number): number => {
-    const s = mix(f.from, f.to, Math.pow(clamp(u, 0, 1), lean));
-    return Math.min(f.thick, b.ww(Math.min(s, b.tailBase)) * 0.8) * ends(u);
-  };
+  const thick = (u: number): number => Math.min(f.thick, b.ww(Math.min(rootS(u), b.tailBase)) * 0.8) * ends(u);
   return measure(f.name, f.rays, f.paint, base, tip, [0, 0, 1], thick);
 }
 

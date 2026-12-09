@@ -43,7 +43,7 @@ export const ARAPAIMA: SpeciesDef = {
     /** The red: where on the body it starts, where it is at full strength, and how strong it can get. */
     const redFrom = g.per(0.86, 0.6, 0.5, 0.45, 0.4);
     const redFull = g.per(1.0, 1.02, 0.8, 0.7, 0.64);
-    const redMost = g.per(0.4, 0.4, 1, 1, 1);
+    const redMost = g.per(0.45, 0.55, 1, 1, 1);
     /** How much the red gathers into blotchy patches (old fish). */
     const blotch = g.per(0, 0.1, 0.3, 0.75, 0.9);
     /** How strongly each scale's light and dark show (the baby's scales are quiet). */
@@ -52,43 +52,44 @@ export const ARAPAIMA: SpeciesDef = {
     // =====================================================================
     // 2. The solid
     // =====================================================================
-    // Side view. The back is nearly straight; the belly carries the depth,
-    // deepest at s = 0.40 to 0.50. The head is a wedge: a straight forehead
-    // rising gently to the nape, a heavy lower jaw dropping to the throat.
-    const up = 0.42 * D; // how far the back is above the axis
-    const dn = 0.58 * D; // how far the belly is below it
+    // Side view. A torpedo: the back is nearly straight from the nape to the
+    // dorsal fin, the belly a long shallow curve, deepest at s = 0.40 to 0.50.
+    // The head is a wedge: a straight forehead rising gently to the nape, a
+    // heavy lower jaw dropping to the throat.
+    const up = 0.47 * D; // how far the back is above the axis
+    const dn = 0.53 * D; // how far the belly is below it
     const back: Pts = [
       [0, 0.3 * hd],
       [0.05, 0.36 * hd],
-      [0.12, 0.43 * hd],
-      [0.2, 0.5 * hd],
-      [0.3, mix(0.5 * hd, up, 0.75)],
+      [0.12, 0.44 * hd],
+      [0.2, 0.53 * hd],
+      [0.3, mix(0.56 * hd, up, 0.8)],
       [0.42, up],
-      [0.6, 0.95 * up],
-      [0.72, 0.74 * up],
-      [0.82, 0.5 * up],
-      [0.9, 0.54 * stalk],
-      [0.925, 0.52 * stalk],
+      [0.6, 0.96 * up],
+      [0.72, 0.78 * up],
+      [0.82, 0.52 * up],
+      [0.9, 0.52 * stalk],
+      [0.925, 0.5 * stalk],
     ];
     const belly: Pts = [
-      [0, 0.16 * hd],
-      [0.03, -0.03 * hd],
-      [0.08, -0.17 * hd],
-      [0.16, -0.36 * hd],
-      [0.245, -0.5 * hd],
-      [0.33, -mix(0.5 * hd, dn, 0.7)],
+      [0, -0.1 * hd],
+      [0.03, -0.19 * hd],
+      [0.08, -0.28 * hd],
+      [0.16, -0.37 * hd],
+      [0.245, -0.44 * hd],
+      [0.33, -mix(0.44 * hd, dn, 0.72)],
       [0.45, -dn],
-      [0.58, -0.95 * dn],
-      [0.7, -0.72 * dn],
-      [0.82, -0.43 * dn],
-      [0.9, -0.47 * stalk],
-      [0.925, -0.46 * stalk],
+      [0.58, -0.96 * dn],
+      [0.7, -0.76 * dn],
+      [0.82, -0.47 * dn],
+      [0.9, -0.5 * stalk],
+      [0.925, -0.5 * stalk],
     ];
     // From above: a broad flat head, a round trunk (nearly as wide as deep), flattening to a blade at the tail.
     const width: Pts = [
-      [0, 0.22 * hd],
-      [0.04, 0.34 * hd],
-      [0.1, 0.43 * hd],
+      [0, 0.2 * hd],
+      [0.04, 0.31 * hd],
+      [0.1, 0.42 * hd],
       [0.18, 0.5 * hd],
       [0.245, 0.53 * hd],
       [0.36, 0.44 * D],
@@ -112,10 +113,10 @@ export const ARAPAIMA: SpeciesDef = {
     // lobes that hang over the tail stalk; with the small round tail they
     // make one red fringe round the back end of the fish.
     const RED_FIN = finPaint({
-      web: g.per(0x8a3a30, 0xa3342b, 0xb5302a, 0xb5302a, 0xad2c27),
-      ray: 0x6e2420,
-      base: g.per(0x5a3428, 0x6a2c24, 0x6e2420, 0x6e2420, 0x66201d),
-      edge: g.per(0x9a4a3c, 0xc04a3a, 0xcc4a3a, 0xcc4a3a, 0xc4463a),
+      web: g.per(0x74342c, 0x98322a, 0xab2e28, 0xab2e28, 0xa42a25),
+      ray: g.per(0x4e2620, 0x64221e, 0x68221e, 0x68221e, 0x621e1b),
+      base: g.per(0x4c3024, 0x622a22, 0x6a2420, 0x6a2420, 0x62201d),
+      edge: g.per(0x84463a, 0xb44436, 0xc04638, 0xc04638, 0xb84236),
       flesh: 0.3,
     });
     const OLIVE_FIN = finPaint({ web: 0x8f8650, ray: 0xb9b083, base: 0x7c7646, edge: 0x5c5632, flesh: 0.2, rayShow: 0.7 });
@@ -123,13 +124,13 @@ export const ARAPAIMA: SpeciesDef = {
     // =====================================================================
     // 3. The skin
     // =====================================================================
-    const OLIVE = srgb(g.per(0x524d34, 0x59603c, 0x5f6b42, 0x5f6b42, 0x5a6540));
-    const GOLD = srgb(g.per(0x7d7448, 0x968e55, 0xa39a5c, 0xa39a5c, 0xa0965a));
+    const OLIVE = srgb(g.per(0x4b4631, 0x555a3a, 0x5c6740, 0x5c6740, 0x56603d));
+    const GOLD = srgb(g.per(0x696240, 0x8e8752, 0x9f965a, 0x9f965a, 0x998f56));
     const RIM = srgb(0x2f3a26);
     const BACK = srgb(g.per(0x34301f, 0x353a25, 0x363d27, 0x363d27, 0x323824));
-    const CREAM = srgb(g.per(0xc4b68e, 0xd2c298, 0xd9c9a0, 0xd9c9a0, 0xd6c59c));
-    const RED = srgb(g.per(0x8e3a2c, 0xc23a2c, 0xc8362a, 0xc8362a, 0xc03228));
-    const RED_HOT = srgb(g.per(0x9a4030, 0xd2402c, 0xd2402c, 0xd2402c, 0xcc3c2a));
+    const CREAM = srgb(g.per(0xa59b78, 0xcbbc93, 0xd6c69d, 0xd6c69d, 0xd2c199));
+    const RED = srgb(g.per(0x7c3428, 0xb83428, 0xbe3228, 0xbe3228, 0xb62e26));
+    const RED_HOT = srgb(g.per(0x883a2c, 0xc83c2a, 0xc83c2a, 0xc83c2a, 0xc23828));
     const RED_MIDDLE = srgb(0x4a4a30);
     const BRONZE = srgb(g.per(0x5c5a36, 0x66663a, 0x6b6a3a, 0x6b6a3a, 0x67663a));
     const SHEEN = srgb(0xb89a4e);
@@ -143,76 +144,91 @@ export const ARAPAIMA: SpeciesDef = {
       const where = s - 0.17 * smooth(0.15, 0.95, upc) - 0.04 * smooth(-0.65, -1, upc);
       let r = smooth(redFrom, redFull, where);
       if (r <= 0) return 0;
-      r += blotch * (fbm(s * 13, upc * 2.2, 19, 2) - 0.45) * 1.3 * smooth(0, 0.25, r);
-      r += (id - 0.5) * 0.3;
+      // on old fish the red gathers into patches: solid inside them, back to thin crescents between
+      const patch = smooth(0.38, 0.6, fbm(s * 11, upc * 2.4, 19, 2));
+      r *= mix(1, 0.25 + 1.1 * patch, blotch);
+      r += (id - 0.5) * 0.3 * smooth(0, 0.3, r);
       return Math.min(1, Math.max(0, r)) * redMost;
     };
 
     const body = (p: BodyPoint): Skin => {
       const sc = p.scale!;
       const { lx, d, aa } = sc;
-      const onBack = smooth(0.3, 0.95, mix(sc.cup, p.up, 0.5));
+      const onBack = smooth(0.25, 0.92, mix(sc.cup, p.up, 0.5));
       const onBelly = smooth(-0.3, -0.82, mix(sc.cup, p.up, 0.5));
 
-      // One scale: an olive middle, a golden light toward its rear, a dark rim.
-      let col: C3 = mixC(OLIVE, BACK, onBack * 0.8);
-      const glow = smooth(-0.1, 0.55, lx) * smooth(1.0, 0.72, d);
-      col = mixC(col, mixC(GOLD, OLIVE, onBack * 0.6), glow * 0.85 * crisp);
-      col = mulC(col, 0.9 + 0.2 * sc.id);
+      // One scale: an olive middle that lightens to gold toward its rear, a
+      // fine pale line just inside its rim, then the thin dark rim itself.
+      let col: C3 = mixC(OLIVE, BACK, onBack * 0.85);
+      const glow = smooth(0.0, 0.75, lx) * smooth(1.0, 0.55, d * d);
+      col = mixC(col, mixC(GOLD, OLIVE, onBack * 0.55), glow * 0.75 * crisp);
+      col = mulC(col, 0.88 + 0.24 * sc.id);
 
       // The red: a crescent on the rear rim that widens down the body until the scale is mostly red with a dark middle.
       const red = redOf(sc.cs, sc.cup, sc.id);
       if (red > 0) {
-        const wide = mix(0.1, 0.95, red * red);
-        const cres = smooth(1 - wide - 0.12 - aa, 1 - wide * 0.7, d) * smooth(-0.55, 0.05, lx + 0.6 * red);
-        col = mixC(col, RED_MIDDLE, smooth(0.5, 1, red) * 0.6 * (1 - cres));
-        col = mixC(col, mixC(RED, RED_HOT, red), cres * (0.55 + 0.45 * red));
+        const wide = mix(0.1, 0.78, red * red);
+        const cres = smooth(1 - wide - 0.09 - aa, 1 - wide + 0.05, 0.6 * lx + 0.4 * d);
+        col = mixC(col, RED_MIDDLE, smooth(0.4, 1, red) * 0.75 * (1 - cres));
+        const hot = mixC(RED, RED_HOT, red * (0.5 + 0.5 * glow));
+        col = mixC(col, mulC(hot, 0.8 + 0.22 * sc.id), cres * (0.65 + 0.35 * red));
       }
 
       // The belly: cream, the scales still there but faint.
-      const belly = mulC(CREAM, 1 - 0.1 * smooth(0.6, 1, d) + 0.05 * glow);
-      col = mixC(col, mixC(belly, mixC(RED, CREAM, 0.45), red * 0.55 * smooth(0.55, 1, d)), onBelly);
+      const belly = mulC(CREAM, 0.97 + 0.06 * glow);
+      col = mixC(col, mixC(belly, mixC(RED, CREAM, 0.5), red * 0.5 * smooth(0.5, 1, d)), onBelly);
 
-      // The thin dark rim, and the shadow this scale lies in under the one in front.
-      const rim = smooth(1 - 0.085 - aa, 1 - 0.02, d) * (1 - 0.65 * onBelly);
-      col = mixC(col, RIM, rim * 0.8 * mix(0.6, 1, crisp));
-      col = mulC(col, 1 - (0.5 - 0.3 * onBelly) * sc.under * mix(0.6, 1, crisp));
+      // The rim and the shadow this scale lies in, under the rim of the one in front.
+      const quiet = mix(0.55, 1, crisp) * (1 - 0.6 * onBelly);
+      const line = Math.max(0.05, 1.1 * aa);
+      col = mulC(col, 1 + 0.2 * quiet * smooth(1 - 3.2 * line, 1 - 1.7 * line, d) * smooth(1 - 0.8 * line, 1 - 1.5 * line, d) * smooth(-0.2, 0.3, lx));
+      col = mixC(col, RIM, smooth(1 - line - aa, 1 - 0.3 * line, d) * 0.85 * quiet);
+      col = mulC(col, 1 - 0.55 * sc.under * quiet);
 
       return {
         col,
         h: sc.h * mix(0.75, 1, crisp) * (1 - 0.35 * onBelly),
-        rough: 0.46 - 0.14 * glow + 0.1 * onBelly,
-        metal: mix(0.42, 0.1, Math.max(onBelly, red * 0.5)),
+        rough: 0.5 - 0.12 * glow + 0.08 * onBelly,
+        metal: mix(0.34, 0.08, Math.max(onBelly, red * 0.6)),
       };
     };
 
     const head = (p: BodyPoint): Skin => {
       const { s, up: u } = p;
       // Olive bronze, darker on top, with a golden sheen on the cheek and crown.
-      let col: C3 = mixC(BRONZE, BACK, smooth(0.55, 1, u) * 0.55);
-      const cheek = smooth(0.09, 0.16, s) * smooth(0.6, 0.2, u) * smooth(-0.5, -0.1, u);
-      const crown = smooth(0.25, 0.7, u) * smooth(1.0, 0.75, u) * smooth(0.02, 0.1, s);
+      let col: C3 = mixC(BRONZE, BACK, smooth(0.5, 1, u) * 0.6);
+      const cheek = smooth(0.09, 0.17, s) * smooth(0.65, 0.2, u) * smooth(-0.55, -0.1, u);
+      const crown = smooth(0.25, 0.7, u) * smooth(1.0, 0.78, u) * smooth(0.02, 0.1, s);
       const cloud = fbm(p.x * 26, p.y * 26 + p.z * 26, 5, 3);
-      col = mixC(col, SHEEN, Math.min(1, cheek * 0.75 + crown * 0.4) * (0.45 + 0.6 * cloud) * mix(0.6, 1, crisp));
+      col = mixC(col, SHEEN, Math.min(1, cheek * 0.7 + crown * 0.35) * (0.4 + 0.7 * cloud) * mix(0.6, 1, crisp));
       // Pale pinkish tan below: the lower jaw, the throat, the lower edge of the gill cover.
-      const jaw = smooth(mouthUp(s) - 0.02, mouthUp(s) - 0.5, u) * smooth(0.15, 0.085, s);
-      const low = Math.max(smooth(-0.3, -0.75, u), jaw);
-      col = mixC(col, mixC(TAN, PINK_TAN, smooth(0.3, 1, low)), low * 0.92);
+      const jaw = smooth(mouthUp(s) + 0.02, mouthUp(s) - 0.45, u) * smooth(0.16, 0.09, s);
+      const low = Math.max(smooth(-0.35, -0.8, u), jaw);
+      col = mixC(col, mixC(TAN, PINK_TAN, smooth(0.35, 1, low)), low * 0.9);
 
-      // Bone: plates with fine wrinkles and pits, and ridges fanning across the gill cover.
-      const wr = noise3(p.x * 75, p.y * 150, p.z * 75, 3);
-      const wrinkle = smooth(0.42, 0.5, wr) * smooth(0.58, 0.5, wr);
-      const pit = smooth(0.3, 0.12, cells3(p.x * 150, p.y * 150, p.z * 150, 9)[0]) * smooth(-0.2, 0.3, u);
-      const fan = Math.atan2(p.y - 0.01, 0.5 - 0.12 - p.x);
-      const ridges = (0.5 + 0.5 * Math.sin(fan * 34 + 3 * cloud)) * smooth(0.12, 0.2, s) * smooth(-0.6, -0.2, u) * smooth(0.75, 0.4, u);
-      const soft = smooth(0.0012, 0.0004, p.px); // only where the texture is fine enough to draw it
-      col = mulC(col, 1 - (0.16 * wrinkle + 0.2 * pit + 0.1 * ridges) * soft * (1 - 0.5 * low));
-      col = mulC(col, 0.92 + 0.16 * cloud);
+      // Bone, where the texture is fine enough to draw it: a fine grain, small
+      // pits on the skull, ridges fanning over the gill cover, and the crease
+      // of the cheek plate curving down behind the eye.
+      const fine = smooth(0.0012, 0.0004, p.px);
+      const grain = noise3(p.x * 260, p.y * 260, p.z * 260, 3);
+      const pit = smooth(0.2, 0.1, cells3(p.x * 130, p.y * 130, p.z * 130, 9)[0]) * smooth(0.15, 0.6, u) * fine;
+      const fa = Math.atan2(u - 0.3, (s - 0.165) * 14);
+      const fr = Math.hypot(u - 0.3, (s - 0.165) * 14);
+      const fan = (0.5 + 0.5 * Math.sin(fa * 38 + 9 * cloud)) * (0.4 + 0.6 * noise3(p.x * 60, p.y * 60, p.z * 60, 13)) * smooth(0.15, 0.5, fr) * smooth(0.17, 0.2, s) * smooth(-0.75, -0.4, u) * smooth(0.6, 0.35, u) * fine;
+      const cs = 0.15 + 0.035 * (u + 0.15) * (u + 0.15) + 0.004 * (cloud - 0.5);
+      const along = smooth(-0.8, -0.55, u) * smooth(0.55, 0.3, u);
+      const crease = smooth(0.0022, 0.0006, Math.abs(s - cs)) * along;
+      const creaseLit = smooth(0.006, 0.002, Math.abs(s - cs + 0.004)) * along;
+      col = mulC(col, (0.93 + 0.14 * cloud) * (0.97 + 0.06 * grain * fine));
+      // faint wrinkles across the cheek and crown
+      const wr = noise3(p.x * 55, p.y * 160, p.z * 55, 17);
+      const wrinkle = smooth(0.25, 0.5, wr) * smooth(0.75, 0.5, wr) * Math.max(cheek, crown) * fine;
+      col = mulC(col, 1 - (0.22 * pit + 0.08 * fan + 0.09 * wrinkle) * (1 - 0.5 * low) - 0.22 * crease + 0.06 * creaseLit);
       return {
         col,
-        h: (0.0005 * wr - 0.0005 * wrinkle - 0.0006 * pit + 0.00045 * ridges) * soft,
-        rough: 0.42 + 0.12 * low - 0.08 * cheek,
-        metal: mix(0.36, 0.06, low),
+        h: 0.00012 * grain * fine - 0.0005 * pit + 0.00025 * fan - 0.0003 * wrinkle - 0.0006 * crease + 0.0004 * creaseLit,
+        rough: 0.44 + 0.1 * low - 0.08 * cheek,
+        metal: mix(0.3, 0.05, low),
       };
     };
 
@@ -220,15 +236,15 @@ export const ARAPAIMA: SpeciesDef = {
       back,
       belly,
       width,
-      boxTop: [[0, 2.6], [0.1, 3.2], [0.2, 3.0], [0.32, 2.4], [0.5, 2.2], [0.9, 2.0]],
+      boxTop: [[0, 2.5], [0.1, 2.9], [0.2, 2.8], [0.32, 2.4], [0.5, 2.2], [0.9, 2.0]],
       boxBelly: [[0, 2.3], [0.25, 2.2], [0.9, 2.0]],
-      snout: { len: 0.035, round: 0.55 },
+      snout: { len: 0.038, round: 0.5 },
       tailBase: 0.925,
 
       head: {
         edge: [[-1, 0.15], [-0.75, 0.205], [-0.4, 0.238], [0, 0.245], [0.4, 0.236], [0.7, 0.215], [1, 0.195]],
         gill: { lift: 0.0055, from: -0.85, to: 0.6 },
-        mouth: { line: mouthLine, lip: 0.0052, lipColour: 0xd8b99a, cut: 0.0028 },
+        mouth: { line: mouthLine, lip: 0.0036, lipColour: 0xe2c8ac, cut: 0.0022 },
         eye: { at: [0.08, 0.42], r: g.grow(0.0105, 0.008), pupil: 0.5, iris: 0x2b2618, ring: 0xd0b060 },
         nostrils: [
           { at: [0.027, 0.93], r: 0.0021 },
@@ -245,7 +261,7 @@ export const ARAPAIMA: SpeciesDef = {
             to: 0.895,
             edge: [[dorsal0, 0], [dorsal0 + 0.012, 0.028 * fin], [dorsal0 + 0.05, 0.044 * fin], [0.8, 0.053 * fin], [0.875, 0.06 * fin], [0.905, 0.054 * fin], [0.918, 0.034 * fin], [0.914, 0.012 * fin], [0.895, 0]],
             rake: 0.3,
-            rays: 34,
+            rays: 46,
             thick: 0.012,
             paint: RED_FIN,
           },
@@ -256,7 +272,7 @@ export const ARAPAIMA: SpeciesDef = {
             to: 0.89,
             edge: [[anal0, 0], [anal0 + 0.012, 0.028 * fin], [anal0 + 0.05, 0.044 * fin], [0.8, 0.053 * fin], [0.872, 0.06 * fin], [0.902, 0.054 * fin], [0.915, 0.034 * fin], [0.91, 0.012 * fin], [0.89, 0]],
             rake: 0.3,
-            rays: 30,
+            rays: 42,
             thick: 0.012,
             paint: RED_FIN,
           },
@@ -265,7 +281,7 @@ export const ARAPAIMA: SpeciesDef = {
           root: 0.9,
           // a small round fan, about 0.085 long and 0.14 tall
           edge: [[0.9, -0.5 * stalk], [0.93, -0.058 * fin], [0.96, -0.07 * fin], [0.986, -0.05 * fin], [1.0, 0], [0.986, 0.05 * fin], [0.96, 0.07 * fin], [0.93, 0.058 * fin], [0.9, 0.5 * stalk]],
-          rays: 22,
+          rays: 28,
           thick: 0.09 * D,
           paint: RED_FIN,
         },
@@ -276,7 +292,7 @@ export const ARAPAIMA: SpeciesDef = {
             base: [[0.252, -0.68], [0.258, -0.42]],
             dir: [1, -0.4, 0.3],
             edge: [[0, -0.012], [0.035 * fin, -0.024], [0.078 * fin, -0.027], [0.104 * fin, -0.017], [0.11 * fin, 0], [0.1 * fin, 0.014], [0.065 * fin, 0.02], [0.03 * fin, 0.018], [0, 0.012]],
-            rays: 12,
+            rays: 15,
             thick: 0.004,
             paint: OLIVE_FIN,
           },
@@ -292,8 +308,10 @@ export const ARAPAIMA: SpeciesDef = {
         ],
       },
 
-      // Very large scales: about 32 from the gill cover to the tail, 9 rows from belly to back.
-      scales: { along: 34, rows: 9, from: 0.195, to: 0.925, shrink: 0.2, pinch: 0.15, relief: 0.055 },
+      // Very large scales: about 32 along the side from the gill cover to the tail. Rows are counted right round
+      // one side, belly line to back line; in the side view the outer rows are foreshortened and 8 or 9 show.
+      // (The slim baby is given fewer rows so its scales keep their shape.)
+      scales: { along: 34, rows: g.per(8, 9, 10, 11, 12), from: 0.195, to: 0.925, shrink: 0.2, pinch: 0.12 },
       skin: { head, body },
 
       // =====================================================================

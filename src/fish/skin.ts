@@ -53,9 +53,9 @@ export class ScaleField {
     const sh = clamp(sp.shrink ?? 0.2, 0, 0.8);
     this.k = sh / (2 * (1 - sh));
     this.pinch = sp.pinch ?? 0.15;
-    this.ea = sp.lap?.[0] ?? 1.05;
-    this.er = Math.min(1, sp.lap?.[1] ?? 0.98);
-    this.relief = sp.relief ?? 0.05;
+    this.ea = sp.lap?.[0] ?? 1.12;
+    this.er = Math.min(1, sp.lap?.[1] ?? 0.72);
+    this.relief = sp.relief ?? 0.03;
     this.jitter = sp.jitter ?? 0.05;
     this.seed = sp.seed ?? 7;
     for (let j = 0; j <= this.rows; j++) {
@@ -139,7 +139,8 @@ export class ScaleField {
     out.ly = ly;
     out.d = d;
     out.aa = aa;
-    out.under = smooth(0.3 + aa, 0, Math.max(0, gap));
+    // (drawn fainter where the texture is too coarse to draw a thin shadow)
+    out.under = smooth(0.3, 0, Math.max(0, gap)) * (1 - 0.45 * smooth(0.05, 0.14, aa));
     out.id = hash(i, j, seed + 5);
     out.regrown = regrown;
     if (small) {
@@ -153,9 +154,9 @@ export class ScaleField {
     }
     // relief: a plate that rises from where it comes out under its neighbours to a rounded rear rim
     const pitch = 1 / da;
-    let h = 0.6 * lx + 0.4 * d * d - 0.22 * smooth(0.72, 1, d) + 0.12 * (out.id - 0.5);
+    let h = 0.7 * lx + 0.3 * d * d - 0.2 * smooth(0.8, 1, d) + 0.1 * (out.id - 0.5);
     // fine growth rings, where the texture is fine enough to draw them
-    h += 0.035 * Math.sin(d * 34 + out.id * 9) * smooth(0.09, 0.03, aa) * smooth(0.15, 0.4, d);
+    h += 0.012 * Math.sin(d * 46 + out.id * 9) * smooth(0.07, 0.025, aa) * smooth(0.25, 0.5, d);
     out.h = this.relief * pitch * h;
   }
 }
@@ -201,14 +202,16 @@ export function finPaint(o: FinLook): FinPainter {
     const aa = Math.max(p.du * p.rays, 0.015);
     // each ray splits in two over the outer half
     const split = smooth(0.4, 0.95, v + 0.1 * (hash(id, 3, 11) - 0.5));
-    const dr = Math.abs(Math.abs(t) - 0.19 * split);
-    const wRay = mix(0.19, 0.085, v) * (1 - 0.3 * split);
-    const rayM = smooth(wRay + aa, wRay * 0.35, dr);
+    const dr = Math.abs(Math.abs(t) - 0.16 * split);
+    const wRay = mix(0.13, 0.06, v) * (1 - 0.25 * split);
+    const rayM = smooth(wRay + aa, wRay * 0.3, dr) * Math.min(1, (2.5 * wRay) / (wRay + aa));
+    // a soft trough of web between the rays
+    const web01 = smooth(0.0, 0.5, Math.abs(t) + 0.5 * split * (0.16 - Math.abs(Math.abs(t) - 0.16)));
     const flesh = smooth(F * (1.1 + 0.25 * Math.sin(cell * 0.9)), F * 0.3, v);
     // rays are jointed: fine breaks across them
     const joint = smooth(0.2, 0.0, Math.abs(fract((v * p.len) / 0.0042 + 0.37 * id) - 0.5)) * smooth(0.25, 0.5, v) * smooth(0.012, 0.004, p.dv * p.len * 240);
     let col = mixC(web, edge, smooth(0.45, 1, v) * 0.5);
-    col = mulC(col, 0.9 + 0.2 * noise(cell * 2.3, v * 7, 5));
+    col = mulC(col, (0.9 + 0.2 * noise(cell * 2.3, v * 7, 5)) * (1.04 - 0.1 * web01));
     col = mixC(col, ray, rayM * show * (1 - flesh) * (1 - 0.35 * joint));
     // the fleshy base: thick skin, faintly mottled like small scales
     const mott = noise((u * p.span) / 0.006, (v * p.len) / 0.005, 23);
@@ -216,7 +219,7 @@ export function finPaint(o: FinLook): FinPainter {
     // the edge: thin skin, lighter, a little ragged
     const rag = 0.985 - 0.035 * noise(cell * 1.7, 0.5, 9);
     col = mixC(col, mulC(edge, 1.12), smooth(rag - 0.07, rag, v) * 0.55);
-    const h = 0.0012 * rayM * (1 - flesh) * (1 - 0.5 * v) + 0.0006 * mott * flesh;
+    const h = (0.00055 * rayM - 0.00022 * web01) * (1 - flesh) * (1 - 0.45 * v) + 0.0005 * mott * flesh;
     return { col, h, rough: mix(rough, rough + 0.12, flesh), metal: 0.02 };
   };
 }
@@ -400,11 +403,11 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
       sk = f.skin.body(P);
       if (reg > 0 && regCol) {
         // new scales: paler, duller, a little sunken
-        const k = reg * 0.62;
-        sk.col = mixC(sk.col, mulC(regCol, 0.8 + 0.4 * SC.id), k);
+        const k = reg * 0.7;
+        sk.col = mixC(sk.col, mulC(regCol, (0.72 + 0.4 * SC.id) * (1 - 0.3 * smooth(0.75, 1, SC.d)) * (1 - 0.35 * SC.under)), k);
         sk.rough = mix(sk.rough, 0.62, reg);
         sk.metal *= 1 - 0.7 * reg;
-        sk.h -= 0.0006 * reg;
+        sk.h -= 0.00015 * reg;
       }
       if (headMix > 0) {
         P.scale = null;
@@ -436,7 +439,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
           sk.h = mix(sk.h, 0.0011 * (1 - (ad / (lipW * 1.15)) ** 2), lip);
           sk.rough = mix(sk.rough, 0.5, lip);
           sk.metal *= 1 - 0.8 * lip;
-          const lw = Math.max(0.0017, P.px * 1.2);
+          const lw = Math.max(0.0012, P.px * 1.1);
           const line = smooth(lw, lw * 0.35, ad);
           sk.col = mixC(sk.col, MOUTH_DARK, line * 0.95);
           sk.h -= head.mouth.cut * 0.6 * smooth(lw * 1.8, 0, ad);

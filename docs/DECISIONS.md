@@ -7,8 +7,10 @@
 5. **Picture prompts are handed to the owner as a markdown document in the conversation** (2026-12-09).
 6. **New 3D models are shown to the owner on an artifact preview page before they go into the game** (2026-12-09).
 7. **Weights, size classes and the journal** follow `WEIGHT-RULES.md` (the owner's document).
+8. **Ten river fish and ten sea fish** (2026-12-09). The river's big two are the Embertail Catfish and the Crimsonscale Arapaima. The sea's big two are a shark and a blue marlin, and the shark is the largest fish in the game, made massive.
+9. **Progress goes by weight** (2026-12-09): the player starts among fish weighed in ounces, then single pounds, then tens, then hundreds. The first fish met of every species is still its Baby. Big fish should be special but not super rare.
 
 ## Open
 - **How the fish are made** (raised by the owner, 2026-12-09). He agreed to fish built in code (decision 1), then asked whether his sword method (a million-triangle sculpt painted from his picture, baked onto a light model) would be better. Both are on trial: the Crimsonscale Arapaima in code, the Gilded River Dorado by the picture method. He chooses after seeing them side by side. Decision 1 stands until then.
-- The Arapaima is the heaviest fish at 900 lb (`WEIGHT-RULES.md`, rule 5). A sea marlin could reach 1,400 lb. Does the marlin become the heaviest, or is it capped?
-- Boat ladder (raft, dinghy, sailboat) and which water each one reaches: proposed, not agreed.
+- How fish spawn, where each lives, the tackle ladder, the boat ladder and the sea fish's weights: proposed in `GAME-RULES-PROPOSAL.md`, not agreed. (The owner asked for a proposal: "I don't know how to figure out the game mechanics around the size of fish and how they spawn and where.")
+- `WEIGHT-RULES.md` rule 5 says the Arapaima is the heaviest fish. With decision 8 the shark is heavier; the Arapaima stays the heaviest in the river. The owner's document has not been edited.
