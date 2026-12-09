@@ -7,6 +7,18 @@ thin to a light game model and bake, save and check. What changed for a fish is 
 
 So far there is one species: the Gilded River Dorado (`dorado.py`), in three sizes.
 
+## The quick way: `quick.py`
+
+`python3 -I tools/fish_bake/quick.py` turns all 74 pictures into 3D models in about half a minute, with no hand
+work: the picture on both sides of a rounded body with thin fins. It reads only the picture's outline (how is
+explained at the top of the file), so there is no fine sculpt, no painted back or belly and no hinged fins. Each
+model is the picture (WebP, at most 1024 px wide) plus a small "shape" picture, about 90 KB together, written to
+`dist/quick/`; the model itself is put together in the browser (`quickModel` in `lab/gallery.ts`). A few fish need
+a hint the outline can't give (the `HINTS` table). `node tools/build-gallery.mjs` packs them, the careful dorado
+and the fish built in code into one page, `dist/fish-gallery.html`; `node tools/gallery-look.mjs` photographs it.
+
+The rest of this page is the careful way, one species at a time.
+
 ## Files
 
 | File | What it does |

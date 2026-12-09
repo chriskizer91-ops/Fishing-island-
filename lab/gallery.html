@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fishing Island: Fish Models</title>
+<meta name="claude:search" content="Every 3D fish model for the Fishing Island game on one page: twenty fish in all their sizes, each beside the painting it was made from. Pick a fish, a size and how the model was made, then turn it, look from above or below, make it swim, and switch to underwater light.">
+<style>
+:root {
+  /* layout: fish and size choices on top, the painting beside the model you can turn, view choices under them */
+  color-scheme: light;
+  --paper: #eef2f3;
+  --card: #ffffff;
+  --ink: #0b2a3a;
+  --muted: #557180;
+  --line: #cdd9de;
+  --accent: #d9651a;
+  --deep: #0b3a44;
+  --display: 'Arial Narrow', 'Helvetica Neue', Arial, sans-serif;
+  --body: 'Helvetica Neue', Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.45; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
+h1 { font: 700 28px/1.1 var(--display); text-transform: uppercase; letter-spacing: 0.03em; margin: 0 0 4px; text-wrap: balance; }
+h2 { font: 700 16px/1.15 var(--display); text-transform: uppercase; letter-spacing: 0.03em; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+h2 small { font: 500 13px var(--body); color: var(--muted); text-transform: none; letter-spacing: 0; margin-left: 6px; }
+h3 { font: 600 16px var(--body); margin: 0 0 4px; }
+p { margin: 0; max-width: 72ch; }
+.lead, #facts, .notes p { color: var(--muted); }
+#facts { font-size: 14px; min-height: 2.9em; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.row > span, .row > label { color: var(--muted); font-size: 14px; min-width: 62px; }
+.row button, select {
+  font: 600 14px var(--body); color: var(--ink); background: var(--card); border: 1px solid var(--line);
+  border-radius: 6px; padding: 7px 11px; cursor: pointer;
+}
+select { font-size: 16px; padding: 9px 11px; max-width: 100%; }
+.row button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+#methods button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.row button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.controls { display: flex; flex-direction: column; gap: 8px; }
+.panes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pane { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.box { position: relative; height: clamp(240px, 36vw, 470px); }
+#stage { background: var(--paper); }
+#stage[data-light="water"] { background: var(--deep); }
+#picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 14px; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#status { position: absolute; left: 12px; bottom: 10px; font-size: 14px; color: var(--muted); background: rgba(255,255,255,0.85); padding: 2px 8px; border-radius: 4px; }
+.notes { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+@media (max-width: 760px) { .panes, .notes { grid-template-columns: 1fr; } h1 { font-size: 24px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Fish models</h1>
+    <p class="lead">All twenty fish in every size. Drag the model to turn it; scroll or pinch to zoom.</p>
+  </header>
+  <div class="controls">
+    <div class="row"><label for="fish">Fish</label><select id="fish"></select></div>
+    <div class="row" id="methods"><span>Made</span></div>
+    <div class="row" id="sizes"><span>Size</span></div>
+  </div>
+  <div class="panes">
+    <section class="pane"><h2>Your picture</h2><div class="box"><img id="picture" alt=""></div></section>
+    <section class="pane"><h2>The model <small>drag to turn</small></h2><div class="box" id="stage"><canvas id="view"></canvas><div id="status">Loading…</div></div></section>
+  </div>
+  <div class="controls">
+    <div class="row" id="views"><span>Look from</span></div>
+    <div class="row" id="moves"><span>Moving</span></div>
+    <div class="row" id="lights"><span>Light</span></div>
+    <p id="facts"></p>
+  </div>
+  <section class="notes">
+    <div><h3>From your picture</h3><p>Every fish, every size. Your painting on both sides of a rounded body with thin fins, made automatically from the picture's outline. From the side it is your painting. The back, belly and face are only what the picture's edge shows, and the far side is a mirror.</p></div>
+    <div><h3>From your picture, careful version</h3><p>The Gilded River Dorado only. Your sword method with each picture read by hand: a fine sculpt baked onto a light model, with the back and belly painted in and side fins that stand off the body.</p></div>
+    <div><h3>Built in code</h3><p>Six fish so far. Shape and skin are written as formulas and checked against your pictures. Solid from every side and almost no download, but in the style of your painting, not the painting itself.</p></div>
+  </section>
+</div>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

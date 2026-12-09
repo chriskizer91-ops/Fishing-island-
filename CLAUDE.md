@@ -24,6 +24,7 @@ A fishing game: fish from an island and from a boat you build up. Catch bigger f
 - `src/fish/`: the fish kit (fish built in code). `kit.ts` builds a fish in any of its size classes from a species description; the format is explained at the top of `form.ts`; each fish is one file in `species/`, added to the list in `species/index.ts`.
 - `lab/fish-lab.ts` and `tools/fish-look.mjs`: the fish lab. `node tools/fish-look.mjs <fish>` saves pictures of a model from every angle to `lab/output/`, plus one sheet with the reference picture on top.
 - `tools/fish_bake/` and `models/`: the picture method (the owner's sword method, for fish). `tools/fish_bake/run_all.sh` rebuilds `models/dorado/`.
+- `tools/fish_bake/quick.py`: the quick picture method. Turns every picture in `reference/` into a 3D model automatically (the picture with thickness), into `dist/quick/`. `lab/gallery.ts` and `tools/build-gallery.mjs` make `dist/fish-gallery.html`, one page showing every fish in every size each way it has been made; `tools/gallery-look.mjs` photographs it.
 - `lab/compare.ts` and `tools/build-compare.mjs`: the page that shows the two fish methods side by side (built into `dist/compare/`).
 - `lab/reel-lab.html`: the Cast and Reel Lab, a test page for casting and reeling in.
 - `reference/`: the owner's pictures, one folder per fish with one picture per size (`reference/arapaima/baby.png`).
