@@ -14,6 +14,7 @@ import { Hud, type Tone } from './ui/hud';
 import { CardView } from './view/card';
 import { SwimmerViews, hasModel } from './view/swimmers';
 import { createWorld } from './world/world';
+import { Sounds } from './audio/sounds';
 
 const SAVE_KEY = 'fishing-island-save-v1';
 function loadSave(): Save {
@@ -106,6 +107,7 @@ function marks(s: Session): void {
   }
 }
 
+const sounds = new Sounds();
 const card = new CardView(document.getElementById('cardFish') as HTMLCanvasElement);
 const hud = new Hud(
   {
@@ -143,6 +145,7 @@ const hud = new Hud(
 /** Set the scene for the place the player is in: the look of the water, and the boat under their feet. */
 function arrive(): void {
   world.setPlace(save.place);
+  sounds.setPlace(save.place === 'lake' ? 0.25 : place(save.place).water === 'river' ? 0.5 : 1);
   if (boat) world.scene.remove(boat.group);
   boat = null;
   if (place(save.place).boat !== 'shore') {
@@ -218,6 +221,15 @@ addEventListener('keyup', (e) => {
   else if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
 });
+// sound may only start from a tap, click or key press
+for (const t of ['pointerdown', 'keydown'] as const) addEventListener(t, () => sounds.start(), { capture: true });
+const soundBtn = document.getElementById('sound') as HTMLButtonElement;
+soundBtn.addEventListener('click', () => {
+  sounds.setEnabled(!sounds.enabled);
+  soundBtn.textContent = sounds.enabled ? 'Sound on' : 'Sound off';
+  soundBtn.setAttribute('aria-pressed', String(sounds.enabled));
+  sounds.click();
+});
 addEventListener('blur', () => { up(); released = false; keys.left = keys.right = false; });
 
 // ---------------------------------------------------------------------------
@@ -273,10 +285,15 @@ function frame(dt: number): void {
   if (s.phase !== 'aim' && s.phase !== 'charge') aimTo = null;
 
   for (const e of events) {
-    if (e === 'splash') splash(s.land.x, -s.land.y, 1);
-    else if (e === 'bite') splash(s.land.x, -s.land.y, 0.7);
-    else if (e === 'run' && s.target) splash(s.target.x, -s.target.y, 1.6);
+    if (e === 'cast') sounds.cast(s.power);
+    else if (e === 'splash') { splash(s.land.x, -s.land.y, 1); sounds.splash(0.5); }
+    else if (e === 'bite') { splash(s.land.x, -s.land.y, 0.7); sounds.bite(); }
+    else if (e === 'hooked') sounds.strike();
+    else if (e === 'run' && s.target) { splash(s.target.x, -s.target.y, 1.6); sounds.run(); sounds.splash(1); }
+    else if (e === 'snapped' || e === 'spooled') sounds.snap();
     else if (e === 'landed' && s.landed) {
+      sounds.splash(1.2);
+      sounds.chime(s.landed.card.newSpecies || s.landed.card.newClass);
       hud.card(s.landed);
       void card.show(s.landed.fish);
       storeSave(save);
@@ -380,6 +397,7 @@ function frame(dt: number): void {
   hud.reel(s.reel, s.phase === 'fight');
   hud.actionLabel(ACTION[s.phase]);
   card.update(dt);
+  sounds.update(dt, fighting ? s.reel : 0, fighting ? s.fight?.tension ?? 0 : 0);
   world.render(camera);
 }
 

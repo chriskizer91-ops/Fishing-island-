@@ -3,6 +3,7 @@
 //
 //   npm run build && node tools/game-look.mjs [laptop|phone] [--catches=N] [--place=lake] [--lend=raft] [--name=lake]
 //
+// --hands=pointer plays with the mouse (or, at phone size, with touch) instead of the keyboard.
 // --place uses the demo's "Skip ahead" shortcut and goes there first. --name is
 // put in the pictures' file names.
 //
@@ -24,6 +25,7 @@ const str = (name, dflt) => (args.find((a) => a.startsWith(`--${name}=`)) ?? `=$
 const catches = num('catches', 1);
 const saveJson = str('save', '');
 const goTo = str('place', '');
+const pointer = str('hands', 'keys') === 'pointer';
 const label = str('name', goTo || screen) === screen ? screen : `${screen}-${str('name', goTo)}`;
 const game = join(root, 'dist/fishing-island.html');
 if (!existsSync(game)) {
@@ -75,7 +77,7 @@ console.log('start', JSON.stringify(await state()));
 await shot('start');
 
 // The scripted player, running inside the page once per frame.
-await page.evaluate(() => {
+await page.evaluate((pointer) => {
   const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
   const bot = (window.__bot = { on: true, hold: false, log: [], want: null, spaceDown: false, turning: 0 });
   const turn = (dir) => {
@@ -92,6 +94,7 @@ await page.evaluate(() => {
     const g = window.__game, s = g.session;
     if (s.phase !== last) { bot.log.push(s.phase); last = s.phase; }
     if (!bot.on || bot.hold) return;
+    if (pointer && s.phase !== 'card' && s.phase !== 'lost') return; // the outside script is the hands
     if (s.phase === 'aim') {
       // the lightest fish this rod can land
       const t = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz)[0];
@@ -122,7 +125,46 @@ await page.evaluate(() => {
     } else turn(0);
   };
   requestAnimationFrame(tick);
-});
+}, pointer);
+
+// Hands for --hands=pointer: a mouse on a laptop, a finger on a phone.
+const touch = screen === 'phone' ? await ctx.newCDPSession(page) : null;
+let isDown = false, at = { x: 0, y: 0 };
+const press = async (x, y) => {
+  at = { x, y };
+  if (touch) await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  else { await page.mouse.move(x, y); await page.mouse.down(); }
+  isDown = true;
+};
+const lift = async () => {
+  if (!isDown) return;
+  if (touch) await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  else await page.mouse.up();
+  isDown = false;
+};
+const tap = async (x, y) => { await press(x, y); await page.waitForTimeout(60); await lift(); };
+const view = SIZES[screen] ?? SIZES.laptop;
+/** One step of the pointer player: look at the game, then do what a person would. */
+async function hands() {
+  const g = await page.evaluate(() => {
+    const G = window.__game, s = G.session;
+    const t = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz)[0];
+    let px = null;
+    if (t) {
+      const v = new G.camera.position.constructor(t.x, 0, -t.y).project(G.camera);
+      px = { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, d: Math.hypot(t.x, t.y) };
+    }
+    const r = document.getElementById('slider').getBoundingClientRect();
+    return { phase: s.phase, power: s.power, px, mood: s.fight?.mood, tension: s.fight?.tension, slider: { x: r.left, y: r.top + r.height / 2, w: r.width } };
+  });
+  if (g.phase === 'aim' && g.px && !isDown) { hands.want = Math.max(8.5, g.px.d - 6); await press(g.px.x, g.px.y); }
+  else if (g.phase === 'charge' && isDown && Math.abs(8 + 50 * g.power - hands.want) < 1.6) await lift();
+  else if (g.phase === 'bite') await tap(view.width / 2, view.height * 0.45);
+  else if (g.phase === 'fight') {
+    const share = g.mood === 'run' || g.mood === 'warn' ? 0 : g.tension > 0.6 ? 0.35 : 0.85;
+    await tap(g.slider.x + 22 + (g.slider.w - 44) * share, g.slider.y);
+  } else if (isDown && g.phase !== 'charge') await lift();
+}
 
 let landed = 0, tries = 0;
 const seen = new Set();
@@ -134,6 +176,7 @@ while (landed < catches && tries < catches * 4 + 4 && Date.now() - t0 < 15 * 60 
     if (st.phase === 'fight') await page.waitForTimeout(1500);
     await shot(st.phase);
   }
+  if (pointer) await hands();
   const held = await page.evaluate(() => window.__bot.hold);
   if (held) {
     tries++;
@@ -153,14 +196,15 @@ while (landed < catches && tries < catches * 4 + 4 && Date.now() - t0 < 15 * 60 
       console.log('lost', JSON.stringify(now.lost));
       if (!seen.has('lost')) { seen.add('lost'); await shot('lost'); }
     }
-    await page.evaluate(() => {
+    if (pointer) await tap(view.width / 2, view.height / 2);
+    else await page.evaluate(() => {
       dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
       dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
-      window.__bot.hold = false;
     });
+    await page.evaluate(() => { window.__bot.hold = false; });
     await page.waitForTimeout(600);
   }
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(pointer ? 40 : 120);
 }
 console.log('phases seen:', (await page.evaluate(() => window.__bot.log)).join(' > '));
 console.log('end', JSON.stringify(await state()));

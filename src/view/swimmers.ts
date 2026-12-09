@@ -37,9 +37,9 @@ export function shownLength(fish: Fish): number {
 
 /**
  * The least a fish may measure on screen, as a share of its distance from the
- * eye: beyond about 13 m a small fish is drawn bigger still, the way the float is.
+ * eye: beyond about 10 m a small fish is drawn bigger still, the way the float is.
  */
-const LEAST_SIGHT = 0.045;
+const LEAST_SIGHT = 0.055;
 
 interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number }
 

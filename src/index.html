@@ -92,7 +92,8 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0a3554; font: 700 26px var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
 #loading.off { display: none; }
-@media (max-width: 520px) { #msg { font-size: 23px; } #act { width: 108px; font-size: 18px; } #mid { top: 108px; } .stats b { font-size: 19px; } }
+@media (max-width: 760px) { #mid { top: 122px; } }
+@media (max-width: 520px) { #msg { font-size: 23px; } #act { width: 108px; font-size: 18px; } #mid { top: 132px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
 </style>
 </head>
 <body>
@@ -103,6 +104,7 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
     <button class="small" id="openPlaces" type="button">Places</button>
     <button class="small" id="openShop" type="button">Rods</button>
     <button class="small" id="openJournal" type="button">Journal</button>
+    <button class="small" id="sound" type="button" aria-pressed="true">Sound on</button>
   </div>
 </div>
 <div class="hud" id="mid">
