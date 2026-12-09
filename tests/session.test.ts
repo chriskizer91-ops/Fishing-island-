@@ -1,0 +1,141 @@
+// A whole fishing session played by a script: cast, strike, fight, land, sell, earn.
+import { describe, expect, it } from 'vitest';
+import { OZ, type Rng, type SpeciesId } from '../src/game/catch';
+import { CAST, castDistance } from '../src/game/cast';
+import { ROD_PRICE } from '../src/game/money';
+import { NO_INPUT, boatNow, buyRod, canGo, newSave, newSession, stepSession, travel, type GameEvent, type Input, type Session, type Swimmer } from '../src/game/session';
+
+function seeded(seed: number): Rng {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const DT = 1 / 60;
+const demo = (id: SpeciesId): boolean => id === 'bass' || id === 'dorado' || id === 'arapaima';
+
+/** Plays one cast at a swimmer, `off` metres to its side, and fights sensibly. Returns the events. */
+function castAt(s: Session, w: Swimmer, rng: Rng, off = 4, strike = true): GameEvent[] {
+  const all: GameEvent[] = [];
+  const step = (i: Partial<Input>): void => { all.push(...stepSession(s, DT, { ...NO_INPUT, ...i }, rng)); };
+  if (s.phase === 'card' || s.phase === 'lost') { for (let i = 0; i < 60; i++) step({}); step({ press: true }); }
+  expect(s.phase).toBe('aim');
+  // hold the fish still, so the script does not have to lead a moving target
+  w.home = { x: w.x, y: w.y };
+  w.wander.ax = w.wander.ay = 0;
+  const phase = (): string => s.phase;
+  const tx = w.x + off, ty = w.y;
+  const d = Math.hypot(tx, ty);
+  step({ aimTo: Math.atan2(tx, ty), press: true });
+  let n = 0;
+  while (castDistance(s.power) < d && n++ < 600) step({});
+  step({ release: true });
+  n = 0;
+  while ((phase() === 'fly' || phase() === 'wait') && n++ < 60 * 30) step({});
+  if (phase() !== 'bite') return all;
+  if (!strike) { while (phase() === 'bite') step({}); return all; }
+  for (let i = 0; i < 12; i++) step({});
+  step({ press: true });
+  let seen = false, react = 0, v = 0;
+  n = 0;
+  while (phase() === 'fight' && n++ < 60 * 300) {
+    const danger = s.fight!.mood !== 'rest';
+    if (danger !== seen) { react += DT; if (react > 0.2) { seen = danger; react = 0; } } else react = 0;
+    const want = seen ? 0.2 : 0.95 - 0.3 * s.fight!.strength;
+    v += Math.max(-4 * DT, Math.min(4 * DT, want - v));
+    step({ reelTo: v });
+  }
+  return all;
+}
+const nearest = (s: Session): Swimmer => [...s.swimmers].filter((w) => w.mode === 'wander').sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+
+describe('a fishing session', () => {
+  it('starts on the home island with eight fish in reach, all Babies', () => {
+    const s = newSession(newSave(), seeded(1), demo);
+    expect(s.save.place).toBe('home');
+    expect(s.swimmers).toHaveLength(8);
+    for (const w of s.swimmers) {
+      expect(w.fish.species).toBe('bass');
+      expect(w.fish.oz).toBe(2);
+      expect(Math.hypot(w.home.x, w.home.y)).toBeLessThan(CAST.far);
+      expect(Math.hypot(w.home.x, w.home.y)).toBeGreaterThan(CAST.near);
+      expect(w.depth).toBeGreaterThan(0.2);
+    }
+  });
+
+  it('lands the first fish: a 2 oz Baby, sold, and in the journal', () => {
+    const rng = seeded(2);
+    const s = newSession(newSave(), rng, demo);
+    const events = castAt(s, nearest(s), rng);
+    expect(events).toEqual(expect.arrayContaining(['cast', 'splash', 'noticed', 'bite', 'hooked', 'landed']));
+    expect(s.phase).toBe('card');
+    expect(s.landed!.card.newSpecies).toBe(true);
+    expect(s.landed!.card.weight).toBe('2 oz');
+    expect(s.landed!.value).toBe(1);
+    expect(s.save.money).toBe(1);
+    expect(s.save.journal.species.bass!.landed).toBe(1);
+    expect(s.swimmers.filter((w) => w.mode === 'wander')).toHaveLength(7);
+  });
+
+  it('scares a fish the float lands on, and loses a bite that is not struck', () => {
+    const rng = seeded(3);
+    const s = newSession(newSave(), rng, demo);
+    castAt(s, nearest(s), rng, 0.5);
+    expect(s.phase).toBe('lost');
+    expect(s.lost!.why).toBe('spooked');
+    castAt(s, nearest(s), rng, 4, false);
+    expect(s.lost!.why).toBe('missed');
+    expect(s.save.journal.species.bass).toBeUndefined();
+    expect(s.save.money).toBe(0);
+  });
+
+  it('lets a fish too heavy for the rod get away without using up its first catch', () => {
+    const rng = seeded(4);
+    const save = newSave();
+    const s = newSession(save, rng, demo);
+    // put a 2 lb dorado in front of a cane pole
+    const w = nearest(s);
+    w.fish = { id: 'heavy', species: 'dorado', oz: 2 * OZ, classIndex: 0 };
+    s.swimmers = [w];
+    castAt(s, w, rng);
+    expect(s.phase).toBe('lost');
+    expect(s.lost).toEqual({ why: 'tooHeavy', rodNeeded: 'light', species: 'dorado' });
+    expect(s.save.journal.species.dorado).toBeUndefined();
+  });
+
+  it('plays on: fish after fish from the home island earns the raft and pays for the light rod', () => {
+    const rng = seeded(5);
+    const s = newSession(newSave(), rng, demo);
+    let casts = 0;
+    while ((boatNow(s.save) === 'shore' || s.save.rod === 'cane') && casts++ < 200) {
+      castAt(s, nearest(s), rng);
+      buyRod(s.save);
+    }
+    expect(boatNow(s.save)).toBe('raft');
+    expect(s.save.rod).toBe('light');
+    expect(casts).toBeLessThan(120);
+    // the raft reaches the main channel; the far lake needs the small sailboat
+    expect(canGo(s.save, 'channel')).toBe(true);
+    expect(canGo(s.save, 'lake')).toBe(false);
+    expect(travel(s, 'lake', rng)).toBe(false);
+    for (let i = 0; i < 60; i++) stepSession(s, DT, NO_INPUT, rng);
+    stepSession(s, DT, { ...NO_INPUT, press: true }, rng);
+    expect(travel(s, 'channel', rng)).toBe(true);
+    expect(s.save.place).toBe('channel');
+    expect(s.swimmers.every((w) => w.fish.species === 'dorado')).toBe(true);
+    console.log(`  (raft and light rod after ${casts} casts, with ${s.save.money} coins left)`);
+  });
+
+  it('charges the right price for a rod and refuses without the money', () => {
+    const save = newSave();
+    expect(buyRod(save)).toBeNull();
+    save.money = ROD_PRICE.light + 3;
+    expect(buyRod(save)).toBe('light');
+    expect(save.money).toBe(3);
+    expect(save.rod).toBe('light');
+  });
+});

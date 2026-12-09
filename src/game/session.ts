@@ -1,0 +1,374 @@
+/**
+ * One fishing session: everything that happens between standing at a spot and
+ * a fish on the bank, with no drawing in it. The game screen feeds it the
+ * player's input every frame and draws what it says; the checks feed it a
+ * script and read the result.
+ *
+ * Positions are flat, in metres from the angler: x to the right, y straight
+ * out over the water. `depth` is metres under the surface.
+ *
+ * Rules: docs/GAME-RULES.md and docs/WEIGHT-RULES.md. A spot holds about
+ * eight fish you can see; you cast to the one you want; the rod decides the
+ * heaviest fish you can land; a landed fish is sold by weight and type; the
+ * boat you have earned decides where you can go.
+ */
+import { landFish, newJournal, rulesFor, type CatchCard, type Fish, type Journal, type Rng, type SpeciesId } from './catch';
+import { CAST, castLanding, judgeCast } from './cast';
+import { fightStep, newFight, type Fight } from './fight';
+import { ROD_PRICE, fishValue, nextRod } from './money';
+import { place, type PlaceId } from './places';
+import { FISH_PER_SPOT, fillSpot } from './spawn';
+import { boatEarned, boatReaches, rod, rodNeeded, type BoatId, type RodId } from './tackle';
+
+/** What is kept between visits to the game. */
+export interface Save {
+  journal: Journal;
+  money: number;
+  rod: RodId;
+  place: PlaceId;
+  /** How many times each spot has been filled, so every filling's fish get their own ids. */
+  visits: number;
+}
+export function newSave(): Save {
+  return { journal: newJournal(), money: 0, rod: 'cane', place: 'home', visits: 0 };
+}
+
+export type SwimMode = 'wander' | 'approach' | 'flee' | 'away' | 'hooked';
+/** A fish in the water at this spot. */
+export interface Swimmer {
+  fish: Fish;
+  x: number;
+  y: number;
+  depth: number;
+  /** Which way it points: radians, 0 = toward +x, turning toward +y. */
+  heading: number;
+  mode: SwimMode;
+  /** 1 = fully there, 0 = gone (it fades as it flees). */
+  alpha: number;
+  /** How hard it is swimming, for the tail beat: 0.3 easy, 1 flat out. */
+  effort: number;
+  t: number;
+  home: { x: number; y: number };
+  wander: { p: number; f: number; ax: number; ay: number };
+}
+
+export type Phase = 'aim' | 'charge' | 'fly' | 'wait' | 'bite' | 'fight' | 'card' | 'lost';
+export type LostWhy = 'spooked' | 'nothing' | 'missed' | 'snapped' | 'spooled' | 'tooHeavy';
+/** What the catch card shows: the journal's card, the fish, what it sold for, and anything it earned you. */
+export interface Landed {
+  fish: Fish;
+  card: CatchCard;
+  value: number;
+  /** Set when this catch earned a new boat. */
+  newBoat: BoatId | null;
+  /** Seconds the fight took. */
+  time: number;
+}
+export interface Lost {
+  why: LostWhy;
+  /** For 'tooHeavy': the rod that fish needs. */
+  rodNeeded: RodId | null;
+  species: SpeciesId | null;
+}
+
+export interface Session {
+  save: Save;
+  /** Species that can be shown (the demo has models for a few fish, not all twenty). */
+  modelled: (species: SpeciesId) => boolean;
+  swimmers: Swimmer[];
+  phase: Phase;
+  /** Seconds in this phase. */
+  t: number;
+  /** Aim in radians: 0 straight out, positive to the right. */
+  aim: number;
+  power: number;
+  powerDir: number;
+  /** Where the float is, or will land. */
+  land: { x: number; y: number };
+  target: Swimmer | null;
+  fight: Fight | null;
+  /** The reel slider, 0..1. */
+  reel: number;
+  landed: Landed | null;
+  lost: Lost | null;
+  clock: number;
+}
+
+/** The player's input for one frame. */
+export interface Input {
+  /** The cast/strike/continue button went down this frame, or came up. */
+  press: boolean;
+  release: boolean;
+  /** Aim straight at this angle (a pointer), or null to leave it. */
+  aimTo: number | null;
+  /** Turn the aim left (-1) or right (1) (keys). */
+  aimTurn: number;
+  /** Put the reel slider here (a pointer), or null to leave it. */
+  reelTo: number | null;
+  /** Move the reel slider down (-1) or up (1) (keys). */
+  reelTurn: number;
+}
+export const NO_INPUT: Input = { press: false, release: false, aimTo: null, aimTurn: 0, reelTo: null, reelTurn: 0 };
+
+export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat';
+
+const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+const FLY_TIME = 0.6;
+const STRIKE_WINDOW = 1.4;
+
+export function newSession(save: Save, rng: Rng, modelled: (species: SpeciesId) => boolean = () => true): Session {
+  const s: Session = {
+    save, modelled, swimmers: [], phase: 'aim', t: 0, aim: 0, power: 0, powerDir: 1, land: { x: 0, y: 20 },
+    target: null, fight: null, reel: 0, landed: null, lost: null, clock: 0,
+  };
+  fill(s, rng);
+  return s;
+}
+
+/** Puts a fresh set of fish in the water of the current place. */
+function fill(s: Session, rng: Rng): void {
+  s.save.visits += 1;
+  const fish = fillSpot(s.save.journal, s.save.place, rng, `${s.save.place}:${s.save.visits}`, FISH_PER_SPOT, s.modelled);
+  s.swimmers = fish.map((f, i) => {
+    // spread through a fan in front of the angler, small fish nearer in
+    const rules = rulesFor(f.species);
+    const big = Math.log(f.oz / rules.minOz[0] + 1) / Math.log(rules.capOz / rules.minOz[0] + 1);
+    const d = 13 + (i / Math.max(1, fish.length - 1)) * 30 + rng() * 8;
+    const a = (rng() * 2 - 1) * 0.75;
+    const home = { x: Math.sin(a) * d, y: Math.cos(a) * d };
+    return {
+      fish: f, x: home.x, y: home.y, depth: 0.45 + 0.9 * big + rng() * 0.3, heading: rng() * Math.PI * 2,
+      mode: 'wander', alpha: 1, effort: 0.3, t: 0, home,
+      wander: { p: rng() * 6.28, f: 0.14 + rng() * 0.12, ax: 3.5 + rng() * 3.5, ay: 2 + rng() * 2.5 },
+    };
+  });
+}
+
+/** The boat the player has earned so far. */
+export function boatNow(save: Save): BoatId {
+  return boatEarned(save.journal);
+}
+/** Whether the player's boat reaches a place. */
+export function canGo(save: Save, id: PlaceId): boolean {
+  return boatReaches(boatNow(save), place(id).boat);
+}
+/** Go to another place (only between casts, and only where the boat reaches). Returns whether you went. */
+export function travel(s: Session, id: PlaceId, rng: Rng): boolean {
+  if (!canGo(s.save, id) || !['aim', 'card', 'lost'].includes(s.phase)) return false;
+  s.save.place = id;
+  reset(s);
+  fill(s, rng);
+  return true;
+}
+/** Buy the next rod if there is one and the money is there. Returns the rod bought, or null. */
+export function buyRod(save: Save): RodId | null {
+  const next = nextRod(save.rod);
+  if (!next || save.money < ROD_PRICE[next]) return null;
+  save.money -= ROD_PRICE[next];
+  save.rod = next;
+  return next;
+}
+
+function reset(s: Session): void {
+  s.phase = 'aim';
+  s.t = 0;
+  s.target = null;
+  s.fight = null;
+  s.landed = null;
+  s.lost = null;
+  s.reel = 0;
+  s.power = 0;
+}
+function lose(s: Session, why: LostWhy, events: GameEvent[]): void {
+  const sw = s.target;
+  s.lost = { why, rodNeeded: why === 'tooHeavy' && sw ? rodNeeded(sw.fish.oz) : null, species: sw ? sw.fish.species : null };
+  if (sw && why !== 'nothing') {
+    sw.mode = 'flee';
+    sw.t = 0;
+  }
+  s.phase = 'lost';
+  s.t = 0;
+  if (why === 'snapped' || why === 'tooHeavy') events.push('snapped');
+  else if (why === 'spooled') events.push('spooled');
+  else if (why === 'missed') events.push('missed');
+  else if (why === 'spooked') events.push('spooked');
+}
+
+function moveSwimmers(s: Session, dt: number): void {
+  for (const w of s.swimmers) {
+    const px = w.x, py = w.y;
+    w.t += dt;
+    let effort = 0.3;
+    if (w.mode === 'wander') {
+      const tx = w.home.x + Math.sin(s.clock * w.wander.f + w.wander.p) * w.wander.ax;
+      const ty = w.home.y + Math.cos(s.clock * w.wander.f * 0.8 + w.wander.p * 1.7) * w.wander.ay;
+      w.x += (tx - w.x) * Math.min(1, 1.2 * dt);
+      w.y += (ty - w.y) * Math.min(1, 1.2 * dt);
+      w.alpha = Math.min(1, w.alpha + dt);
+    } else if (w.mode === 'approach') {
+      const dx = s.land.x - w.x, dy = s.land.y - w.y, d = Math.hypot(dx, dy);
+      if (d > 0.9) {
+        w.x += (dx / d) * 3.5 * dt;
+        w.y += (dy / d) * 3.5 * dt;
+      }
+      w.depth += (0.35 - w.depth) * Math.min(1, 0.8 * dt);
+      effort = 0.5;
+    } else if (w.mode === 'flee') {
+      const dx = w.x - s.land.x, dy = w.y - s.land.y, d = Math.hypot(dx, dy) || 1;
+      w.x += (dx / d) * 15 * dt;
+      w.y += ((dy / d) * 15 + 4) * dt;
+      w.depth += 1.5 * dt;
+      w.alpha = Math.max(0, w.alpha - 1.2 * dt);
+      effort = 1;
+      if (w.t > 1.6) w.mode = 'away';
+    } else if (w.mode === 'away') {
+      w.alpha = 0;
+    } else if (w.mode === 'hooked' && s.fight) {
+      const f = s.fight;
+      const a = s.aim + f.side * 0.12 * Math.min(1, f.dist / 20);
+      const tx = Math.sin(a) * f.dist, ty = Math.cos(a) * f.dist;
+      w.x += (tx - w.x) * Math.min(1, 4 * dt);
+      w.y += (ty - w.y) * Math.min(1, 6 * dt);
+      // it comes up as it tires and as it nears you
+      const want = 0.25 + 0.9 * f.stamina * Math.min(1, f.dist / 15);
+      w.depth += (want - w.depth) * Math.min(1, 1.5 * dt);
+      effort = f.mood === 'run' ? 1 : f.mood === 'warn' ? 0.7 : 0.25 + 0.3 * f.stamina;
+    }
+    w.effort += (effort - w.effort) * Math.min(1, 5 * dt);
+    let want: number | null = null;
+    if (w.mode === 'hooked' && s.fight) {
+      // running: away from you; resting: side-on, the way it is heading
+      want = s.fight.mood === 'run' ? Math.atan2(1, Math.sin(s.aim) + s.fight.side * 0.5) : s.fight.side > 0 ? 0.2 : Math.PI - 0.2;
+    } else {
+      const vx = w.x - px, vy = w.y - py;
+      if (Math.hypot(vx, vy) > 0.0005) want = Math.atan2(vy, vx);
+    }
+    if (want !== null) {
+      let da = want - w.heading;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      w.heading += da * Math.min(1, 5 * dt);
+    }
+  }
+}
+
+/** Advance the session by `dt` seconds. Returns what happened, for sounds and splashes. */
+export function stepSession(s: Session, dt: number, input: Input, rng: Rng): GameEvent[] {
+  const events: GameEvent[] = [];
+  s.clock += dt;
+  s.t += dt;
+  moveSwimmers(s, dt);
+
+  if (s.phase === 'aim' || s.phase === 'charge') {
+    if (input.aimTo !== null) s.aim = input.aimTo;
+    s.aim = clamp(s.aim + input.aimTurn * 0.9 * dt, -CAST.maxAim, CAST.maxAim);
+  }
+  switch (s.phase) {
+    case 'aim':
+      if (input.press) {
+        s.phase = 'charge';
+        s.t = 0;
+        s.power = 0;
+        s.powerDir = 1;
+      }
+      break;
+    case 'charge':
+      s.power += (s.powerDir * dt) / CAST.chargeTime;
+      if (s.power >= 1) {
+        s.power = 1;
+        s.powerDir = -1;
+      } else if (s.power <= 0) {
+        s.power = 0;
+        s.powerDir = 1;
+      }
+      if (input.release) {
+        s.land = castLanding(s.power, s.aim);
+        s.phase = 'fly';
+        s.t = 0;
+        events.push('cast');
+      }
+      break;
+    case 'fly':
+      if (s.t >= FLY_TIME) {
+        events.push('splash');
+        const j = judgeCast(s.land.x, s.land.y, s.swimmers.filter((w) => w.mode === 'wander'));
+        s.target = j.fish;
+        s.t = 0;
+        if (j.what === 'spooked') lose(s, 'spooked', events);
+        else {
+          if (j.fish) {
+            j.fish.mode = 'approach';
+            events.push('noticed');
+          }
+          s.phase = 'wait';
+        }
+      }
+      break;
+    case 'wait':
+      if (s.target) {
+        if (Math.hypot(s.target.x - s.land.x, s.target.y - s.land.y) < 1.1 && s.t > 0.8) {
+          s.phase = 'bite';
+          s.t = 0;
+          events.push('bite');
+        }
+      } else if (s.t > 2.4) lose(s, 'nothing', events);
+      break;
+    case 'bite':
+      if (input.press && s.target) {
+        s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x, s.land.y), rng);
+        s.target.mode = 'hooked';
+        s.phase = 'fight';
+        s.t = 0;
+        s.reel = 0;
+        events.push('hooked');
+      } else if (s.t > STRIKE_WINDOW) lose(s, 'missed', events);
+      break;
+    case 'fight': {
+      const f = s.fight;
+      if (!f || !s.target) break;
+      if (input.reelTo !== null) s.reel = input.reelTo;
+      s.reel = clamp(s.reel + input.reelTurn * 1.8 * dt, 0, 1);
+      const was = f.mood;
+      fightStep(f, dt, s.reel, rng);
+      if (f.mood === 'run' && was !== 'run') events.push('run');
+      if (f.result === 'landed') {
+        const before = boatNow(s.save);
+        const fish = s.target.fish;
+        const card = landFish(s.save.journal, fish);
+        const value = fishValue(fish);
+        if (card.counted) s.save.money += value;
+        const after = boatNow(s.save);
+        s.landed = { fish, card, value, newBoat: after !== before ? after : null, time: f.time };
+        s.target.mode = 'away';
+        s.target.alpha = 0;
+        s.phase = 'card';
+        s.t = 0;
+        events.push('landed');
+        if (s.landed.newBoat) events.push('newBoat');
+      } else if (f.result) lose(s, f.result, events);
+      break;
+    }
+    case 'card':
+    case 'lost':
+      if (input.press && s.t > 0.7) {
+        s.swimmers = s.swimmers.filter((w) => w.mode !== 'away' && w.mode !== 'flee');
+        reset(s);
+        // when the water is nearly empty, a new shoal moves in
+        if (s.swimmers.length < 3) fill(s, rng);
+      }
+      break;
+  }
+  return events;
+}
+
+/** The words for a lost fish. */
+export function lostText(lost: Lost): [string, string] {
+  switch (lost.why) {
+    case 'spooked': return ['You scared it off', 'The float landed on top of the fish. Land it a little to one side.'];
+    case 'nothing': return ['No fish noticed', 'Land the float closer to a fish.'];
+    case 'missed': return ['Too slow', 'Strike as soon as the float goes under.'];
+    case 'snapped': return ['The line snapped', 'Ease off when the fish runs, and reel big fish more gently.'];
+    case 'spooled': return ['It took all your line', 'Keep a little pressure on while it runs, and reel when it rests.'];
+    case 'tooHeavy': return ['Too heavy for this rod', lost.rodNeeded ? `That fish needs the ${rod(lost.rodNeeded).name.toLowerCase()}. It got away, so it still counts as never caught.` : 'It got away.'];
+  }
+}
