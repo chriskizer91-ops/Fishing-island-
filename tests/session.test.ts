@@ -168,3 +168,42 @@ describe('a fishing session', () => {
     expect(grown).toBeGreaterThan(0);
   });
 });
+
+describe("the demo's four trips", () => {
+  it('each trip holds its own fish, between its own weights, and its rod lands every one of them', async () => {
+    const { TRIPS, fillTrip } = await import('../src/game/trips');
+    const { canLand } = await import('../src/game/tackle');
+    const { classIndexOf } = await import('../src/game/catch');
+    let heaviestBefore = 0;
+    for (const t of TRIPS) {
+      let heaviest = 0;
+      for (let n = 0; n < 40; n++) {
+        const fish = fillTrip(t, Math.random, `${t.id}:${n}`);
+        expect(fish.length).toBe(t.count);
+        for (const s of t.fish) expect(fish.some((f) => f.species === s)).toBe(true);
+        for (const f of fish) {
+          expect(t.fish).toContain(f.species);
+          expect(f.oz).toBeGreaterThanOrEqual(t.fromOz);
+          expect(f.oz).toBeLessThan(t.underOz);
+          expect(canLand(t.rod, f.oz)).toBe(true);
+          expect(f.classIndex).toBe(classIndexOf(f.species, f.oz));
+          heaviest = Math.max(heaviest, f.oz);
+        }
+      }
+      // every trip's biggest fish is bigger than the one before's
+      expect(heaviest).toBeGreaterThan(heaviestBefore);
+      heaviestBefore = heaviest;
+    }
+  });
+
+  it('setting out on a trip hands over its rod and fills its water, with no Baby-first rule', async () => {
+    const { goTrip, newSave, newSession } = await import('../src/game/session');
+    const save = newSave();
+    const s = newSession(save, Math.random);
+    expect(goTrip(s, 'yacht', Math.random)).toBe(true);
+    expect(save.rod).toBe('chair');
+    expect(save.place).toBe('bluewater');
+    expect(s.swimmers.length).toBe(5);
+    for (const w of s.swimmers) expect(w.fish.oz).toBeGreaterThanOrEqual(220 * 16);
+  });
+});

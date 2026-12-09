@@ -3,11 +3,12 @@
  * message, the line-strain bar, the reel slider, the catch card and the three
  * little panels (places, rods, journal). Plain page elements over the canvas.
  */
-import { CLASS_LABEL, ROSTER, formatWeight, type Journal } from '../game/catch';
+import { CLASS_LABEL, OZ, ROSTER, formatWeight, type Journal } from '../game/catch';
 import { ROD_PRICE, nextRod } from '../game/money';
 import { PLACES, place } from '../game/places';
 import { boatNow, canGo, lostText, type Landed, type Lost, type Save } from '../game/session';
 import { BOATS, RODS, rod, type BoatId } from '../game/tackle';
+import { TRIPS, trip, tripSizes } from '../game/trips';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
@@ -15,7 +16,7 @@ const boatName = (id: BoatId): string => BOATS.find((b) => b.id === id)?.name ??
 const coins = (n: number): string => n.toLocaleString('en-US') + (n === 1 ? ' coin' : ' coins');
 
 export type Tone = '' | 'warn' | 'danger' | 'safe';
-export interface PanelActions { travel: (id: string) => void; buyRod: () => void; close: () => void; skipAhead: () => void; startOver: () => void }
+export interface PanelActions { trip: (id: string) => void; travel: (id: string) => void; buyRod: () => void; close: () => void; skipAhead: () => void; startOver: () => void }
 
 export class Hud {
   readonly slider = $('slider');
@@ -27,7 +28,7 @@ export class Hud {
     $('openPlaces').addEventListener('click', () => this.toggle('places'));
     $('openShop').addEventListener('click', () => this.toggle('shop'));
     $('openJournal').addEventListener('click', () => this.toggle('journal'));
-    $('panelSheet').addEventListener('click', (e) => { if (e.target === $('panelSheet')) this.closePanel(); });
+    $('panelSheet').addEventListener('click', (e) => { if (e.target === $('panelSheet') && this.save?.trip) this.closePanel(); });
   }
 
   /** True while a panel covers the water, so clicks on it are not casts. */
@@ -36,10 +37,10 @@ export class Hud {
 
   facts(save: Save): void {
     this.save = save;
-    $('placeName').textContent = place(save.place).name;
+    $('placeName').textContent = save.trip ? trip(save.trip).name : 'Fishing Island';
     $('coins').textContent = save.money.toLocaleString('en-US');
     $('rodName').textContent = rod(save.rod).name;
-    $('boatName').textContent = boatName(boatNow(save));
+    $('boatName').textContent = save.trip ? trip(save.trip).from : boatName(boatNow(save));
     const next = nextRod(save.rod);
     $('openShop').classList.toggle('ready', !!next && save.money >= ROD_PRICE[next]);
     if (this.open) this.render();
@@ -90,6 +91,11 @@ export class Hud {
     $('lostBody').innerHTML = '<h2>' + esc(big) + '</h2><p class="note">' + esc(small) + '</p><p class="note">Press Space, or tap, to cast again.</p>';
   }
 
+  /** Open the choice of where to fish (the demo starts on it). */
+  choose(): void {
+    this.open = 'places';
+    this.render();
+  }
   private toggle(which: 'places' | 'shop' | 'journal'): void {
     this.open = this.open === which ? '' : which;
     this.render();
@@ -106,19 +112,18 @@ export class Hud {
     const head = (t: string): string => '<div class="head"><h2>' + t + '</h2><button class="small" id="closePanel" type="button">Close</button></div>';
     let html = '';
     if (this.open === 'places') {
-      const demo = '<p class="note">Demo shortcuts, for looking ahead. They are not part of the game.</p><div class="rows">' +
-        '<div class="rowi"><div><b>Skip ahead</b><small>Borrow the small sailboat and the boat rod</small></div><button class="go" type="button" id="skipAhead"' + (save.lent ? ' disabled' : '') + '>' + (save.lent ? 'Borrowed' : 'Borrow') + '</button></div>' +
-        '<div class="rowi"><div><b>Start over</b><small>Empty the journal and begin again on the shore</small></div><button class="go" type="button" id="startOver">Start over</button></div></div>';
-      html = head('Places') + demo + '<p class="note">Your boat decides how far you can go. Heavier fish earn better boats.</p><div class="rows">';
-      for (const p of PLACES) {
-        const fishHere = p.fish.filter((f) => this.isModelled(f));
-        const reach = canGo(save, p.id), here = save.place === p.id;
-        const need = BOATS.find((b) => b.id === p.boat);
-        const sub = !fishHere.length ? 'Its fish are not in the demo yet' : reach ? (p.boat === 'shore' ? 'On foot' : 'By ' + boatName(p.boat).toLowerCase()) : 'Needs the ' + boatName(p.boat).toLowerCase() + ': land a fish of ' + formatWeight(need?.earnedAtOz ?? 0) + ' or more';
-        html += '<div class="rowi' + (reach && fishHere.length ? '' : ' dim') + '"><div><b>' + esc(p.name) + '</b><small>' + esc(sub) + '</small></div>' +
-          '<button class="go" type="button" data-go="' + p.id + '"' + (reach && fishHere.length && !here ? '' : ' disabled') + '>' + (here ? 'You are here' : 'Go') + '</button></div>';
+      // the demo: four trips, each with its own rod and its own size of fish, and nothing to earn first
+      const names = (ids: string[]): string => ids.filter((f) => this.isModelled(f)).map((f) => ROSTER.find((r) => r.id === f)?.name.split(' ').slice(-1)[0] ?? f).join(', ');
+      html = (save.trip ? head('Where to fish') : '<div class="head"><h2>Where do you want to fish?</h2></div>') +
+        '<p class="note">Each spot comes with its own rod and its own size of fish. Nothing has to be earned: go anywhere, any time.</p><div class="rows">';
+      for (const t of TRIPS) {
+        const here = save.trip === t.id;
+        const heaviest = Math.max(...t.fish.filter((f) => this.isModelled(f)).flatMap((f) => tripSizes(t, f as never).map((z) => z.hi)));
+        const sub = rod(t.rod).name + ' · ' + names(t.fish) + ' · ' + formatWeight(t.fromOz) + ' to ' + formatWeight(heaviest > OZ ? Math.ceil(heaviest / OZ) * OZ : heaviest);
+        html += '<div class="rowi"><div><b>' + esc(t.name) + '</b><small>' + esc(sub) + '</small></div>' +
+          '<button class="go" type="button" data-trip="' + t.id + '"' + (here ? ' disabled' : '') + '>' + (here ? 'You are here' : 'Fish here') + '</button></div>';
       }
-      html += '</div>';
+      html += '</div>' + (save.trip ? '<div class="rows"><div class="rowi"><div><b>Start over</b><small>Empty the journal and the purse</small></div><button class="go" type="button" id="startOver">Start over</button></div></div>' : '');
     } else if (this.open === 'shop') {
       html = head('Rods') + '<p class="note">Your rod decides the heaviest fish you can land. A fish too heavy for it breaks the line.</p><div class="rows">';
       const have = RODS.findIndex((r) => r.id === save.rod);
@@ -133,7 +138,8 @@ export class Hud {
       html = head('Journal') + journalRows(save.journal, this.isModelled);
     }
     body.innerHTML = html;
-    $('closePanel').addEventListener('click', () => this.closePanel());
+    document.getElementById('closePanel')?.addEventListener('click', () => this.closePanel());
+    body.querySelectorAll<HTMLButtonElement>('[data-trip]').forEach((b) => b.addEventListener('click', () => { this.actions.trip(b.dataset.trip as string); this.closePanel(); }));
     body.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => b.addEventListener('click', () => { this.actions.travel(b.dataset.go as string); this.closePanel(); }));
     document.getElementById('buyRod')?.addEventListener('click', () => this.actions.buyRod());
     document.getElementById('skipAhead')?.addEventListener('click', () => this.actions.skipAhead());

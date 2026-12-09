@@ -1,11 +1,12 @@
 // Opens the built game (dist/fishing-island.html) in a test browser, plays it
 // with a scripted player, and saves pictures of each step.
 //
-//   npm run build && node tools/game-look.mjs [laptop|phone] [--catches=N] [--place=lake] [--lend=raft] [--name=lake]
+//   npm run build && node tools/game-look.mjs [laptop|phone] [--catches=N] [--trip=beach|rowboat|sailboat|yacht] [--name=x]
 //
-// --hands=pointer plays with the mouse (or, at phone size, with touch) instead of the keyboard.
-// --place uses the demo's "Skip ahead" shortcut and goes there first. --name is
-// put in the pictures' file names.
+// --hands=pointer plays with the mouse (or, at phone size, with touch) instead of the keyboard:
+// it presses near a fish, pulls back and lets go to cast, as a person would.
+// --trip picks one of the demo's four spots on the opening screen (the beach if not given).
+// --name is put in the pictures' file names.
 //
 // Saves lab/output/game-<screen>-<step>.png and prints what happened, including
 // any errors the page reported. The scripted player uses the same keys a person
@@ -24,7 +25,7 @@ const num = (name, dflt) => Number((args.find((a) => a.startsWith(`--${name}=`))
 const str = (name, dflt) => (args.find((a) => a.startsWith(`--${name}=`)) ?? `=${dflt}`).split('=')[1];
 const catches = num('catches', 1);
 const saveJson = str('save', '');
-const goTo = str('place', '');
+const goTo = str('trip', '');
 const pointer = str('hands', 'keys') === 'pointer';
 const label = str('name', goTo || screen) === screen ? screen : `${screen}-${str('name', goTo)}`;
 const game = join(root, 'dist/fishing-island.html');
@@ -43,7 +44,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
-if (saveJson) await page.addInitScript((s) => { try { localStorage.setItem('fishing-island-save-v1', s); } catch { /* no storage */ } }, saveJson);
+if (saveJson) await page.addInitScript((s) => { try { localStorage.setItem('fishing-island-save-v2', s); } catch { /* no storage */ } }, saveJson);
 await page.goto(pathToFileURL(game).href);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 120000 });
 const shot = async (name) => {
@@ -64,13 +65,14 @@ const state = () => page.evaluate(() => {
 
 // let the first frames draw
 await page.waitForTimeout(3000);
-if (goTo) {
-  // --lend=raft borrows that boat (and the light rod) instead of the shortcut's sailboat
-  const lend = str('lend', '');
-  if (lend) await page.evaluate((boat) => { const g = window.__game; g.save.lent = boat; g.save.rod = 'light'; }, lend);
+// the opening screen: the choice of four spots
+if (await page.locator('#panelSheet.on [data-trip]').count()) {
+  await page.screenshot({ path: join(out, `game-${label}-choose.png`) });
+  await page.click(`[data-trip="${goTo || 'beach'}"]`);
+  await page.waitForTimeout(4000);
+} else if (goTo) {
   await page.click('#openPlaces');
-  if (!lend) await page.click('#skipAhead');
-  await page.click(`[data-go="${goTo}"]`);
+  await page.click(`[data-trip="${goTo}"]`).catch(() => page.keyboard.press('Escape'));
   await page.waitForTimeout(4000);
 }
 console.log('start', JSON.stringify(await state()));
@@ -127,6 +129,7 @@ await page.evaluate((pointer) => {
   requestAnimationFrame(tick);
 }, pointer);
 
+const seen = new Set();
 // Hands for --hands=pointer: a mouse on a laptop, a finger on a phone.
 const touch = screen === 'phone' ? await ctx.newCDPSession(page) : null;
 let isDown = false, at = { x: 0, y: 0 };
@@ -142,6 +145,15 @@ const lift = async () => {
   else await page.mouse.up();
   isDown = false;
 };
+const drag = async (x, y) => {
+  for (let k = 1; k <= 4; k++) {
+    const px = at.x + ((x - at.x) * k) / 4, py = at.y + ((y - at.y) * k) / 4;
+    if (touch) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: px, y: py }] });
+    else await page.mouse.move(px, py);
+    await page.waitForTimeout(40);
+  }
+  at = { x, y };
+};
 const tap = async (x, y) => { await press(x, y); await page.waitForTimeout(60); await lift(); };
 const view = SIZES[screen] ?? SIZES.laptop;
 /** One step of the pointer player: look at the game, then do what a person would. */
@@ -151,23 +163,29 @@ async function hands() {
     const t = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz)[0];
     let px = null;
     if (t) {
-      const v = new G.camera.position.constructor(t.x, 0, -t.y).project(G.camera);
-      px = { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, d: Math.hypot(t.x, t.y) };
+      // press on the water short of the fish, where the float should land
+      const d = Math.hypot(t.x, t.y), want = Math.max(8.5, d - 6);
+      px = { ...G.screen((t.x / d) * want, (t.y / d) * want), power: (want - 8) / 50, full: G.pullFull() };
     }
     const r = document.getElementById('slider').getBoundingClientRect();
-    return { phase: s.phase, power: s.power, px, mood: s.fight?.mood, tension: s.fight?.tension, slider: { x: r.left, y: r.top + r.height / 2, w: r.width } };
+    return { phase: s.phase, landing: G.landing(), power: s.power, px, mood: s.fight?.mood, tension: s.fight?.tension, slider: { x: r.left, y: r.top + r.height / 2, w: r.width } };
   });
-  if (g.phase === 'aim' && g.px && !isDown) { hands.want = Math.max(8.5, g.px.d - 6); await press(g.px.x, g.px.y); }
-  else if (g.phase === 'charge' && isDown && Math.abs(8 + 50 * g.power - hands.want) < 1.6) await lift();
+  if (g.landing) return;
+  if (g.phase === 'aim' && g.px && !isDown) {
+    // press, pull straight back down the screen as far as the cast needs, let go
+    await press(g.px.x, g.px.y);
+    await drag(g.px.x, g.px.y + 10 + g.px.power * (g.px.full - 10));
+    if (!seen.has('pull')) { seen.add('pull'); await shot('pull'); }
+    await lift();
+  }
   else if (g.phase === 'bite') await tap(view.width / 2, view.height * 0.45);
   else if (g.phase === 'fight') {
     const share = g.mood === 'run' || g.mood === 'warn' ? 0 : g.tension > 0.6 ? 0.35 : 0.85;
     await tap(g.slider.x + 22 + (g.slider.w - 44) * share, g.slider.y);
-  } else if (isDown && g.phase !== 'charge') await lift();
+  } else if (isDown) await lift();
 }
 
 let landed = 0, tries = 0;
-const seen = new Set();
 const t0 = Date.now();
 while (landed < catches && tries < catches * 4 + 4 && Date.now() - t0 < 15 * 60 * 1000) {
   const st = await state();
@@ -184,6 +202,14 @@ while (landed < catches && tries < catches * 4 + 4 && Date.now() - t0 < 15 * 60 
     const now = await state();
     if (now.phase === 'card') {
       landed++;
+      // first the landing: the fish thrashing at the angler's feet, seen through his eyes, then lifted out
+      if (await page.evaluate(() => window.__game.landing())) {
+        await shot(`landing-${landed}`);
+        const lifted = await page.waitForFunction(() => window.__game.landingTime() > 2.9 || !window.__game.landing(), null, { timeout: 120000 }).then(() => true, () => false);
+        if (lifted && (await page.evaluate(() => window.__game.landing()))) await shot(`lifted-${landed}`);
+        const over = await page.waitForFunction(() => !window.__game.landing(), null, { timeout: 120000 }).then(() => true, () => false);
+        if (!over) errors.push('the landing never finished');
+      } else errors.push('no landing close-up was shown');
       await shot(`card-${landed}-first`);
       // the close-up fish takes a while to paint in this slow test browser
       const painted = await page.waitForFunction(() => window.__game.card.detail === 'hero', null, { timeout: 240000 }).then(() => true, () => false);
@@ -211,12 +237,12 @@ console.log('end', JSON.stringify(await state()));
 
 // the panels
 await page.evaluate(() => { window.__bot.on = false; });
-for (const name of ['Places', 'Rods', 'Journal']) {
+for (const name of ['Where to fish', 'Journal']) {
   const btn = page.getByRole('button', { name, exact: false }).first();
   if (await btn.count()) {
     await btn.click({ timeout: 5000 }).catch((e) => errors.push(`could not open ${name}: ${e.message.split('\n')[0]}`));
     await page.waitForTimeout(500);
-    await shot(`panel-${name.toLowerCase()}`);
+    await shot(`panel-${name.toLowerCase().replace(/ /g, '-')}`);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
   } else errors.push(`no ${name} button found`);

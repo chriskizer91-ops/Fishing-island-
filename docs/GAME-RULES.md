@@ -122,3 +122,15 @@ Smallest weight in each size, then the cap. The first number is the first catch.
 The shark is the heaviest fish in the game; the Arapaima stays the heaviest in the river. The real record bull shark (about 698 lb) is a Massive here, so the player has a real-world point of comparison before the 2,000 lb Supermassive, the same way the Arapaima works. The 20 lb Marlin baby outweighing the 12 lb Shark baby is on purpose, like your Arapaima and Catfish: a first catch hints without giving away the ranking.
 
 The marlin and grouper caps follow real records that were checked (1,402 lb and 680 lb). The other seven sea fish follow record weights from memory that could not be confirmed, which only matters if the game ever claims they are real records.
+
+## 9. The demo's four spots (owner, 2026-12-09)
+The demo lays the whole game open with nothing to earn first (`DECISIONS.md`, 22). It opens on a choice of where to fish, and you can change at any time:
+
+| Spot | Rod | Fish | Weights |
+|---|---|---|---|
+| The beach | Light rod | Peacock Bass, Bonefish, Snook | 2 oz to 10 lb |
+| The row boat | Boat rod | Dorado, Snook, Peacock Bass | 3 lb to 60 lb |
+| The sailboat | Big-game rod | Tarpon, Snook, Dorado | 25 lb to 220 lb |
+| The yacht | Fighting chair | Arapaima, Tarpon | 220 lb to 900 lb |
+
+Every size in a spot's range is equally likely and the rod lands all of them. Sections 1 to 5 (the ladder, earning boats, places, Baby first, buying rods) are the rules of the full game and are set aside while a spot is being fished. In code: `src/game/trips.ts`.

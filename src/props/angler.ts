@@ -87,7 +87,65 @@ function blend(out: Stance, a: Stance, b: Stance, t: number): Stance {
   return out;
 }
 
-export function createAngler(): Angler {
+/** The stances for the hat figure: the rod is held lower, so it reaches out past the brim when seen from above. */
+const HAT_IDLE: Stance = { ...IDLE, el: 30 * DEG, gy: 1.15, gz: -0.3 };
+const HAT_WAIT: Stance = { ...WAIT, el: 22 * DEG, gy: 1.12 };
+const HAT_CHARGE0: Stance = { ...CHARGE0, el: 55 * DEG };
+const HAT_CAST1: Stance = { ...CAST1, el: 24 * DEG };
+const HAT_FIGHT: Stance = { ...FIGHT, el: 38 * DEG, gy: 1.15 };
+
+/**
+ * A wide straw sun hat with flat faces, made to be looked at from straight above: brim, crown and a band.
+ * The crown's middle is at the origin, at the height the head would be.
+ */
+function sunHat(): THREE.Group {
+  const hat = new THREE.Group();
+  hat.name = 'sun-hat';
+  const straw = new THREE.MeshStandardMaterial({ color: 0xe0c078, roughness: 0.92, flatShading: true });
+  const dark = new THREE.MeshStandardMaterial({ color: 0xc9a55c, roughness: 0.92, flatShading: true });
+  const band = new THREE.MeshStandardMaterial({ color: 0x8c3a2b, roughness: 0.85, flatShading: true });
+  // the brim: a shallow cone of eleven uneven faces, drooping a little toward its edge
+  const brim = new THREE.CylinderGeometry(0.2, 0.58, 0.11, 11, 2, true);
+  const pos = brim.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r < 0.25) continue;
+    const a = Math.atan2(z, x);
+    const k = 1 + 0.07 * Math.sin(a * 3 + 0.6) + 0.04 * Math.sin(a * 5 + 2);
+    pos.setX(i, x * k);
+    pos.setZ(i, z * k);
+    if (r > 0.5) pos.setY(i, pos.getY(i) + 0.025 * Math.sin(a * 2 + 1));
+  }
+  brim.computeVertexNormals();
+  const brimMesh = new THREE.Mesh(brim, straw);
+  brimMesh.position.y = -0.03;
+  const under = new THREE.Mesh(brim, new THREE.MeshStandardMaterial({ color: 0x9a7d45, roughness: 1, flatShading: true, side: THREE.BackSide }));
+  under.position.y = -0.03;
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.15, 9, 1, false), dark);
+  crown.position.y = 0.1;
+  crown.rotation.y = 0.2;
+  const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.212, 0.045, 9, 1, true), band);
+  ribbon.position.y = 0.045;
+  ribbon.rotation.y = 0.2;
+  for (const m of [brimMesh, under, crown, ribbon]) {
+    m.castShadow = true;
+    hat.add(m);
+  }
+  return hat;
+}
+
+/**
+ * `figure` 'man' is the castaway, for a camera that stands behind him. 'hat' is the angler for the game's
+ * top-down view: only his sun hat, with the rod reaching out from under it. Both hold and swing the rod the same way.
+ */
+export function createAngler(figure: 'man' | 'hat' = 'man'): Angler {
+  const hatOnly = figure === 'hat';
+  const S_IDLE = hatOnly ? HAT_IDLE : IDLE;
+  const S_WAIT = hatOnly ? HAT_WAIT : WAIT;
+  const S_CHARGE0 = hatOnly ? HAT_CHARGE0 : CHARGE0;
+  const S_CAST1 = hatOnly ? HAT_CAST1 : CAST1;
+  const S_FIGHT = hatOnly ? HAT_FIGHT : FIGHT;
   const group = new THREE.Group();
   group.name = 'angler';
   // `turn` swings left and right to aim; the body and the rod are inside it
@@ -112,8 +170,8 @@ export function createAngler(): Angler {
   let strainNow = 0;
   let hasToward = false;
   const toward = new THREE.Vector3();
-  const want: Stance = { ...IDLE };
-  const now: Stance = { ...IDLE };
+  const want: Stance = { ...S_IDLE };
+  const now: Stance = { ...S_IDLE };
   let t = 0;
   let body: Body | null = null;
 
@@ -131,18 +189,18 @@ export function createAngler(): Angler {
   /** Works out the pose asked for, as numbers. */
   function target(): void {
     const a = clamp(amount, 0, 1);
-    if (pose === 'idle') Object.assign(want, IDLE);
-    else if (pose === 'wait') Object.assign(want, WAIT);
-    else if (pose === 'charge') blend(want, CHARGE0, CHARGE1, smooth(0, 1, a));
+    if (pose === 'idle') Object.assign(want, S_IDLE);
+    else if (pose === 'wait') Object.assign(want, S_WAIT);
+    else if (pose === 'charge') blend(want, S_CHARGE0, CHARGE1, smooth(0, 1, a));
     else if (pose === 'cast') {
       // the throw: quick at first, easing out as the rod comes down
       const e = 1 - Math.pow(1 - a, 2.2);
-      blend(want, CHARGE1, CAST1, e);
+      blend(want, CHARGE1, S_CAST1, e);
       want.high = mix(1, 0.1, smooth(0.2, 0.8, a));
       // the tip lags behind the swing, then springs forward
       want.flex = -0.75 * Math.sin(Math.PI * Math.min(1, a * 1.25)) + 0.35 * Math.sin(Math.PI * clamp((a - 0.75) / 0.25, 0, 1));
     } else {
-      Object.assign(want, FIGHT);
+      Object.assign(want, S_FIGHT);
       // the harder the fish pulls, the higher the rod and the further he leans back
       want.el += 12 * DEG * strain;
       want.lean -= 0.2 * strain;
@@ -243,11 +301,18 @@ export function createAngler(): Angler {
     B.ftR[3] -= s.step * 1.2; // the back foot turns out a little
   }
 
-  const ready = buildBody(castawayData, { onBase, glow: 0.25 }).then((b) => {
-    body = b;
-    person.add(b.rig.root);
-    pump(0);
-  });
+  if (hatOnly) {
+    const hat = sunHat();
+    hat.position.set(0, 1.66, 0.04);
+    turn.add(hat);
+  }
+  const ready = hatOnly
+    ? Promise.resolve()
+    : buildBody(castawayData, { onBase, glow: 0.25 }).then((b) => {
+        body = b;
+        person.add(b.rig.root);
+        pump(0);
+      });
 
   /** Moves the body's bones to the current pose. */
   function pump(dt: number): void {

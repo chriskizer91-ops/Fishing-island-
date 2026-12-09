@@ -18,6 +18,7 @@ import { fightStep, newFight, type Fight } from './fight';
 import { ROD_PRICE, fishValue, nextRod } from './money';
 import { HOME_WATER, HOME_WATER_BOOST, place, type PlaceId } from './places';
 import { FISH_PER_SPOT, fillSpot } from './spawn';
+import { fillTrip, trip, type TripId } from './trips';
 import { boatEarned, boatReaches, rod, rodNeeded, type BoatId, type RodId } from './tackle';
 
 /** What is kept between visits to the game. */
@@ -30,6 +31,8 @@ export interface Save {
   visits: number;
   /** A boat lent for the demo, so its player can look ahead without earning it (not part of the rules). */
   lent?: BoatId;
+  /** The demo trip being fished (`trips.ts`): its rod and its sizes of fish, with nothing to earn first. */
+  trip?: TripId;
 }
 export function newSave(): Save {
   return { journal: newJournal(), money: 0, rod: 'cane', place: 'home', visits: 0 };
@@ -109,13 +112,21 @@ export interface Input {
   reelTo: number | null;
   /** Move the reel slider down (-1) or up (1) (keys). */
   reelTurn: number;
+  /**
+   * Cast right now with this power (0..1) and aim, without the hold-and-let-go power marker: the pull-back
+   * and flick of a pointer, which sets its own power by how far the rod was drawn back.
+   */
+  cast?: { power: number; aim: number } | null;
 }
 export const NO_INPUT: Input = { press: false, release: false, aimTo: null, aimTurn: 0, reelTo: null, reelTurn: 0 };
 
 export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat';
 
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
-const FLY_TIME = 0.6;
+/** Seconds the float is in the air: a short lob lands sooner than a long cast. */
+export function flyTime(power: number): number {
+  return 0.45 + 0.75 * clamp(power, 0, 1);
+}
 const STRIKE_WINDOW = 1.4;
 
 export function newSession(save: Save, rng: Rng, modelled: (species: SpeciesId) => boolean = () => true): Session {
@@ -130,7 +141,8 @@ export function newSession(save: Save, rng: Rng, modelled: (species: SpeciesId) 
 /** Puts a fresh set of fish in the water of the current place. */
 function fill(s: Session, rng: Rng): void {
   s.save.visits += 1;
-  const fish = fillSpot(s.save.journal, s.save.place, rng, `${s.save.place}:${s.save.visits}`, FISH_PER_SPOT, s.modelled);
+  const key = `${s.save.trip ?? s.save.place}:${s.save.visits}`;
+  const fish = s.save.trip ? fillTrip(trip(s.save.trip), rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, FISH_PER_SPOT, s.modelled);
   s.swimmers = fish.map((f, i) => {
     // spread through a fan in front of the angler, small fish nearer in
     const big = bigness(f);
@@ -157,6 +169,7 @@ function bigness(f: Fish): number {
  * odds, as if the spot had just been filled (docs/GAME-RULES.md, section 4).
  */
 function regrow(s: Session, species: SpeciesId, rng: Rng): void {
+  if (s.save.trip) return; // a trip's water already holds every size
   const boost = HOME_WATER[species] === s.save.place ? HOME_WATER_BOOST : 1;
   for (const w of s.swimmers) {
     if (w === s.target || w.fish.species !== species || w.mode !== 'wander') continue;
@@ -178,6 +191,17 @@ export function canGo(save: Save, id: PlaceId): boolean {
 export function travel(s: Session, id: PlaceId, rng: Rng): boolean {
   if (!canGo(s.save, id) || !['aim', 'card', 'lost'].includes(s.phase)) return false;
   s.save.place = id;
+  reset(s);
+  fill(s, rng);
+  return true;
+}
+/** Set out on one of the demo's trips (only between casts): its water, its rod, its fish. Returns whether you went. */
+export function goTrip(s: Session, id: TripId, rng: Rng): boolean {
+  if (!['aim', 'card', 'lost'].includes(s.phase)) return false;
+  const t = trip(id);
+  s.save.trip = id;
+  s.save.place = t.place;
+  s.save.rod = t.rod;
   reset(s);
   fill(s, rng);
   return true;
@@ -287,7 +311,14 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
   }
   switch (s.phase) {
     case 'aim':
-      if (input.press) {
+      if (input.cast) {
+        s.aim = clamp(input.cast.aim, -CAST.maxAim, CAST.maxAim);
+        s.power = clamp(input.cast.power, 0, 1);
+        s.land = castLanding(s.power, s.aim);
+        s.phase = 'fly';
+        s.t = 0;
+        events.push('cast');
+      } else if (input.press) {
         s.phase = 'charge';
         s.t = 0;
         s.power = 0;
@@ -311,7 +342,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       }
       break;
     case 'fly':
-      if (s.t >= FLY_TIME) {
+      if (s.t >= flyTime(s.power)) {
         events.push('splash');
         const j = judgeCast(s.land.x, s.land.y, s.swimmers.filter((w) => w.mode === 'wander'));
         s.target = j.fish;
@@ -361,7 +392,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
         if (card.counted) s.save.money += value;
         if (card.newSpecies) regrow(s, fish.species, rng);
         const after = boatNow(s.save);
-        s.landed = { fish, card, value, newBoat: after !== before ? after : null, time: f.time };
+        s.landed = { fish, card, value, newBoat: !s.save.trip && after !== before ? after : null, time: f.time };
         s.target.mode = 'away';
         s.target.alpha = 0;
         s.phase = 'card';

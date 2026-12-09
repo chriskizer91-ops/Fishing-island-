@@ -36,44 +36,94 @@ export function shownLength(fish: Fish): number {
 }
 
 /**
+ * How long a fish is drawn when the game looks straight down on the water (m): bigger again, because from
+ * above the whole view is only a few boat-lengths across and the fish are what the player is there to see.
+ */
+export function topLength(fish: Fish): number {
+  return Math.min(5.4, 2 + realLength(fish));
+}
+
+/**
  * The least a fish may measure on screen, as a share of its distance from the
  * eye: beyond about 10 m a small fish is drawn bigger still, the way the float is.
  */
 const LEAST_SIGHT = 0.055;
 
-interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number }
+interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number; shade: THREE.Mesh | null; heading: number; roll: number; lean: number }
+
+// a fish's shadow on the bottom, for the view from above: a soft dark shape under and a little to one side of it
+const SHADE_GEO = new THREE.CircleGeometry(0.5, 20);
 
 export class SwimmerViews {
   readonly group = new THREE.Group();
   private readonly views = new Map<string, View>();
 
   /** Make the models match the session's list of fish and put each where the session says it is. */
-  sync(swimmers: Swimmer[], time: number, waterHeight: (x: number, z: number) => number, eye?: THREE.Vector3): void {
+  /**
+   * `top` is the view from straight above: `spread` draws the rules' distances smaller (a rule-metre is shown
+   * as less than a metre), the fish are drawn at `topLength`, they ride just under the surface so their
+   * colours show, lean into their turns, and each has a shadow on the bottom. Without it, `eye` keeps far fish
+   * from shrinking to specks, for a camera standing behind the angler.
+   */
+  sync(swimmers: Swimmer[], time: number, waterHeight: (x: number, z: number) => number, eye?: THREE.Vector3 | null, top = false, spread = 1, dt = 0): void {
     const seen = new Set<string>();
     for (const w of swimmers) {
       seen.add(w.fish.id);
       let v = this.views.get(w.fish.id);
       if (!v) {
         const obj = fishModel(w.fish.species, classId(w.fish), 'swim');
-        const length = shownLength(w.fish);
-        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)) };
+        obj.rotation.order = 'YXZ';
+        // from above the sun's own shadows land far off on the bottom and read as other fish: each fish gets a plain one of its own instead
+        if (top) obj.traverse((o) => { o.castShadow = false; });
+        const length = top ? topLength(w.fish) : shownLength(w.fish);
+        let shade: THREE.Mesh | null = null;
+        if (top) {
+          shade = new THREE.Mesh(SHADE_GEO, new THREE.MeshBasicMaterial({ color: 0x04222c, transparent: true, opacity: 0.34, depthWrite: false }));
+          shade.rotation.order = 'YXZ';
+          shade.rotation.x = -Math.PI / 2;
+          this.group.add(shade);
+        }
+        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean: this.views.size % 2 ? 0.34 : -0.34 };
         this.views.set(w.fish.id, v);
         this.group.add(obj);
       }
-      const x = w.x, z = -w.y;
-      // keep the whole fish under the surface: at least a third of its own depth of body below the water
+      const x = w.x * spread, z = -w.y * spread;
       const length = eye ? Math.max(v.length, LEAST_SIGHT * Math.hypot(x - eye.x, z - eye.z, eye.y)) : v.length;
       v.obj.scale.setScalar(length / v.model);
-      const depth = Math.max(w.depth, length * 0.12 + 0.12);
-      v.obj.position.set(x, waterHeight(x, z) - depth, z);
+      // keep the whole fish under the surface: at least a third of its own depth of body below the water
+      const least = length * 0.12 + 0.12;
+      const depth = top ? least + Math.max(0, w.depth - 1.3) : Math.max(w.depth, least);
+      const wy = waterHeight(x, z);
+      v.obj.position.set(x, wy - depth, z);
       v.obj.rotation.y = w.heading;
       v.obj.visible = w.alpha > 0.03;
+      if (top) {
+        // lean into a turn, and rock a little, so a flank catches the light now and then
+        let turn = w.heading - v.heading;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        v.heading = w.heading;
+        // (each fish also carries itself a little to one side, so some of its flank and its colours show from above)
+        const want = v.lean + Math.max(-0.5, Math.min(0.5, dt > 0 ? (turn / dt) * 0.35 : 0)) + 0.14 * Math.sin(time * 0.9 + v.model * 7);
+        v.roll += (want - v.roll) * Math.min(1, 3 * dt);
+        v.obj.rotation.x = v.roll;
+        if (v.shade) {
+          v.shade.visible = v.obj.visible;
+          v.shade.position.set(x + 0.2 + length * 0.07, wy - depth - 0.3 - length * 0.1, z + 0.25 + length * 0.09);
+          v.shade.rotation.y = w.heading;
+          v.shade.scale.set(length * 0.9, length * 0.17, 1);
+          (v.shade.material as THREE.MeshBasicMaterial).opacity = 0.34 * w.alpha;
+        }
+      }
       wiggle(v.obj, time, w.effort);
     }
     for (const [id, v] of this.views) {
       if (seen.has(id)) continue;
       this.group.remove(v.obj);
       disposeFish(v.obj);
+      if (v.shade) {
+        this.group.remove(v.shade);
+        (v.shade.material as THREE.Material).dispose();
+      }
       this.views.delete(id);
     }
   }

@@ -7,3 +7,4 @@ export { createLine, type Line } from './line';
 export { createFloat, FLOAT_AIR_HEIGHT, FLOAT_GROW_FROM, FLOAT_RADIUS, type Float } from './float';
 export { createBoat, type Boat } from './boat';
 export { createRod, RODS, type RodModel, type RodSpec } from './rod';
+export { createRowBoat, createYacht } from './tripBoats';
