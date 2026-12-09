@@ -8,7 +8,8 @@
 A fishing game: fish from an island and from a boat you build up. Catch bigger fish, earn better boats. Runs in the browser, one HTML file per version (same approach as the owner's other games).
 
 ## Rules
-- How the fish are made is being decided (see `docs/DECISIONS.md`, "Open"). Two methods are on trial: built from formulas in code (`src/fish/`), and the owner's sword method from `chriskizer91-ops/Fantasy-item-modeling-resource-` (a million-triangle sculpt painted from his picture, baked onto a light game model; `tools/fish_bake/`). Don't assume either until he has chosen.
+- **Fish are built in code** (`src/fish/`), one description per species that grows through its size classes, checked against the owner's pictures in `reference/`. The owner chose this on 2026-12-09 after comparing it with his picture-bake method (`tools/fish_bake/`, `models/dorado/`, kept for reference only), because it looks better to him and adds almost nothing to the download.
+- Modelling helpers are Opus 5.5 subagents at high effort; the main session reviews their renders against the pictures and sends corrections.
 - The water, sky, islands, boats and sounds are made in code, as in his earlier games.
 - Fish names in the game are the owner's invented names (`docs/WEIGHT-RULES.md`), not the real species' names.
 - Before sending the owner a build, run the checks and say plainly what passed, what failed and what you couldn't test.
