@@ -127,6 +127,117 @@ export function ramp(cols: C3[], t: number): C3 {
 }
 
 // ---------------------------------------------------------------------------
+// Curves through points
+// ---------------------------------------------------------------------------
+
+export type Pts = [number, number][];
+
+/** Monotone cubic through the points (no overshoot), clamped at the ends. The first numbers must rise. */
+export function spline(pts: Pts): (s: number) => number {
+  const n = pts.length;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  if (n === 1) return () => ys[0];
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]));
+  const m: number[] = new Array(n).fill(0);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const h = a * a + b * b;
+    if (h > 9) {
+      const t = 3 / Math.sqrt(h);
+      m[i] = t * a * d[i];
+      m[i + 1] = t * b * d[i];
+    }
+  }
+  return (s: number): number => {
+    if (s <= xs[0]) return ys[0];
+    if (s >= xs[n - 1]) return ys[n - 1];
+    let i = 0;
+    while (i < n - 2 && s > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i];
+    const t = (s - xs[i]) / h;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h * m[i + 1];
+  };
+}
+
+/** A fast lookup table of f on [0, 1]. */
+export function lut(f: (s: number) => number, n = 1024): (s: number) => number {
+  const a = new Float64Array(n + 1);
+  for (let i = 0; i <= n; i++) a[i] = f(i / n);
+  return (s: number): number => {
+    const x = clamp(s, 0, 1) * n;
+    const i = Math.min(n - 1, Math.floor(x));
+    return a[i] + (a[i + 1] - a[i]) * (x - i);
+  };
+}
+
+/**
+ * A smooth outline through 2D points that may turn back on itself (a fin's
+ * rounded lobe, a forked tail). Returns the point at t in [0, 1], where t is
+ * the share of the way along the outline, and the outline's length.
+ */
+export function outline(pts: Pts, per = 12): { at: (t: number) => [number, number]; length: number } {
+  const n = pts.length;
+  const P = (i: number): [number, number] => pts[clamp(i, 0, n - 1)];
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = P(i - 1);
+    const p1 = P(i);
+    const p2 = P(i + 1);
+    const p3 = P(i + 2);
+    // centripetal Catmull-Rom: no loops or overshoot at tight turns
+    const k = (a: [number, number], b: [number, number]): number => Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+    const t0 = 0;
+    const t1 = t0 + k(p0, p1);
+    const t2 = t1 + k(p1, p2);
+    const t3 = t2 + k(p2, p3);
+    for (let j = 0; j < per + (i === n - 2 ? 1 : 0); j++) {
+      const t = t1 + ((t2 - t1) * j) / per;
+      for (let c = 0; c < 2; c++) {
+        const a1 = i === 0 ? p1[c] : (p0[c] * (t1 - t) + p1[c] * (t - t0)) / (t1 - t0);
+        const a2 = (p1[c] * (t2 - t) + p2[c] * (t - t1)) / (t2 - t1);
+        const a3 = i === n - 2 ? p2[c] : (p2[c] * (t3 - t) + p3[c] * (t - t2)) / (t3 - t2);
+        const b1 = (a1 * (t2 - t) + a2 * (t - t0)) / (t2 - t0);
+        const b2 = (a2 * (t3 - t) + a3 * (t - t1)) / (t3 - t1);
+        (c === 0 ? xs : ys).push((b1 * (t2 - t) + b2 * (t - t1)) / (t2 - t1));
+      }
+    }
+  }
+  const m = xs.length;
+  const acc = new Float64Array(m);
+  for (let i = 1; i < m; i++) acc[i] = acc[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]);
+  const total = acc[m - 1];
+  return {
+    length: total,
+    at: (t: number): [number, number] => {
+      const d = clamp(t, 0, 1) * total;
+      let lo = 0;
+      let hi = m - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (acc[mid] <= d) lo = mid;
+        else hi = mid;
+      }
+      const f = acc[hi] > acc[lo] ? (d - acc[lo]) / (acc[hi] - acc[lo]) : 0;
+      return [xs[lo] + (xs[hi] - xs[lo]) * f, ys[lo] + (ys[hi] - ys[lo]) * f];
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Geometry builders: parametric grids with smooth, exact normals
 // ---------------------------------------------------------------------------
 
