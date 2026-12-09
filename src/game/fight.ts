@@ -1,0 +1,130 @@
+/**
+ * The fight (the owner's choice, 2026-12-09: "hold and ease" with a slider).
+ * A slider sets how fast you reel. Reeling faster brings a resting fish in
+ * sooner and tires it sooner, but the line carries more strain, so there is
+ * less room when the fish next runs. When it runs you ease off: all the way
+ * off it takes line freely, a little pressure holds some back, too much and
+ * the strain climbs until the line breaks.
+ *
+ * The rod decides the heaviest fish you can land (docs/GAME-RULES.md): a fish
+ * at or over the rod's limit bites and fights like any other until its first
+ * run, which breaks the line whatever you do.
+ *
+ * No drawing in here: the numbers can be tested on their own.
+ */
+import { OZ, type Rng } from './catch';
+import { canLand, rod, type RodId } from './tackle';
+
+export type FightResult = '' | 'landed' | 'snapped' | 'spooled' | 'tooHeavy';
+export type Mood = 'rest' | 'warn' | 'run';
+
+export interface Fight {
+  oz: number;
+  rod: RodId;
+  /** How hard this fish is on this rod, 0 (nothing) to 1 (all the rod can take). */
+  strength: number;
+  /** Line out (m): 0 is at your feet. */
+  dist: number;
+  dist0: number;
+  /** The fish wins if it gets this much line out. */
+  maxDist: number;
+  /** Strain on the line: 0 slack, 1 it breaks. */
+  tension: number;
+  /** 1 fresh, 0 beaten. */
+  stamina: number;
+  /** Resting, about to run (a moment's warning), or running. */
+  mood: Mood;
+  moodT: number;
+  /** Which way it is heading: -1 left, 1 right. */
+  side: number;
+  sideT: number;
+  /** Seconds since the strike. */
+  time: number;
+  /** False when the fish is too heavy for the rod. */
+  landable: boolean;
+  result: FightResult;
+}
+
+const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+
+/**
+ * How hard a fish of this weight fights on this rod. Mostly how near it is to
+ * the rod's limit (a 14 oz fish is a battle on the cane pole and nothing on
+ * the boat rod), and a little its sheer size, so giants are always work.
+ */
+export function fightStrength(oz: number, rodId: RodId): number {
+  const limit = Math.min(rod(rodId).underOz, 2000 * OZ);
+  const near = Math.sqrt(clamp(oz / limit, 0, 1));
+  const size = clamp((Math.log10(oz / OZ) + 1) / 4.2, 0, 1);
+  return clamp(0.75 * near + 0.25 * size, 0.05, 1);
+}
+
+/** The fish is hooked `dist0` metres out. */
+export function newFight(oz: number, rodId: RodId, dist0: number, rng: Rng): Fight {
+  const strength = fightStrength(oz, rodId);
+  return {
+    oz, rod: rodId, strength,
+    dist: dist0, dist0, maxDist: Math.min(86, dist0 + 20 + 10 * strength),
+    tension: 0.15, stamina: 1,
+    mood: 'rest', moodT: 1.4 + rng() * 1.5,
+    side: rng() < 0.5 ? -1 : 1, sideT: 2,
+    time: 0, landable: canLand(rodId, oz), result: '',
+  };
+}
+
+/** A fish this close is on the bank or in the boat (m). */
+export const LANDED_AT = 1.5;
+
+/** One step of the fight. `reel` is the slider: 0 stopped, 1 as fast as you can. */
+export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
+  if (f.result) return;
+  const st = f.strength;
+  const v = clamp(reel, 0, 1);
+  f.time += dt;
+  const tired = f.stamina <= 0.05;
+  f.moodT -= dt;
+  if (tired && f.landable) f.mood = 'rest';
+  else if (f.moodT <= 0) {
+    if (f.mood === 'rest') {
+      f.mood = 'warn';
+      f.moodT = 0.5;
+    } else if (f.mood === 'warn') {
+      f.mood = 'run';
+      f.moodT = (0.7 + 1.3 * st) * (0.4 + 0.6 * f.stamina);
+      if (rng() < 0.6) f.side = -f.side;
+      f.sideT = f.moodT + 1;
+    } else {
+      f.mood = 'rest';
+      f.moodT = (1.8 + rng() * 2.2) * (1.6 - 0.5 * st) * (1 + (1 - f.stamina) * 0.9);
+    }
+  }
+  f.sideT -= dt;
+  if (f.sideT <= 0) {
+    f.side = -f.side;
+    f.sideT = 2.2 + rng() * 2.6;
+  }
+  const reelSpeed = 6 - 2.8 * st; // metres of line a second at full speed
+  const runSpeed = 1.5 + 3 * st;
+  if (f.mood === 'run') {
+    if (!f.landable) {
+      // more fish than the rod can hold: it just goes, and the line parts
+      f.dist += runSpeed * 2 * dt;
+      f.tension += 1.6 * dt;
+    } else {
+      // a running fish takes line; the harder you reel against it, the less it takes and the faster the strain builds
+      f.stamina -= dt / (2 + 9 * st);
+      f.dist += runSpeed * (1 - 0.75 * v) * dt;
+      f.tension = Math.max(0.18, f.tension + ((0.3 + 0.95 * st) * v - 0.9 * (1 - v)) * dt);
+    }
+  } else {
+    // reeling faster brings it in sooner and tires it sooner, but leaves less room when it next runs
+    f.dist -= reelSpeed * v * (tired ? 1.2 : 1) * dt;
+    const target = v < 0.03 ? 0.04 : 0.06 + (0.2 + 0.45 * st) * Math.pow(v, 1.2);
+    f.tension += (target - f.tension) * Math.min(1, 2.5 * dt);
+  }
+  f.stamina = clamp(f.stamina - (dt * f.tension) / (3 + 20 * st), 0, 1);
+  if (f.tension >= 1) f.result = f.landable ? 'snapped' : 'tooHeavy';
+  else if (f.dist <= LANDED_AT && f.landable) f.result = 'landed';
+  else if (f.dist >= f.maxDist) f.result = f.landable ? 'spooled' : 'tooHeavy';
+  f.dist = Math.max(f.dist, LANDED_AT);
+}
