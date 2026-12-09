@@ -20,9 +20,12 @@ A fishing game: fish from an island and from a boat you build up. Catch bigger f
 - `docs/SOURCES.md` lists what has been brought over so far.
 
 ## Layout
-- `src/fish/`: the fish kit. `kit.ts` builds a fish from a species description; `paintkit.ts` has the maths, colour and texture-painting helpers; each fish is one file in `species/`, added to the list in `species/index.ts`.
+- `src/fish/`: the fish kit (fish built in code). `kit.ts` builds a fish in any of its size classes from a species description; the format is explained at the top of `form.ts`; each fish is one file in `species/`, added to the list in `species/index.ts`.
 - `lab/fish-lab.ts` and `tools/fish-look.mjs`: the fish lab. `node tools/fish-look.mjs <fish>` saves pictures of a model from every angle to `lab/output/`, plus one sheet with the reference picture on top.
-- `reference/`: the owner's pictures, one per species, named after the species file (`reference/arapaima.png`).
+- `tools/fish_bake/` and `models/`: the picture method (the owner's sword method, for fish). `tools/fish_bake/run_all.sh` rebuilds `models/dorado/`.
+- `lab/compare.ts` and `tools/build-compare.mjs`: the page that shows the two fish methods side by side (built into `dist/compare/`).
+- `lab/reel-lab.html`: the Cast and Reel Lab, a test page for casting and reeling in.
+- `reference/`: the owner's pictures, one folder per fish with one picture per size (`reference/arapaima/baby.png`).
 - `docs/WEIGHT-RULES.md`: the owner's rules for catch weights, size classes and the journal.
 - `docs/GAME-RULES.md`: the agreed rules for rods, boats, places and what swims where. In code in `src/game/` (`catch.ts` weights and journal, `tackle.ts` rods and boats, `places.ts`, `spawn.ts`).
 
