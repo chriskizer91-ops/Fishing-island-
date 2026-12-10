@@ -60,6 +60,14 @@
     - On the beach there is no rail: he stands on the sand, and the real bottom is used.
     - In code: `startLanding` and `landingFrame` in `src/main.ts`, `src/props/closeup.ts`.
 
+32. **The hands in the catch, remade to look like the hands in his video** (owner, 2026-12-10: "the hands that are grabbing the fish need to be improved"; he likes the fish in the water as it is). The video is now in the repo: `reference/videos/catch-landing.mp4`. What I chose to get there, all open to change:
+    - The hands are no longer in the plain flat-faced style: they are smooth, with rounded fingers that bend at each joint and close round what they hold. Everything else outside the fish and water stays plain.
+    - Dark fingerless gloves with grey panels on the back and a strap at the wrist, bare fingertips with nails, and a soft olive jacket sleeve with a darker cuff, as in the video.
+    - The rod hand holds the rod with the thumb up it, so his fingers wrap round the side he sees (in the video you see the bare fingers round the rod, not the back of the glove).
+    - The other hand holds the fish under the chin, a little back from the tip of the mouth, fingers round its throat. On a big fish it stays near the mouth, on the near side, so it is not lost in the head.
+    - Reaching for the fish, his arm comes in from the lower left and is seen from the side, not end on, and the hand stays just over the water until the fish is lifted.
+    - In code: `createHand` in `src/props/closeup.ts`; the poses in `landingFrame` in `src/main.ts`. `node tools/hand-look.mjs` photographs the hands alone (`lab/hand-lab.ts`).
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.

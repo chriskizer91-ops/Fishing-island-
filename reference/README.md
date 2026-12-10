@@ -2,6 +2,8 @@
 
 The owner's fish pictures, for modelling from only: the game never loads them.
 
+`videos/catch-landing.mp4` is his second video (10 seconds, landing a fish over the side of a wooden boat), the model for the catch close-up: `docs/DECISIONS.md` 31 and 32. To look at it, pull frames out with ffmpeg into a scratch folder.
+
 - One folder per species, named after the species' code name, with one picture per size class: `reference/dorado/baby.png`, `adult.png`, `massive.png` (or `baby`, `medium`, `large`, `massive`, `supermassive` for the five-class species). Each picture is one fish, head to the left, on a transparent background.
 - The arapaima and catfish folders also hold `species-sheet.png` (the owner's original plate, all five sizes on one picture) and `notes.md` (a written description of the plate, made before the picture files arrived; where the two disagree, the picture wins).
 

@@ -539,7 +539,7 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 const fishTurn = new THREE.Euler(), fishHeld = new THREE.Quaternion();
 const lookAt = new THREE.Vector3(), rodX = new THREE.Vector3(), rodY = new THREE.Vector3(), rodZ = new THREE.Vector3(), rodBasis = new THREE.Matrix4();
-const handAt = new THREE.Vector3(), handAxis = new THREE.Vector3(), elbow = new THREE.Vector3(), mouthAt = new THREE.Vector3(), fishSide = new THREE.Vector3();
+const handAt = new THREE.Vector3(), handAxis = new THREE.Vector3(), elbow = new THREE.Vector3(), mouthAt = new THREE.Vector3(), fishUp = new THREE.Vector3();
 function landingFrame(l: Landing, dt: number, feet: number): void {
   l.t += dt;
   const t = l.t, L = l.length;
@@ -623,7 +623,6 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const m = l.obj.userData.mouth as THREE.Vector3 | undefined;
   mouthAt.copy(m ?? mouthAt.set(0, 0, 0));
   l.obj.localToWorld(mouthAt);
-  fishSide.set(0, 0, 1).applyQuaternion(l.obj.quaternion);
   // the rod in his right hand, bent toward the fish (swung off to the right as the other hand goes down), and the line to its mouth
   if (handRod) {
     const strain = (0.75 + 0.2 * Math.sin(t * 11)) * calm * (1 - 0.4 * reach) + 0.3 * up;
@@ -644,7 +643,8 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     handRod.tipLocal(tip).applyMatrix4(handRod.group.matrixWorld);
     line.setVisible(true);
     line.set(tip, mouthAt, strain);
-    rightHand.hold(handAt, rodX, elbow.set(eye.x + 0.58, eye.y - 0.78, eye.z + 0.25));
+    // (the thumb up the rod and the fingers round its near side, as in the video: tmp is the way down the rod)
+    rightHand.hold(handAt, tmp.copy(rodX).negate(), elbow.set(eye.x + 0.58, eye.y - 0.78, eye.z + 0.25));
     // the left hand: winding the reel, then down to the fish, then holding it up by the lower jaw
     if (handRod.reelHandle) {
       handAt.copy(handRod.reelHandle).applyMatrix4(handRod.group.matrixWorld);
@@ -652,14 +652,21 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     } else handAt.copy(handRod.group.position).addScaledVector(rodX, handRod.buttX);
     handAxis.copy(rodZ);
     if (reach > 0) {
-      // (under its chin: the fingers close round the lower jaw)
-      tmp.set(0, -1, 0).applyQuaternion(l.obj.quaternion);
-      handAt.lerp(tmp.multiplyScalar(0.02 + 0.012 * L).add(mouthAt), reach);
-      handAxis.lerp(fishSide, reach).normalize();
+      // (under its chin, a little back from the tip of the mouth: the fingers close round its throat from the near side)
+      fishUp.set(0, 1, 0).applyQuaternion(l.obj.quaternion);
+      // (on a big fish no further back or down than a hand can reach round, and on the near side so it is not lost in the head)
+      tmp.set(1, 0, 0).applyQuaternion(l.obj.quaternion).multiplyScalar(-Math.min(0.07 * L, 0.06)).addScaledVector(fishUp, -Math.min(0.02 + 0.03 * L, 0.06)).add(mouthAt);
+      tmp.addScaledVector(handAxis.copy(eye).sub(mouthAt).normalize(), Math.min(0.02 * L, 0.08));
+      handAt.lerp(tmp, reach);
+      handAxis.copy(rodZ).lerp(fishUp, reach).normalize();
+      // (while the fish is still in the water the hand stays just over it, where he can see it, until it lifts)
+      handAt.y = Math.max(handAt.y, wy + 0.06 * (1 - up));
     }
     // a hand reaching far out for a big fish is drawn as large as one at arm's length would look
     const big = 1 + (Math.max(1, Math.min(2.6, handAt.distanceTo(eye) / 0.7)) - 1) * reach;
-    leftHand.hold(handAt, handAxis, elbow.set(eye.x - 0.5, eye.y - 0.7, eye.z + 0.25), Math.sin(Math.PI * reach) * 0.9, big);
+    // (reaching out, the arm comes in from the lower left and is seen from the side, as in the video, not end on)
+    elbow.set(eye.x - 0.5 - 0.3 * reach, eye.y - 0.7 - 0.05 * reach, eye.z + 0.25 - 0.3 * reach);
+    leftHand.hold(handAt, handAxis, elbow, Math.sin(Math.PI * reach) * 0.9, big);
   }
   if (t >= THRASH + LIFT + HOLD) endLanding();
 }

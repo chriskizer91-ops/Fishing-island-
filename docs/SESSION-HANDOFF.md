@@ -1,9 +1,9 @@
 # Handoff for the next session
 
-Written 2026-12-10 at the end of a long session. Read `CLAUDE.md` first (who the owner is, the standing rules, the layout), then this. The decisions are in `docs/DECISIONS.md` (numbered 1 to 31, newest last) and the rules in `docs/GAME-RULES.md`; this note only says where things stand and what to do next.
+Written 2026-12-10 at the end of a long session; brought up to date the same day after the hands were remade (decision 32). Read `CLAUDE.md` first (who the owner is, the standing rules, the layout), then this. The decisions are in `docs/DECISIONS.md` (numbered 1 to 31, newest last) and the rules in `docs/GAME-RULES.md`; this note only says where things stand and what to do next.
 
 ## Where things stand
-- **Branch:** `claude/youthful-babbage-nfnfjt`, everything pushed. Last commit: "The catch modelled on the owner's second video; structure the fish hold near; a fight that is felt; one plain style", plus this note and `tools/catch-look.mjs`.
+- **Branch:** `claude/serene-johnson-bht5ld`, everything pushed. Last change: the hands in the catch remade from his video (decision 32). The earlier work is on `claude/youthful-babbage-nfnfjt`.
 - **The demo the owner plays:** https://claude.ai/artifact/GCTSsiTSAM6jmmh5gCBmEV (artifact slug `7b128f32-803d-4248-b070-004b7a4b56de`). It holds the build of the last commit. To update it: `npm run build`, then republish `dist/fishing-island.html` as `index.html` to that slug (get the current version first with `get_artifact`).
 - **Other pages he has:** Fish Models gallery https://claude.ai/artifact/J4DLp2odxX6PgTx9xtNWHV, Cast and Reel Lab https://claude.ai/artifact/RcgerAyxHXpfbtrBS4Q7Jx, Fish Model Comparison https://claude.ai/artifact/WR7ZAD1iz17sX4W3vNwheT. None was rebuilt after the top-down redesign.
 
@@ -12,7 +12,7 @@ Written 2026-12-10 at the end of a long session. Read `CLAUDE.md` first (who the
 - All twenty fish are in: six built in code (Arapaima, Peacock Bass, Dorado, Bonefish, Snook, Tarpon), fourteen as picture fish (`src/fish/picture.ts`).
 - Cast by pressing on the water, pulling back and letting go. Chum (button or C). Big fish keep deep and dim. Fish hold near rocks, weed, logs, reef and floating weed.
 - The fight: reel slider, runs, bolts near the boat, leaps in slow motion, a jolt on a run, a V wake on the line. The view swings down toward a hooked fish.
-- The catch: the one view through the angler's eyes, modelled on the owner's second video (decision 31). Gloved hands, wooden rail, clear water over a pale shoal with dark rocks, the fish drawn in and lifted by the jaw.
+- The catch: the one view through the angler's eyes, modelled on the owner's second video (decision 31, the video is `reference/videos/catch-landing.mp4`). Smooth gloved hands with bare fingertips and an olive sleeve (decision 32), wooden rail, clear water over a pale shoal with dark rocks, the fish drawn in and lifted by the jaw.
 
 ## What was checked on the last build
 - `npm run typecheck` clean, `npm test` 65 passed, `npm run build` OK (about 5.6 MB with the picture fish).
@@ -25,7 +25,7 @@ Written 2026-12-10 at the end of a long session. Read `CLAUDE.md` first (who the
 - `tools/fish-look.mjs`, the gallery, the compare page, `make-handoff.mjs` and `make-plumbing.mjs` were not rerun after the top-down redesign. `make-handoff.mjs` output is stale.
 
 ## Known weak spots (tell the owner plainly if he asks)
-- The hands and the rail in the catch are blocky (the plain style); his video looks real.
+- The hands in the catch were remade smooth on 2026-12-10 (decision 32); the rail is still blocky (the plain style). The hand winding the reel still shows mostly the back of the glove. With a giant fish (a marlin from the yacht) the fish is held far off, so the arm is a long pole with a small hand at the end.
 - Every boat shows the same wooden rail in the catch, and a pale shoal appears under the fish even far out at sea. Both are deliberate cheats to match the video.
 - On a phone the rod hand is mostly off the side of the screen in the catch.
 - Picture fish are plain from above (a side picture says nothing about a fish's back), so they are drawn leaning over.
@@ -48,6 +48,7 @@ He has not said what comes next. Things he has raised or that I suggested and he
 - Record each decision in `docs/DECISIONS.md` with the date and whether it was his choice or yours.
 
 ## Practical notes for working here
+- A fresh machine may lack the Python packages the build needs for the picture fish: `pip install pillow numpy scipy`. Without them the build still finishes but leaves out the fourteen picture fish (it says so in its last line).
 - The test browser draws in software at about 5 frames a second, so the game runs at about a fifth of real speed in it. A scripted catch takes 4 to 8 minutes. Run two at once in the background at most.
 - `window.__game` in the built page lets a script read and drive the game (`session`, `save`, `world`, `frame(dt)`, `landing()`, `landingTime()`, `screen(x, y)`).
 - `node tools/catch-look.mjs <spot> [species]` photographs the catch at six moments without playing a fight. `node tools/game-look.mjs laptop --trip=yacht --hands=pointer` plays a whole catch.
