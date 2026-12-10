@@ -18,8 +18,11 @@ function seeded(seed: number): Rng {
   };
 }
 
-type Bot = 'careful' | 'flatOut' | 'timid';
-/** careful: reels briskly, eases off a fifth of a second after the fish tenses or runs. flatOut: never eases. timid: always gentle. */
+type Bot = 'careful' | 'flatOut' | 'timid' | 'letsGo';
+/**
+ * careful: reels briskly, eases to half a fifth of a second after the fish tenses or runs. flatOut: never eases.
+ * timid: always gentle. letsGo: reels briskly, and lets go altogether whenever the fish runs.
+ */
 function play(oz: number, rodId: RodId, bot: Bot, seed: number, dist0 = 35): { result: FightResult; time: number } {
   const rng = seeded(seed);
   const f = newFight(oz, rodId, dist0, rng);
@@ -32,7 +35,7 @@ function play(oz: number, rodId: RodId, bot: Bot, seed: number, dist0 = 35): { r
       react += dt;
       if (react > 0.2) { seen = danger; react = 0; }
     } else react = 0;
-    const want = bot === 'flatOut' ? 1 : bot === 'timid' ? 0.4 : seen ? 0.2 : cruise;
+    const want = bot === 'flatOut' ? 1 : bot === 'timid' ? 0.4 : seen ? (bot === 'letsGo' ? 0 : 0.5) : cruise;
     v += Math.max(-4 * dt, Math.min(4 * dt, want - v)); // a hand takes a moment to move the slider
     fightStep(f, dt, v, rng);
   }
@@ -100,13 +103,57 @@ describe('the fight', () => {
     }
   });
 
-  it('takes longer for bigger fish, and never drags on', () => {
+  it('takes longer for bigger fish and on heavier tackle: seconds for a small one, a minute or two for a giant', () => {
     const small = tally(lb(2), 'light', 'careful').avg;
     const big = tally(lb(9), 'light', 'careful').avg;
     const giant = tally(lb(2000), 'chair', 'careful').avg;
-    expect(big).toBeGreaterThan(small);
-    expect(giant).toBeGreaterThan(20);
-    expect(giant).toBeLessThan(90);
+    expect(small).toBeLessThan(25);
+    expect(big).toBeGreaterThan(small * 1.5);
+    expect(giant).toBeGreaterThan(big * 1.4);
+    expect(giant).toBeGreaterThan(60);
+    expect(giant).toBeLessThan(150);
+  });
+
+  it('a fish given its head takes all the line: letting go on every run lands the small ones and is spooled by the big', () => {
+    expect(tally(lb(2), 'light', 'letsGo').landed).toBe(30);
+    const big = tally(lb(1900), 'chair', 'letsGo');
+    expect(big.landed).toBe(0);
+    expect([...big.results]).toEqual(['spooled']);
+  });
+
+  it('the line stands a moment at breaking strain before it parts, and holds if he eases off in time', async () => {
+    const { GRACE } = await import('../src/game/fight');
+    const run = (letGoAfter: number): FightResult => {
+      const rng = seeded(7);
+      const f = newFight(lb(2000), 'chair', 30, rng);
+      let over = 0;
+      for (let i = 0; i < 60 * 200 && !f.result; i++) {
+        if (f.tension >= 1) over += 1 / 60;
+        fightStep(f, 1 / 60, f.mood === 'rest' ? 0.9 : over > letGoAfter ? 0.45 : 1, rng);
+        if (over > letGoAfter && f.mood === 'rest') over = 0;
+      }
+      return f.result;
+    };
+    expect(run(GRACE * 0.25)).toBe('landed');
+    expect(run(9)).toBe('snapped');
+  });
+
+  it('each kind of fish fights its own way: a cruiser takes more line than a bottom fish of the same strength', () => {
+    const out = (style: { run: number; often: number; dog: number }): number => {
+      let total = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const rng = seeded(seed);
+        const f = newFight(lb(500), 'chair', 30, rng, 0.8, style);
+        let most = 0;
+        for (let i = 0; i < 60 * 300 && !f.result; i++) {
+          fightStep(f, 1 / 60, f.mood === 'rest' ? 0.8 : 0.5, rng);
+          most = Math.max(most, f.dist);
+        }
+        total += most;
+      }
+      return total / 20;
+    };
+    expect(out({ run: 1.3, often: 0.85, dog: 0.9 })).toBeGreaterThan(out({ run: 0.55, often: 0.8, dog: 1.6 }) + 5);
   });
 
   it('breaks the line on a fish too heavy for the rod, whatever you do', () => {

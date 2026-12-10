@@ -14,7 +14,7 @@
  */
 import { landFish, newJournal, rollFish, rulesFor, type CatchCard, type Fish, type Journal, type Rng, type SpeciesId } from './catch';
 import { CAST, castLanding, judgeCast } from './cast';
-import { fightStep, newFight, type Fight } from './fight';
+import { fightStep, newFight, type Fight, type Style } from './fight';
 import { ROD_PRICE, fishValue, nextRod } from './money';
 import { HOME_WATER, HOME_WATER_BOOST, place, type PlaceId } from './places';
 import { FISH_PER_SPOT, fillSpot } from './spawn';
@@ -388,12 +388,24 @@ function newcomers(s: Session, rng: Rng): Fish[] {
 
 /**
  * How hard a fish fights on a trip. A trip's rod is chosen to land everything there, so the rules' own measure (how
- * near the fish is to the rod's limit) would make most of them easy: instead it is how big the fish is for that trip.
+ * near the fish is to the rod's limit) would make most of them easy: instead it is how big the fish is for that trip,
+ * so every trip has easy fish and hard ones.
  */
 function tripStrength(s: Session, oz: number): number | undefined {
   if (!s.save.trip) return undefined;
-  return clamp(0.32 + 0.64 * Math.sqrt(oz / trip(s.save.trip).underOz), 0.05, 1);
+  return clamp(0.3 + 0.7 * Math.pow(tripBigness(trip(s.save.trip), oz), 1.2), 0.05, 1);
 }
+/**
+ * Each kind of fish fights its own way (my choice, from how they live): schooling fish make short quick runs one after
+ * another; cruisers make long ones; fish of cover dash and then hang heavy; bottom fish hardly run at all but are
+ * hard to lift.
+ */
+const STYLES: Record<Habit, Style> = {
+  school: { run: 0.75, often: 1.35, dog: 0.9 },
+  cruise: { run: 1.3, often: 0.85, dog: 0.9 },
+  ambush: { run: 0.85, often: 1, dog: 1.25 },
+  bottom: { run: 0.55, often: 0.8, dog: 1.6 },
+};
 
 /** The boat the player has earned so far. */
 export function boatNow(save: Save): BoatId {
@@ -831,7 +843,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       break;
     case 'bite':
       if (input.press && s.target) {
-        s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x - s.at.x, s.land.y - s.at.y), rng, tripStrength(s, s.target.fish.oz));
+        s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x - s.at.x, s.land.y - s.at.y), rng, tripStrength(s, s.target.fish.oz), s.save.trip ? STYLES[WAYS[s.target.fish.species].habit] : undefined);
         s.target.mode = 'hooked';
         s.phase = 'fight';
         s.t = 0;

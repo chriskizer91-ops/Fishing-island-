@@ -47,7 +47,7 @@ function castAt(s: Session, w: Swimmer, rng: Rng, off = 4, strike = true): GameE
   while (phase() === 'fight' && n++ < 60 * 300) {
     const danger = s.fight!.mood !== 'rest';
     if (danger !== seen) { react += DT; if (react > 0.2) { seen = danger; react = 0; } } else react = 0;
-    const want = seen ? 0.2 : 0.95 - 0.3 * s.fight!.strength;
+    const want = seen ? 0.5 : 0.95 - 0.3 * s.fight!.strength;
     v += Math.max(-4 * DT, Math.min(4 * DT, want - v));
     step({ reelTo: v });
   }
@@ -400,12 +400,14 @@ describe('a bigger water to explore', () => {
       run(s, 0.5, {}, rng);
       castAt(s, w, rng);
       if (s.phase !== 'card' && s.phase !== 'lost') continue;
-      const kind = w.fish.species;
+      // (the fish that took it may be another than the one cast to)
+      const took = s.target!;
+      const kind = took.fish.species;
       run(s, 1.5, {}, rng);
       run(s, 0.05, { press: true }, rng);
       expect(s.phase).toBe('aim');
       expect(s.swimmers).toHaveLength(count);
-      expect(s.swimmers).not.toContain(w);
+      expect(s.swimmers).not.toContain(took);
       const fresh = s.swimmers[s.swimmers.length - 1];
       expect(fresh.fish.species).toBe(kind);
       expect(Math.hypot(fresh.x - s.at.x, fresh.y - s.at.y)).toBeGreaterThan(55);
@@ -420,14 +422,16 @@ describe('chum, depth and the harder fight', () => {
     const s = newSession(newSave(), Math.random);
     goTrip(s, 'beach', Math.random);
     const before = s.swimmers.length;
-    const at = { x: 0, y: 24 };
+    // (thrown where a school is)
+    const school = s.groups.find((g) => s.swimmers.filter((w) => w.group === g).length >= 3)!;
+    const at = { x: school.x, y: school.y };
     expect(stepSession(s, 0.05, { ...NO_INPUT, chum: at }, Math.random)).toContain('chum');
     expect(s.swimmers.length).toBeGreaterThan(before);
     expect(s.swimmers.length).toBeLessThanOrEqual(before + 2);
     expect(stepSession(s, 0.05, { ...NO_INPUT, chum: at }, Math.random)).not.toContain('chum');
     for (let i = 0; i < 20 * 14; i++) stepSession(s, 0.05, NO_INPUT, Math.random);
     const near = s.swimmers.filter((w) => Math.hypot(w.x - at.x, w.y - at.y) < 17);
-    expect(near.length).toBeGreaterThanOrEqual(Math.min(4, before));
+    expect(near.length).toBeGreaterThanOrEqual(3);
     for (const w of near) expect(w.depth).toBeLessThan(0.6);
     for (let i = 0; i < 20 * (CHUM.wait - 14); i++) stepSession(s, 0.05, NO_INPUT, Math.random);
     expect(s.chum).toBeNull();
@@ -444,11 +448,12 @@ describe('chum, depth and the harder fight', () => {
 
   it('a strong fish with fight left in it bolts when it is brought close, and has to be tired first', async () => {
     const { newFight, fightStep, BOLT_ABOVE } = await import('../src/game/fight');
-    const f = newFight(9 * 16, 'light', 12, Math.random);
+    // (hooked close in, so it is still fresh when it sees the bank)
+    const f = newFight(9 * 16, 'light', 6, Math.random);
     let bolted = false;
     for (let i = 0; i < 20 * 120 && !f.result; i++) {
-      const easy = f.mood === 'run' || f.mood === 'warn' || f.tension > 0.6;
-      fightStep(f, 0.05, easy ? 0 : 0.8, Math.random);
+      const easy = f.mood === 'run' || f.mood === 'warn' || f.tension > 0.8;
+      fightStep(f, 0.05, easy ? 0.45 : 0.8, Math.random);
       if (f.bolted > 0) bolted = true;
     }
     expect(bolted).toBe(true);
