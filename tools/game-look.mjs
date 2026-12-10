@@ -89,6 +89,8 @@ await page.evaluate((pointer) => {
     for (const c of codes) if (!bot.down.has(c)) { key('keydown', c); bot.down.add(c); }
   };
   const turn = (dir) => hold(...(dir === -1 ? ['ArrowLeft'] : dir === 1 ? ['ArrowRight'] : []));
+  /** How near a boat goes to a fish before it stops to cast: clear of the water its hull scares fish out of. */
+  window.__reach = () => ({ rowboat: 30, sailboat: 44, yacht: 52 })[window.__game.save.trip] ?? 36;
   /** The fish to go for: one that is not wary, the least travel away, the lighter of two as near. */
   window.__pick = () => {
     const s = window.__game.session, foot = !!s.shore;
@@ -116,7 +118,7 @@ await page.evaluate((pointer) => {
       bot.want = t.fish.id;
       const dx = t.x - s.at.x, dy = t.y - s.at.y, d = Math.hypot(dx, dy), foot = !!s.shore;
       // too far to cast to: walk along the sand, or steer the boat, until it is within a comfortable cast
-      const far = foot ? Math.abs(dx) > 14 : d > 36;
+      const far = foot ? Math.abs(dx) > 14 : d > window.__reach();
       if (far && !bot.spaceDown) {
         const keys = [];
         if (dx > 4) keys.push('ArrowRight'); else if (dx < -4) keys.push('ArrowLeft');
@@ -190,10 +192,10 @@ async function hands() {
     let px = null, go = null;
     if (t) {
       const dx = t.x - s.at.x, dy = t.y - s.at.y, d = Math.hypot(dx, dy), foot = !!s.shore;
-      if (foot ? Math.abs(dx) > 14 : d > 36) {
+      if (foot ? Math.abs(dx) > 14 : d > window.__reach()) {
         // too far: tap the water (or the sand) part of the way there, and he goes
-        const k = Math.min(1, 30 / d);
-        go = foot ? G.screen(s.at.x + Math.sign(dx) * Math.min(Math.abs(dx), 22), s.at.y + 6) : G.screen(s.at.x + dx * k * 0.8, s.at.y + dy * k * 0.8);
+        const k = Math.min(24, d - window.__reach() + 5) / d;
+        go = foot ? G.screen(s.at.x + Math.sign(dx) * Math.min(Math.abs(dx), 22), s.at.y + 6) : G.screen(s.at.x + dx * k, s.at.y + dy * k);
       } else if (Math.hypot(s.vel.x, s.vel.y) < 0.6 && !s.dest) {
         // press on the water short of the fish, where the float should land
         const want = Math.max(8.5, d - 6);

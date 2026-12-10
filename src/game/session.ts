@@ -184,7 +184,7 @@ export interface Input {
 }
 export const NO_INPUT: Input = { press: false, release: false, aimTo: null, aimTurn: 0, reelTo: null, reelTurn: 0 };
 
-export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat' | 'chum' | 'nothing' | 'reeledIn';
+export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat' | 'chum' | 'nothing' | 'reeledIn' | 'ranOver';
 
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 /** Seconds the float is in the air: a short lob lands sooner than a long cast. */
@@ -539,6 +539,8 @@ function moveGroups(s: Session, dt: number, rng: Rng): void {
   }
 }
 
+/** Set when the boat, driven fast, has just scared fish (read and cleared by `stepSession`). */
+let ranOver = false;
 function moveSwimmers(s: Session, dt: number, rng: Rng): void {
   const t = tripOf(s);
   const hull = hullOf(s);
@@ -568,8 +570,9 @@ function moveSwimmers(s: Session, dt: number, rng: Rng): void {
       // it keeps clear of the boat, and a boat driven over it scares it off
       if (hull && t) {
         const bx = w.x - hull.x, by = w.y - hull.y, bd = Math.hypot(bx, by) || 1;
-        if (bd < hull.r + 6 && going > 0.45 * t.speed) {
+        if (bd < hull.r + 4 && going > 0.5 * t.speed) {
           scare(s, w, hull, rng);
+          ranOver = true;
           continue;
         }
         if (bd < hull.r + 2) {
@@ -733,7 +736,9 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
   s.t += dt;
   moveAngler(s, dt, input);
   moveGroups(s, dt, rng);
+  ranOver = false;
   moveSwimmers(s, dt, rng);
+  if (ranOver) events.push('ranOver');
   s.chumWait = Math.max(0, s.chumWait - dt);
   if (s.chum && (s.chum.t -= dt) <= 0) s.chum = null;
   if (input.chum && s.phase === 'aim' && s.chumWait <= 0) {

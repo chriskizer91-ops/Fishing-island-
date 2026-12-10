@@ -76,7 +76,7 @@
     - In code: `WAYS` and `stockTrip` in `src/game/trips.ts`; `placeGroup`, `moveGroups` and `restock` in `src/game/session.ts`.
 34. **Fish behave more like fish** (owner, 2026-12-10: "the fish behaviour in the water"). My choices:
     - A float landed on top of a fish scares its whole school: they bolt together, settle somewhere near, and stay wary for 12 to 22 seconds, ignoring any bait. It no longer ends the cast with a "lost" sheet; you just cast again.
-    - A boat driven fast close to fish scares them the same way. Ease up to them.
+    - A boat driven at more than half speed close to fish scares them the same way, and the screen says so. Ease up to them. (Tapping to go somewhere slows the boat as it arrives, so it does not do this.)
     - A fish sees a float that lands ahead of it from further off than one that lands behind it. Lead the fish.
     - A float that no fish saw is left lying for 10 seconds: a fish that swims by may take it. Tap to wind in sooner.
     - Arowana, Arapaima and Tarpon come up and roll at the surface now and then, which gives away where they are.

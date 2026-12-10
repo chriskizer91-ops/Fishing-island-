@@ -327,13 +327,15 @@ describe('a bigger water to explore', () => {
     const school = s.groups.map((g) => s.swimmers.filter((w) => w.group === g)).find((m) => m.length >= 3)!;
     const g = school[0].group!;
     // drive straight at them
-    let scared = false;
+    let scared = false, told = false;
     for (let i = 0; i < 20 * 60 && !scared; i++) {
       const dx = g.x - s.at.x, dy = g.y - s.at.y, d = Math.hypot(dx, dy);
-      stepSession(s, 0.05, { ...NO_INPUT, move: { x: dx / d, y: dy / d } }, rng);
+      told = stepSession(s, 0.05, { ...NO_INPUT, move: { x: dx / d, y: dy / d } }, rng).includes('ranOver') || told;
       scared = school.some((w) => w.mode === 'flee');
     }
     expect(scared).toBe(true);
+    // (and the player is told what he did)
+    expect(told).toBe(true);
     run(s, 3, {}, rng);
     for (const w of school.filter((w) => w.wary > 0)) expect(w.mode).toBe('wander');
     expect(school.filter((w) => w.wary > 0).length).toBeGreaterThanOrEqual(1);

@@ -760,7 +760,7 @@ let camHalf = 0, camSide = 0, camAhead = 0, camLow = 1, yaw = 0;
 const camAt = new THREE.Vector3();
 /** Fish near enough the view to be drawn (the rest of the map's fish are only numbers until he goes to them). */
 const inSight = new Set<string>();
-let wash = 0, edgeNote = 0, castNote: '' | 'nothing' | 'spooked' = '', castNoteT = 0;
+let wash = 0, edgeNote = 0, castNote: '' | 'nothing' | 'spooked' | 'ranOver' = '', castNoteT = 0;
 // the float's shadow on the water while it flies: how high it is shows in how far the shadow stands off
 const shade = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ color: 0x06202a, transparent: true, opacity: 0.4, depthWrite: false }));
 shade.rotation.x = -Math.PI / 2;
@@ -881,6 +881,7 @@ function words(): [string, Tone] {
     case 'aim':
       if (pull) return pull.power > 0 ? ['Let go to cast', 'warn'] : ['Pull back to cast, or let go to move here', ''];
       if (nudge > 0) return ['Press, pull back, then let go', 'warn'];
+      if (castNoteT > 0 && castNote === 'ranOver') return ['The boat scared the fish. Come up on them slowly', 'warn'];
       if (castNoteT > 0) return castNote === 'spooked' ? ['You scared it off. Land the float to one side', 'warn'] : ['Nothing took it. Cast nearer a fish, or ahead of one', ''];
       if (edgeNote > 0) return [onFoot() ? 'The end of the beach' : 'Nothing but open water beyond here', ''];
       if (moved < 2) return [onFoot() ? 'Tap along the beach to walk. Pull back and let go to cast' : 'Tap the water to go there. Pull back and let go to cast', ''];
@@ -992,6 +993,7 @@ function frame(dt: number): void {
     }
     else if (e === 'snapped' || e === 'spooled') { sounds.snap(); shake = Math.max(shake, 0.8); }
     else if (e === 'nothing' || e === 'spooked') { castNote = e; castNoteT = 3.2; if (e === 'spooked') sounds.splash(0.8); }
+    else if (e === 'ranOver') { castNote = e; castNoteT = 3.2; }
     else if (e === 'landed' && s.landed) {
       sounds.splash(1.2);
       startLanding(s.landed, feet);
@@ -1116,8 +1118,11 @@ function frame(dt: number): void {
   // view takes in both him and where it lands. While a fish is on, it comes in close on the angler and the fish,
   // with the fish above him: from a boat the view turns to look along the line.
   const foot = onFoot();
-  const behind = BEHIND * high;
-  const whole = Math.max((CAST.far * VIEW + 0.8 + behind) / 2, (SIDE * high) / camera.aspect);
+  // (on a tall phone screen the view is far wider than the cast is long, and he would stand under the buttons along
+  // the bottom: there he is kept a sixth of the way up the screen)
+  const wide = (SIDE * high) / camera.aspect;
+  const behind = Math.max(BEHIND * high, 0.34 * wide);
+  const whole = Math.max((CAST.far * VIEW + 0.8 + behind) / 2, wide);
   let wantHalf = whole, wantSide = 0, wantAhead = 0, wantLow = foot ? 1 : 0, wantYaw = 0;
   if (fighting && s.target) {
     wantYaw = foot ? 0 : s.aim;
