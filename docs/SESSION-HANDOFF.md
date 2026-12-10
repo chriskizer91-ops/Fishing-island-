@@ -27,7 +27,7 @@ Written 2026-12-10 at the end of the session that made the water bigger. Read `C
 - The fight was balanced with scripted players in a simulation, not by a person. Expect him to find it too hard or too easy somewhere.
 - Fish behaviour was checked by tests and by the numbers (where fish are, that schools travel and scare together), not by watching it for long. A fish rolling at the surface was never seen in a picture.
 - The slow motion on a leap and the jolt on a run or a second lunge were never seen happening.
-- The gallery, the compare page, `make-handoff.mjs` and `make-plumbing.mjs` were not rerun. `make-handoff.mjs` output is stale.
+- The gallery, the compare page and `make-plumbing.mjs` were not rerun. (`make-handoff.mjs` was: its guide was brought up to date and the pack rebuilt on 2026-12-10, with this note and `docs/WORK-LIST.md` in it.)
 
 ## Known weak spots (tell the owner plainly if he asks)
 - The hands are far better than the boxes but still simple next to his video: no creases, no stitching, and the arm is a plain sleeve. As he reaches down for the fish the sleeve crosses a lot of the picture for a moment, worst on a phone.
@@ -40,6 +40,7 @@ Written 2026-12-10 at the end of the session that made the water bigger. Read `C
 - Every number from this session is a first setting (`DECISIONS.md`, Open).
 
 ## What he may ask for next
+The full list of everything known that can be worked on, by area, is in `docs/WORK-LIST.md` (written 2026-12-10 at his request). The short version:
 He has not said what comes next. Things he has raised or that I suggested and he has not answered:
 - Light presets (a golden dawn or dusk per spot), birds diving over feeding fish, bait shoals that scatter. Birds and bait shoals would now have a job: showing where the fish are on the bigger water.
 - Fighting a fish from a moving boat (following it, being towed).

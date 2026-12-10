@@ -1,6 +1,6 @@
 # Notes for Claude sessions in this repo
 
-**Starting a fresh session? Read `docs/SESSION-HANDOFF.md` next:** where things stand, what was and was not tested, what the owner may ask for.
+**Starting a fresh session? Read `docs/SESSION-HANDOFF.md` next:** where things stand, what was and was not tested, what the owner may ask for. Then `docs/WORK-LIST.md`: everything known that can be worked on, by area, with sizes and what needs the owner's say.
 
 ## Who you're working with
 - The owner does not code. Explain in plain language: what you did, what it means for them, what to try. Keep replies short; put detail in `docs/`.

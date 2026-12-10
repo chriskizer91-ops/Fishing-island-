@@ -28,7 +28,7 @@ const PARTS = [
   {
     title: 'Part 1. The design: what the game is and what was decided',
     about: 'Written for the owner, in plain language. `WEIGHT-RULES.md` is the owner\'s own document and `DECISIONS.md` records what he has decided; treat both as fixed. `GAME-RULES.md` is the agreed rulebook. `IDEAS.md` is wanted but not built. `SOURCES.md` says which code came from which of his earlier games.',
-    files: ['CLAUDE.md', 'docs/DECISIONS.md', 'docs/WEIGHT-RULES.md', 'docs/GAME-RULES.md', 'docs/IDEAS.md', 'docs/SOURCES.md'],
+    files: ['CLAUDE.md', 'docs/SESSION-HANDOFF.md', 'docs/WORK-LIST.md', 'docs/DECISIONS.md', 'docs/WEIGHT-RULES.md', 'docs/GAME-RULES.md', 'docs/IDEAS.md', 'docs/SOURCES.md'],
   },
   {
     title: 'Part 2. The rules as code (no drawing in any of it)',
@@ -67,7 +67,7 @@ const PARTS = [
   },
   {
     title: 'Part 9. The checks, and how the game is built',
-    about: '`npm test` runs the four test files: they are the rules written as examples. `tools/build.mjs` bundles `src/main.ts` into `src/index.html` to make the one-file game.',
+    about: '`npm test` runs the test files: they are the rules written as examples. `tools/build.mjs` bundles `src/main.ts` into `src/index.html` to make the one-file game.',
     files: [...under('tests/'), 'package.json', 'tsconfig.json', 'vitest.config.ts', 'tools/build.mjs'],
   },
 ];
@@ -77,7 +77,7 @@ const GUIDE = `# Fishing Island: the whole game, for handing on
 This document is everything needed to carry on building **Fishing Island**, a 3D fishing game that runs in a web browser. It holds a guide (this page), the design documents, and every source file of the game, each one whole under the path it lives at. The same files, ready to build, are in \`fishing-island-source.zip\`, which also holds the built game so you can see it running.
 
 ## What the game is
-You fish from a sandbar island at the mouth of an Amazon-like river, and later from boats. You see fish under the water, aim at one, hold to cast, strike when the float dips, and reel in with a slider without snapping the line. Each catch brings up a card showing the fish as a swimming 3D model with its size class, weight and what it sold for. The rod you hold decides the heaviest fish you can land. Heavier catches earn better boats (on foot, raft, small sailboat, big sailboat), and boats reach new places with bigger fish. There are twenty fish: ten river, ten sea.
+You fish from a beach and from boats, seen from straight above: a sun hat with a rod. The demo opens on a choice of four spots (the beach, a row boat on the river, a sailboat, a yacht), each with its own rod, fish and weights, and nothing to earn. Each spot is a water many casts across: you walk the sand or steer the boat to find fish, press and pull back to cast to one you can see, strike when the float dips, and fight it in with a slider without breaking the line or losing all of it. The landing is the one moment seen through the angler's own eyes: gloved hands, the rod, the fish drawn in and lifted by the jaw. Then a card shows the fish as a swimming 3D model with its size class and weight. The full game's rules (the first fish of a kind is always its Baby, the rod decides the heaviest fish you can land, heavier catches earn better boats, fish are sold for money to buy rods) are in the code and tested, but set aside while a spot is fished.
 
 ## Who it is for, and his standing rules
 The owner designs the game and does not write code. He made a reference picture of every fish at every size. His rules:
@@ -88,25 +88,25 @@ The owner designs the game and does not write code. He made a reference picture 
 - Explain things to him in plain language, and say plainly what was tested and what was not.
 
 ## What works today
-- **Three places are play-tested** by a scripted player (keyboard, mouse and touch): the home island on foot, the main river channel from the raft, the far lake from the small sailboat.
-- **Six fish are modelled**: Sunspot Peacock Bass, Gilded River Dorado, Crimsonscale Arapaima, Greyghost Bonefish, Inkline Snook, Silverking Tarpon. A place opens in the game once at least one of its fish is modelled.
-- **Casting, striking, the reel-slider fight, the catch card, selling, buying rods, earning boats, travelling, the journal, sounds, saving** all work.
-- The rules have 60 automatic checks (\`npm test\`), all passing.
+- **All four spots are play-tested** by a scripted player with keyboard, mouse and touch, landing a fish at each with no errors. See \`docs/SESSION-HANDOFF.md\` for exactly what was and was not checked.
+- **All twenty fish are in the game.** Six are built in code: Sunspot Peacock Bass, Gilded River Dorado, Crimsonscale Arapaima, Greyghost Bonefish, Inkline Snook, Silverking Tarpon. The other fourteen are "picture fish": the owner's painting given thickness (\`src/fish/picture.ts\`).
+- **Moving about a map, fish in schools and haunts that scare and stay wary, casting, chum, the fight (runs, lunges, a moment's grace at breaking strain, being spooled), the catch close-up, the catch card, the journal, sounds, saving** all work.
+- The rules have 77 automatic checks (\`npm test\`), all passing.
 
 ## What is not done
-- **Fourteen fish**: Mirrorback Arowana, Saberfang Payara, Moonspeck River Ray, Copperjaw Wolffish, Blackwater Tambaqui, Tigerstripe Shovelnose, Embertail Catfish, Brassflank Jack, Greengold Mahi, Daggerjaw Barracuda, Stormsail Sailfish, Boulderback Grouper, Cobaltback Marlin, Brackwater Bull Shark. The fish builder can already do teeth, fangs, whiskers, see-through fins and spines; a bill (sailfish, marlin) and the ray's flat body need a little more.
-- **The Tarpon's head** lacks the big upturned mouth of the owner's picture.
-- **The big sailboat** (the game shows the small one in its place), building the raft piece by piece, and the shark as a hazard.
-- **Everything in \`docs/IDEAS.md\`**: bait, one to four lines, each species fighting its own way, time of day, buyers' orders.
+**\`docs/WORK-LIST.md\` (in Part 1) is the full list of everything known that can be worked on**, by area, with rough sizes and what needs the owner's decision. In short:
+- **Nobody has played this build by hand**, on a real phone, or heard its sounds. Every number in the fight and the map is a first setting.
+- **Fourteen fish** are still to be built in code. The fish builder still lacks see-through fins, separate spines, an open mouth with teeth, whiskers and a builder for the ray.
+- **Signs on the water** (birds, bait shoals), moving with a fish on, fish that fight visibly their own way, bait, extra lines, time of day, buyers' orders, and bringing the earning rules back: none started.
+- **The big sailboat**, building the raft piece by piece, and the shark as a hazard.
 - **Prices and how rods are earned** are starting values the owner has not confirmed.
-- **Never tested**: a real person playing, a real phone, real graphics hardware. Fish are hard to see in the dark river and lake water.
 
 ## How it is put together
 - **Language and tools**: TypeScript, three.js 0.186 for the 3D, esbuild to bundle, vitest for the checks.
   - \`npm install\` once (it needs the internet).
   - \`npm run typecheck\`, \`npm test\`, \`npm run build\`. The build writes \`dist/fishing-island.html\`, the whole game in one file; open it in a browser.
 - **The rules know nothing about drawing.** \`src/game/session.ts\` is a complete fishing session as plain data and one step function. \`src/main.ts\` feeds it input and draws what it says. Change a rule in \`src/game/\` and its test; change a look everywhere else.
-- **Two maps.** The rules use a flat map in metres from the angler: \`x\` to the right, \`y\` straight out over the water, \`depth\` under the surface. The 3D world has \`y\` up, the water at height 0, and the angler at the origin facing \`-z\`. So a fish at (x, y, depth) is drawn at (x, water height - depth, -y).
+- **Two maps.** The rules use a flat map in metres for each spot: \`x\` to the right, \`y\` out over the water, \`depth\` under the surface. The angler is at \`session.at\` on it and moves; fish, schools and structure are all in the same map. The 3D world has \`y\` up and the water at height 0, and draws one rule metre as \`VIEW\` world metres (a different scale at each spot, so the view stands higher further out). A place (x, y) of the rules is drawn at (x * VIEW, height, -y * VIEW): \`sx\` and \`sz\` in \`src/main.ts\`.
 - **A fish model** has its head along \`+x\` and its back along \`+y\`, in real metres. Each fish has two builds: \`'hero'\` for the catch card (about 18,000 triangles) and \`'swim'\` for the water (about 2,000). Size class ids are \`baby\`, \`adult\`, \`medium\`, \`large\`, \`massive\`, \`supermassive\`; a species uses three or five of them.
 - **Adding a fish**: write \`src/fish/species/<id>.ts\` following \`bass.ts\`, add it to \`species/index.ts\`. The id must match the roster in \`src/game/catch.ts\`. The game picks it up by itself.
 - **Reading the code**: every file starts with a note saying what it is for and where it came from. \`CLAUDE.md\` (first in Part 1) is the map of the folders.
