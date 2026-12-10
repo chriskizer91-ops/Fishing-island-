@@ -34,18 +34,29 @@ export function castLanding(power: number, aim: number): { x: number; y: number 
 
 export type CastOutcome = 'spooked' | 'interested' | 'nothing';
 
+/**
+ * How far off a float seems to a fish (m). A fish sees what is ahead of it best: a float in its path counts as
+ * nearer than it is, one behind its tail as further. So lead a cruising fish: cast where it is going, not where
+ * it has been. (`heading` in radians, 0 = toward +x, turning toward +y; without one, the plain distance.)
+ */
+export function seenFrom(f: { x: number; y: number; heading?: number }, x: number, y: number): number {
+  const dx = x - f.x, dy = y - f.y, d = Math.hypot(dx, dy);
+  if (f.heading === undefined || d < 1e-6) return d;
+  const ahead = (dx * Math.cos(f.heading) + dy * Math.sin(f.heading)) / d;
+  return d * (1.2 - 0.4 * ahead);
+}
+
 /** What the fish make of a float landing at (x, y): the nearest one is scared off, comes to look, or nothing notices. */
-export function judgeCast<T extends { x: number; y: number }>(x: number, y: number, fishes: T[]): { what: CastOutcome; fish: T | null } {
-  let best: T | null = null;
-  let bestD = Infinity;
+export function judgeCast<T extends { x: number; y: number; heading?: number }>(x: number, y: number, fishes: T[]): { what: CastOutcome; fish: T | null } {
+  let near: T | null = null, nearD = Infinity;
+  let best: T | null = null, bestD = Infinity;
   for (const f of fishes) {
     const d = Math.hypot(f.x - x, f.y - y);
-    if (d < bestD) {
-      bestD = d;
-      best = f;
-    }
+    if (d < nearD) { nearD = d; near = f; }
+    const seen = seenFrom(f, x, y);
+    if (seen < bestD) { bestD = seen; best = f; }
   }
-  if (best && bestD < CAST.spook) return { what: 'spooked', fish: best };
+  if (near && nearD < CAST.spook) return { what: 'spooked', fish: near };
   if (best && bestD < CAST.notice) return { what: 'interested', fish: best };
   return { what: 'nothing', fish: null };
 }

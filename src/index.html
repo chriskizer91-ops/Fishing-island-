@@ -67,6 +67,8 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #chum { font: 700 16px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); background: var(--panel-solid); border: 2px solid var(--sea); border-radius: 10px; min-height: 62px; width: 92px; padding: 0 6px; cursor: pointer; pointer-events: auto; touch-action: none; }
 #chum[disabled] { opacity: 0.55; cursor: default; }
 #chum.off { display: none; }
+#map { position: absolute; left: 12px; bottom: 92px; width: 132px; height: 132px; pointer-events: none; }
+#map.off { display: none; }
 .sheet { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 26, 40, 0.35); }
 .sheet.on { display: flex; }
 .card { background: var(--panel-solid); border: 1px solid var(--panel-2); border-radius: 14px; width: min(560px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); }
@@ -96,7 +98,7 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0a3554; font: 700 26px var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
 #loading.off { display: none; }
 @media (max-width: 760px) { #mid { top: 122px; } }
-@media (max-width: 520px) { #msg { font-size: 23px; } #act { width: 108px; font-size: 18px; } #mid { top: 132px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
+@media (max-width: 520px) { #map { width: 96px; height: 96px; } #msg { font-size: 23px; } #act { width: 108px; font-size: 18px; } #mid { top: 132px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
 </style>
 </head>
 <body>
@@ -114,6 +116,7 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
   <div id="strain"><div id="bar"><div id="mark"></div></div><div class="ends"><span>Line strain</span><span id="lineOut"></span></div></div>
   <div id="msg"></div>
 </div>
+<canvas id="map" aria-label="Chart of this water: where you are, and the rocks, weed and reefs"></canvas>
 <div class="hud" id="bottom">
   <div class="reel">
     <div id="slider" role="slider" tabindex="0" aria-label="Reel speed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"><div id="fill"></div><div id="thumb"></div></div>

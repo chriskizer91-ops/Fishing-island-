@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { OZ, type Rng, type SpeciesId } from '../src/game/catch';
 import { CAST, castDistance } from '../src/game/cast';
 import { ROD_PRICE } from '../src/game/money';
-import { NO_INPUT, boatNow, buyRod, canGo, newSave, newSession, stepSession, travel, type GameEvent, type Input, type Session, type Swimmer } from '../src/game/session';
+import { FLOAT_WAIT, NO_INPUT, atEdge, boatNow, buyRod, canGo, goTrip, newSave, newSession, stepSession, travel, type GameEvent, type Input, type Session, type Swimmer } from '../src/game/session';
+import { WAYS, trip } from '../src/game/trips';
 
 function seeded(seed: number): Rng {
   let a = seed >>> 0;
@@ -25,10 +26,11 @@ function castAt(s: Session, w: Swimmer, rng: Rng, off = 4, strike = true): GameE
   if (s.phase === 'card' || s.phase === 'lost') { for (let i = 0; i < 60; i++) step({}); step({ press: true }); }
   expect(s.phase).toBe('aim');
   // hold the fish still, so the script does not have to lead a moving target
+  w.group = null;
   w.home = { x: w.x, y: w.y };
   w.wander.ax = w.wander.ay = 0;
   const phase = (): string => s.phase;
-  const tx = w.x + off, ty = w.y;
+  const tx = w.x + off - s.at.x, ty = w.y - s.at.y;
   const d = Math.hypot(tx, ty);
   step({ aimTo: Math.atan2(tx, ty), press: true });
   let n = 0;
@@ -51,7 +53,7 @@ function castAt(s: Session, w: Swimmer, rng: Rng, off = 4, strike = true): GameE
   }
   return all;
 }
-const nearest = (s: Session): Swimmer => [...s.swimmers].filter((w) => w.mode === 'wander').sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+const nearest = (s: Session): Swimmer => [...s.swimmers].filter((w) => w.mode === 'wander' && w.wary <= 0).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
 
 describe('a fishing session', () => {
   it('starts on the home island with eight fish in reach, all Babies', () => {
@@ -84,10 +86,17 @@ describe('a fishing session', () => {
   it('scares a fish the float lands on, and loses a bite that is not struck', () => {
     const rng = seeded(3);
     const s = newSession(newSave(), rng, demo);
-    castAt(s, nearest(s), rng, 0.5);
-    expect(s.phase).toBe('lost');
-    expect(s.lost!.why).toBe('spooked');
+    // the float lands on a fish: it bolts and is wary for a while, and the float is wound in with no more said
+    const scared = nearest(s);
+    expect(castAt(s, scared, rng, 0.5)).toContain('spooked');
+    expect(s.phase).toBe('aim');
+    expect(scared.mode).toBe('flee');
+    expect(scared.wary).toBeGreaterThan(5);
+    for (let i = 0; i < 60 * 3; i++) stepSession(s, DT, NO_INPUT, rng);
+    expect(scared.mode).toBe('wander');
+    expect(s.swimmers).toContain(scared);
     castAt(s, nearest(s), rng, 4, false);
+    expect(s.phase).toBe('lost');
     expect(s.lost!.why).toBe('missed');
     expect(s.save.journal.species.bass).toBeUndefined();
     expect(s.save.money).toBe(0);
@@ -203,8 +212,205 @@ describe("the demo's four trips", () => {
     expect(goTrip(s, 'yacht', Math.random)).toBe(true);
     expect(save.rod).toBe('chair');
     expect(save.place).toBe('bluewater');
-    expect(s.swimmers.length).toBe(6);
+    expect(s.swimmers.length).toBe(trip('yacht').count);
     for (const w of s.swimmers) expect(w.fish.oz).toBeGreaterThanOrEqual(220 * 16);
+  });
+});
+
+describe('a bigger water to explore', () => {
+  const run = (s: Session, seconds: number, input: Partial<Input> = {}, rng: Rng = Math.random): GameEvent[] => {
+    const all: GameEvent[] = [];
+    for (let i = 0; i < seconds * 20; i++) all.push(...stepSession(s, 0.05, { ...NO_INPUT, ...input }, rng));
+    return all;
+  };
+  const start = (id: 'beach' | 'rowboat' | 'sailboat' | 'yacht', rng: Rng, shore: Session['shore'] = null): Session => {
+    const s = newSession(newSave(), rng);
+    goTrip(s, id, rng, shore);
+    return s;
+  };
+
+  it('on foot you walk the line of the beach, as far as its ends and no further', () => {
+    const shore = (x: number): number => -x * x / 2000;
+    const s = start('beach', seeded(21), shore);
+    expect(Math.hypot(s.at.x, s.at.y)).toBe(0);
+    run(s, 3, { move: { x: 1, y: 1 } });
+    expect(s.at.x).toBeGreaterThan(20);
+    expect(s.at.y).toBeCloseTo(shore(s.at.x), 5);
+    run(s, 60, { move: { x: 1, y: 0 } });
+    expect(s.at.x).toBe(trip('beach').roam.x1);
+    expect(atEdge(s)).toBe(true);
+    // the aim keeps to the arc out from the beach
+    run(s, 0.1, { aimTo: 3 });
+    expect(s.aim).toBe(CAST.maxAim);
+  });
+
+  it('a boat goes where it is steered, turns its bow that way, glides on, and stops at the edge of its water', () => {
+    const s = start('rowboat', seeded(22));
+    run(s, 4, { move: { x: 0, y: 1 } });
+    expect(s.at.y).toBeGreaterThan(25);
+    expect(Math.abs(s.at.x)).toBeLessThan(0.001);
+    expect(Math.abs(s.heading)).toBeLessThan(0.1);
+    const y = s.at.y;
+    run(s, 2);
+    expect(s.at.y).toBeGreaterThan(y + 1);
+    run(s, 6);
+    expect(Math.hypot(s.vel.x, s.vel.y)).toBe(0);
+    run(s, 90, { move: { x: -1, y: 0 } });
+    expect(s.at.x).toBe(trip('rowboat').roam.x0);
+    expect(atEdge(s)).toBe(true);
+    // from a boat he can cast all the way round
+    run(s, 0.1, { aimTo: 3 });
+    expect(s.aim).toBeCloseTo(3, 5);
+  });
+
+  it('a tap on the water takes him there, and a cast is made from where he now is', () => {
+    const s = start('sailboat', seeded(23));
+    run(s, 0.05, { goTo: { x: 60, y: -40 } });
+    run(s, 30);
+    expect(Math.hypot(s.at.x - 60, s.at.y + 40)).toBeLessThan(4);
+    expect(s.dest).toBeNull();
+    run(s, 0.05, { cast: { power: 0.5, aim: Math.PI } });
+    expect(s.land.x).toBeCloseTo(s.at.x, 3);
+    expect(s.land.y).toBeCloseTo(s.at.y - castDistance(0.5), 3);
+  });
+
+  it('the fish are spread over the whole water in the groups they live in, the small near the start and the big far out', () => {
+    for (const id of ['beach', 'rowboat', 'sailboat', 'yacht'] as const) {
+      const rng = seeded(30 + id.length), t = trip(id);
+      const s = start(id, rng);
+      expect(s.swimmers).toHaveLength(t.count);
+      for (const sp of t.fish) expect(s.swimmers.some((w) => w.fish.species === sp)).toBe(true);
+      for (const w of s.swimmers) {
+        expect(w.x).toBeGreaterThanOrEqual(t.water.x0);
+        expect(w.x).toBeLessThanOrEqual(t.water.x1);
+        expect(w.y).toBeGreaterThanOrEqual(t.water.y0);
+        expect(w.y).toBeLessThanOrEqual(t.water.y1);
+        expect(w.group).not.toBeNull();
+      }
+      // something within a cast or two of the start, and most of the fish further off than a single cast
+      const near = (r: number): number => s.swimmers.filter((w) => Math.hypot(w.x, w.y) < r).length;
+      expect(near(75)).toBeGreaterThanOrEqual(1);
+      expect(near(CAST.far)).toBeLessThan(t.count / 2);
+      // the heavier half of the fish lives further out than the lighter half
+      const by = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz);
+      const far = (ws: Swimmer[]): number => ws.reduce((n, w) => n + Math.hypot(w.x, id === 'beach' ? w.y * 2 : w.y), 0) / ws.length;
+      expect(far(by.slice(by.length / 2))).toBeGreaterThan(far(by.slice(0, by.length / 2)));
+      // schooling fish are in schools; fish of cover are alone
+      const sizes = s.groups.map((g) => s.swimmers.filter((w) => w.group === g));
+      expect(sizes.some((m) => m.length >= 3 && WAYS[m[0].fish.species].habit === 'school')).toBe(true);
+      for (const m of sizes) if (WAYS[m[0].fish.species].habit === 'ambush' || WAYS[m[0].fish.species].habit === 'bottom') expect(m).toHaveLength(1);
+    }
+  });
+
+  it('a school travels together, and every fish keeps to the water', () => {
+    const rng = seeded(41);
+    const s = start('beach', rng, () => 0);
+    const school = s.groups.map((g) => s.swimmers.filter((w) => w.group === g)).find((m) => m.length >= 3)!;
+    const from = { x: school[0].group!.x, y: school[0].group!.y };
+    let moved = 0;
+    for (let k = 0; k < 40; k++) {
+      run(s, 3, {}, rng);
+      const g = school[0].group!;
+      moved = Math.max(moved, Math.hypot(g.x - from.x, g.y - from.y));
+      for (const w of school) expect(Math.hypot(w.x - g.x, w.y - g.y)).toBeLessThan(26);
+      for (const w of s.swimmers) {
+        expect(w.y).toBeGreaterThanOrEqual(5.9);
+        expect(Math.abs(w.x)).toBeLessThanOrEqual(-trip('beach').water.x0);
+      }
+    }
+    expect(moved).toBeGreaterThan(10);
+  });
+
+  it('a boat driven over fish scares them off, school and all; they come back wary and take no bait for a while', () => {
+    const rng = seeded(42);
+    const s = start('rowboat', rng);
+    const school = s.groups.map((g) => s.swimmers.filter((w) => w.group === g)).find((m) => m.length >= 3)!;
+    const g = school[0].group!;
+    // drive straight at them
+    let scared = false;
+    for (let i = 0; i < 20 * 60 && !scared; i++) {
+      const dx = g.x - s.at.x, dy = g.y - s.at.y, d = Math.hypot(dx, dy);
+      stepSession(s, 0.05, { ...NO_INPUT, move: { x: dx / d, y: dy / d } }, rng);
+      scared = school.some((w) => w.mode === 'flee');
+    }
+    expect(scared).toBe(true);
+    run(s, 3, {}, rng);
+    for (const w of school.filter((w) => w.wary > 0)) expect(w.mode).toBe('wander');
+    expect(school.filter((w) => w.wary > 0).length).toBeGreaterThanOrEqual(1);
+    expect(s.swimmers).toHaveLength(trip('rowboat').count);
+    // a float beside a wary fish is left alone
+    const w = school.find((x) => x.wary > 0)!;
+    w.wary = 30;
+    w.group = null;
+    w.home = { x: w.x, y: w.y };
+    w.wander.ax = w.wander.ay = 0;
+    s.swimmers = [w];
+    s.vel = { x: 0, y: 0 };
+    s.at = { x: w.x, y: w.y - 30 };
+    run(s, 0.05, { cast: { power: (30 - 4 - CAST.near) / (CAST.far - CAST.near), aim: 0 } }, rng);
+    expect(run(s, 4, {}, rng)).not.toContain('noticed');
+  });
+
+  it('a float left lying is taken by a fish that comes by, is wound in when asked, and otherwise comes back after a while', () => {
+    const rng = seeded(43);
+    const s = start('rowboat', rng);
+    const w = s.swimmers[0];
+    w.group = null;
+    w.wander.ax = w.wander.ay = 0;
+    s.swimmers = [w];
+    // nothing near: it lies there until he winds it in
+    w.x = w.home.x = 100; w.y = w.home.y = 100;
+    run(s, 0.05, { cast: { power: 0.4, aim: 0 } }, rng);
+    run(s, 3, {}, rng);
+    expect(s.phase).toBe('wait');
+    expect(run(s, 0.05, { press: true }, rng)).toContain('reeledIn');
+    expect(s.phase).toBe('aim');
+    // left alone, it comes back by itself
+    run(s, 0.05, { cast: { power: 0.4, aim: 0 } }, rng);
+    expect(run(s, FLOAT_WAIT + 3, {}, rng)).toContain('nothing');
+    expect(s.phase).toBe('aim');
+    // a fish whose rounds bring it past takes it
+    run(s, 0.05, { cast: { power: 0.4, aim: 0 } }, rng);
+    run(s, 2.5, {}, rng);
+    expect(s.phase).toBe('wait');
+    w.home = { x: s.land.x + 3, y: s.land.y };
+    w.x = s.land.x + 13; w.y = s.land.y;
+    w.heading = 0;
+    expect(run(s, 9, {}, rng)).toContain('noticed');
+  });
+
+  it('a fish sees a float ahead of it from further off than one behind its tail', async () => {
+    const { seenFrom, judgeCast } = await import('../src/game/cast');
+    const fish = { x: 0, y: 0, heading: 0 };
+    expect(seenFrom(fish, 10, 0)).toBeLessThan(seenFrom(fish, 0, 10));
+    expect(seenFrom(fish, 0, 10)).toBeLessThan(seenFrom(fish, -10, 0));
+    expect(judgeCast(10.5, 0, [fish]).what).toBe('interested');
+    expect(judgeCast(-10.5, 0, [fish]).what).toBe('nothing');
+    expect(judgeCast(-1, 0, [fish]).what).toBe('spooked');
+  });
+
+  it('a fish landed or lost for good is replaced somewhere out of sight, so the water never empties', () => {
+    const rng = seeded(44);
+    const s = start('beach', rng, () => 0);
+    const count = trip('beach').count;
+    for (let n = 0; n < 6; n++) {
+      const w = [...s.swimmers].filter((x) => x.mode === 'wander').sort((a, b) => Math.hypot(a.x - s.at.x, a.y - s.at.y) - Math.hypot(b.x - s.at.x, b.y - s.at.y))[0];
+      // (walk to within a cast of it first)
+      while (Math.abs(w.x - s.at.x) > 15) run(s, 0.05, { move: { x: Math.sign(w.x - s.at.x), y: 0 } }, rng);
+      run(s, 0.5, {}, rng);
+      castAt(s, w, rng);
+      if (s.phase !== 'card' && s.phase !== 'lost') continue;
+      const kind = w.fish.species;
+      run(s, 1.5, {}, rng);
+      run(s, 0.05, { press: true }, rng);
+      expect(s.phase).toBe('aim');
+      expect(s.swimmers).toHaveLength(count);
+      expect(s.swimmers).not.toContain(w);
+      const fresh = s.swimmers[s.swimmers.length - 1];
+      expect(fresh.fish.species).toBe(kind);
+      expect(Math.hypot(fresh.x - s.at.x, fresh.y - s.at.y)).toBeGreaterThan(55);
+      for (const g of s.groups) expect(s.swimmers.some((x) => x.group === g)).toBe(true);
+    }
   });
 });
 

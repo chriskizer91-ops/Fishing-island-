@@ -83,6 +83,21 @@ function homeInside(x: number, z: number): number {
   }
 }
 
+/**
+ * Where the water's edge of the island's front beach is at `x` (its z), or null beyond the ends of the island.
+ * The angler walks this line.
+ */
+export function homeShoreZ(x: number): number | null {
+  let inside = HOME.cz - 0.0075 * x * x, outside = inside - 60;
+  if (homeInside(x, inside) <= 0) return null;
+  for (let i = 0; i < 28; i++) {
+    const mid = (inside + outside) / 2;
+    if (homeInside(x, mid) > 0) inside = mid;
+    else outside = mid;
+  }
+  return (inside + outside) / 2;
+}
+
 const dunes = new Noise2D(31);
 
 /** Height of the island and the sea floor round it (metres; the water is at 0). */

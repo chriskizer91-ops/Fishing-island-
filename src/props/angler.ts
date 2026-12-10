@@ -369,7 +369,8 @@ export function createAngler(figure: 'man' | 'hat' = 'man'): Angler {
       const k = 1 - Math.exp(-rate * dt);
       for (const key of KEYS) now[key] += (want[key] - now[key]) * k;
       strainNow += (strain - strainNow) * (1 - Math.exp(-14 * dt));
-      aimNow += (aim - aimNow) * (1 - Math.exp(-16 * dt));
+      // (the short way round: from a boat he can aim anywhere)
+      aimNow += Math.atan2(Math.sin(aim - aimNow), Math.cos(aim - aimNow)) * (1 - Math.exp(-16 * dt));
       turn.rotation.y = -aimNow;
       pump(dt);
     },

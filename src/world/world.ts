@@ -37,6 +37,8 @@ export interface World {
   readonly scene: THREE.Scene;
   setPlace(place: PlaceId): void;
   setTimeOfDay(hours: number): void;
+  /** Where the player is looking (x, z): the sun's shadows are worked out for the ground round there. */
+  setFocus(x: number, z: number): void;
   /** Advance waves, sky and anything alive. */
   update(dt: number): void;
   /** Height of the water surface at (x, z) right now, so floats and boats can ride it. */
@@ -166,6 +168,7 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
 
   let time = 0;
   let hour = 10.5;
+  let focusX = 0, focusZ = 0;
   let skyLitAtHour = -99;
   let skyMirrorAt = -99;
 
@@ -173,7 +176,7 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
     const light = applyDaylight(hour, look.haze, skyState, sun, hemi, fog);
     ocean.setLight(light.daylight, light.night, light.fogDensity);
     // The sun stands off along its direction and looks back at the play area.
-    sun.target.position.set(0, 0, look.shadowZ);
+    sun.target.position.set(focusX, 0, focusZ + look.shadowZ);
     sun.position.copy(sun.target.position).addScaledVector(skyState.sunDir, 70);
     const sc = sun.shadow.camera;
     if (sc.right !== look.shadowSpan) {
@@ -219,6 +222,15 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
     setTimeOfDay(hours: number) {
       hour = ((hours % 24) + 24) % 24;
       relight();
+    },
+    setFocus(x: number, z: number) {
+      // (in whole steps, so the shadows do not shimmer as the view glides)
+      const fx = Math.round(x / 2) * 2, fz = Math.round(z / 2) * 2;
+      if (fx === focusX && fz === focusZ) return;
+      focusX = fx;
+      focusZ = fz;
+      sun.target.position.set(focusX, 0, focusZ + look.shadowZ);
+      sun.position.copy(sun.target.position).addScaledVector(skyState.sunDir, 70);
     },
     update(dt: number) {
       time += dt;

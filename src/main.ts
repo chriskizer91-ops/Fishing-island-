@@ -11,10 +11,10 @@
  * and looks down at it thrashing at his feet, until it is lifted out.
  */
 import * as THREE from 'three';
-import { CAST, castLanding, judgeCast } from './game/cast';
+import { CAST, judgeCast } from './game/cast';
 import { disposeFish, fishLength, fishModel, prepareFish, wiggle } from './view/models';
 import { place } from './game/places';
-import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
+import { CHUM, NO_INPUT, atEdge, buyRod, castSpot, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
 import { trip, type TripId } from './game/trips';
 import { createAngler, createFloat, createLine, createRowBoat, createSailboat, createYacht, type Boat } from './props';
 import { createCatchRail, createHand, createShoal } from './props/closeup';
@@ -23,6 +23,7 @@ import { Hud, type Tone } from './ui/hud';
 import { CardView } from './view/card';
 import { SwimmerViews, classId, hasModel, realLength, topLength } from './view/swimmers';
 import { buildStructure, type StructureView } from './view/structure';
+import { homeShoreZ } from './world/land';
 import { createWorld } from './world/world';
 import { Sounds } from './audio/sounds';
 
@@ -76,12 +77,33 @@ const closeCam = new THREE.PerspectiveCamera(60, 1, 0.05, 4000);
 const sx = (x: number): number => x * VIEW;
 const sz = (y: number): number => -y * VIEW;
 
+/**
+ * The line of the water's edge for a trip on foot, in the rules' metres: how far out the angler stands at each place
+ * along the beach (0 where the trip starts). Null for a trip in a boat.
+ */
+function shoreFor(id: TripId): ((x: number) => number) | null {
+  if (trip(id).kind !== 'shore') return null;
+  const view = 0.25 * HEIGHT[id];
+  // (worked out once, a metre apart, and read off between)
+  const x0 = -200, n = 401, table = new Float32Array(n);
+  let last = 0;
+  for (let i = 0; i < n; i++) {
+    const z = homeShoreZ(Math.max(-33, Math.min(33, (x0 + i) * view)));
+    if (z !== null) last = -(z + 1.3) / view;
+    table[i] = last;
+  }
+  return (x) => {
+    const f = Math.max(0, Math.min(n - 1.001, x - x0)), i = Math.floor(f);
+    return table[i] + (table[i + 1] - table[i]) * (f - i);
+  };
+}
+
 const save = loadSave();
 // the demo is its four trips: until one is chosen, the beach is behind the choice
 const chosen = !!save.trip;
 if (save.trip) { save.place = trip(save.trip).place; save.rod = trip(save.trip).rod; }
 else { save.trip = 'beach'; save.place = trip('beach').place; save.rod = trip('beach').rod; }
-const session: Session = newSession(save, Math.random, hasModel);
+const session: Session = newSession(save, Math.random, hasModel, shoreFor(save.trip));
 if (!chosen) delete save.trip;
 
 const angler = createAngler('hat');
@@ -139,8 +161,8 @@ function marks(s: Session): void {
   let chosen: unknown = null;
   const p = castPreview();
   if (p) {
-    const l = castLanding(p.power, p.aim);
-    const j = judgeCast(l.x, l.y, s.swimmers);
+    const l = castSpot(s, p.power, p.aim);
+    const j = judgeCast(l.x, l.y, s.swimmers.filter((w) => w.mode === 'wander' && w.wary <= 0));
     if (j.what === 'interested') chosen = j.fish;
   }
   for (let i = 0; i < Math.max(markPool.length, s.swimmers.length); i++) {
@@ -179,13 +201,13 @@ const hud = new Hud(
     },
     close: () => undefined,
     trip: (id) => {
-      if (goTrip(session, id as TripId, Math.random)) arrive();
+      if (goTrip(session, id as TripId, Math.random, shoreFor(id as TripId))) arrive();
     },
     skipAhead: () => undefined,
     startOver: () => {
       const now = save.trip ?? 'beach';
       Object.assign(save, newSave());
-      goTrip(session, now, Math.random);
+      goTrip(session, now, Math.random, shoreFor(now));
       arrive();
     },
   },
@@ -223,6 +245,11 @@ function arrive(): void {
     world.scene.add(view.group);
     structures.push({ view, x, z });
   });
+  camAt.set(sx(session.at.x), 0, sz(session.at.y));
+  yaw = 0;
+  moved = 0;
+  inSight.clear();
+  drawMap();
   angler.setRod(save.rod);
   swimmers.clear();
   hud.card(null);
@@ -235,32 +262,43 @@ function arrive(): void {
 // ---------------------------------------------------------------------------
 // The player's hands: mouse or touch on the water, the slider, one button, the keyboard
 // ---------------------------------------------------------------------------
-const keys = { left: false, right: false };
+const keys = { left: false, right: false, up: false, down: false, aimLeft: false, aimRight: false };
 let held = false, pressed = false, released = false;
 let aimTo: number | null = null, reelTo: number | null = null;
+let goTo: { x: number; y: number } | null = null;
 const ray = new THREE.Raycaster();
 const water = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const hit = new THREE.Vector3();
 function down(): void { if (!held) pressed = true; held = true; hud.action.classList.add('down'); }
 function up(): void { if (held) released = true; held = false; hud.action.classList.remove('down'); }
-/** Where on the water a pointer is, or null if it is not over the water in front of the angler. */
+/** Whether this trip is fished on foot (he walks the water's edge and casts out from it) or from a boat (he goes where he likes and casts all round). */
+const onFoot = (): boolean => trip(save.trip ?? 'beach').kind === 'shore';
+/** An aim he can cast along: on foot, within the cast's arc out from the beach. */
+const fixAim = (a: number): number => (onFoot() ? Math.max(-CAST.maxAim, Math.min(CAST.maxAim, a)) : a);
+/** Where on the water a pointer is, or null if it is not over the water. */
 function onWater(e: PointerEvent): THREE.Vector3 | null {
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
   return ray.ray.intersectPlane(water, hit);
 }
+/** Whether a place on the water is too near the angler (or, on foot, behind him) to aim at: a press there is on the hat. */
+function onHat(at: THREE.Vector3): boolean {
+  const dx = at.x - sx(session.at.x), dz = at.z - sz(session.at.y);
+  return Math.hypot(dx, dz) < 1.3 * ANGLER_SIZE || (onFoot() && dz > -1);
+}
 function aimAt(e: PointerEvent): void {
   const at = onWater(e);
-  if (!at || at.z > -1) return;
-  aimTo = Math.max(-CAST.maxAim, Math.min(CAST.maxAim, Math.atan2(at.x, -at.z)));
+  if (!at || onHat(at)) return;
+  aimTo = fixAim(Math.atan2(at.x - sx(session.at.x), -(at.z - sz(session.at.y))));
 }
 
 /**
  * The cast with a pointer: press, pull back, let go (or flick forward). How far you pull is how far the rod is
  * drawn back and how far the cast will go; a ring on the water shows where it will land. Press out on the water
  * to cast along that line, or press on the hat and pull like a catapult: the cast goes the opposite way.
+ * A press let go without pulling is not a cast: it is "go there", and he walks or steers to that place.
  */
-interface Pull { x0: number; y0: number; aim: number; power: number; sling: boolean }
+interface Pull { x0: number; y0: number; aim: number; power: number; sling: boolean; to: { x: number; y: number } | null }
 let pull: Pull | null = null;
 let castNow: { power: number; aim: number } | null = null;
 let nudge = 0; // seconds left to show "pull back, then let go"
@@ -268,9 +306,9 @@ let nudge = 0; // seconds left to show "pull back, then let go"
 const pullFull = (): number => Math.max(110, Math.min(230, canvas.clientHeight * 0.24));
 function pullStart(e: PointerEvent): void {
   const at = onWater(e);
-  const sling = !at || Math.hypot(at.x, at.z) < 1.3 * ANGLER_SIZE || at.z > -1;
+  const sling = !at || onHat(at);
   if (!sling) aimAt(e);
-  pull = { x0: e.clientX, y0: e.clientY, aim: sling ? session.aim : aimTo ?? session.aim, power: 0, sling };
+  pull = { x0: e.clientX, y0: e.clientY, aim: sling ? session.aim : aimTo ?? session.aim, power: 0, sling, to: at && !sling ? { x: at.x / VIEW, y: -at.z / VIEW } : null };
 }
 function pullMove(e: PointerEvent): void {
   if (!pull) return;
@@ -279,11 +317,12 @@ function pullMove(e: PointerEvent): void {
   // the first few dots of movement are a tap, not a pull
   pull.power = Math.max(0, Math.min(1, (far - 10) / (pullFull() - 10)));
   // the catapult: the cast goes the opposite way to the pull (pulling down the screen sends it straight out)
-  if (pull.sling && far > 12) pull.aim = Math.max(-CAST.maxAim, Math.min(CAST.maxAim, Math.atan2(-dx, Math.max(1, dy))));
+  if (pull.sling && far > 12) pull.aim = fixAim(Math.atan2(-dx, onFoot() ? Math.max(1, dy) : dy));
 }
 function pullEnd(): void {
   if (!pull) return;
   if (pull.power > 0) castNow = { power: pull.power, aim: pull.aim };
+  else if (pull.to) goTo = pull.to;
   else nudge = 2.5;
   pull = null;
 }
@@ -333,15 +372,23 @@ addEventListener('keydown', (e) => {
   if (hud.busy) { if (e.code === 'Escape') hud.closePanel(); return; }
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) { if (session.phase === 'fight' && !landing) reelTo = 0; else down(); } }
   else if (e.code === 'KeyC') chumNow = true;
-  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); keys.left = true; aimTo = null; }
-  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); keys.right = true; aimTo = null; }
-  else if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (session.phase === 'fight') reelTo = 1; }
-  else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); if (session.phase === 'fight') reelTo = 0; }
+  // the arrows (or WASD) walk him along the beach or steer the boat; while a fish is on they work the reel
+  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); keys.left = true; }
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); keys.right = true; }
+  else if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); keys.up = true; if (session.phase === 'fight') reelTo = 1; }
+  else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); keys.down = true; if (session.phase === 'fight') reelTo = 0; }
+  // Q and E swing the aim, for casting with the keys alone
+  else if (e.code === 'KeyQ') { keys.aimLeft = true; aimTo = null; }
+  else if (e.code === 'KeyE') { keys.aimRight = true; aimTo = null; }
 });
 addEventListener('keyup', (e) => {
   if (e.code === 'Space' || e.code === 'Enter') up();
   else if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+  else if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+  else if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+  else if (e.code === 'KeyQ') keys.aimLeft = false;
+  else if (e.code === 'KeyE') keys.aimRight = false;
 });
 // sound may only start from a tap, click or key press
 for (const t of ['pointerdown', 'keydown'] as const) addEventListener(t, () => sounds.start(), { capture: true });
@@ -352,7 +399,7 @@ soundBtn.addEventListener('click', () => {
   soundBtn.setAttribute('aria-pressed', String(sounds.enabled));
   sounds.click();
 });
-addEventListener('blur', () => { up(); released = false; pull = null; keys.left = keys.right = false; });
+addEventListener('blur', () => { up(); released = false; pull = null; keys.left = keys.right = keys.up = keys.down = keys.aimLeft = keys.aimRight = false; });
 
 // ---------------------------------------------------------------------------
 // Chum: a handful thrown on the water along the aim line. It draws the fish near it in and up to the surface.
@@ -431,7 +478,9 @@ for (const o of dressing) {
   world.scene.add(o);
 }
 /** On a boat the catch is seen from just above its side, whichever boat it is: where his feet would be for that. */
-const catchFeet = (feet: number): number => (boat ? world.waterHeight(0, 0) + 0.08 : feet);
+const catchFeet = (feet: number): number => (boat ? world.waterHeight(landX0, landZ0) + 0.08 : feet);
+/** Where on the water he is standing for this catch (he may be anywhere on the map). */
+let landX0 = 0, landZ0 = 0;
 // spray: white drops thrown up by the tail
 const DROPS = 280;
 const dropPos = new Float32Array(DROPS * 3).fill(-999);
@@ -473,20 +522,23 @@ function startLanding(landed: Landed, feet: number): void {
   obj.rotation.order = 'YXZ';
   // (a fish of a few ounces is drawn at least half a metre long here, or it would be a speck in the water)
   const length = Math.max(0.5, realLength(fish));
+  landX0 = sx(session.at.x);
+  landZ0 = sz(session.at.y);
+  const ox = landX0, oz = landZ0;
   const base = catchFeet(feet);
   eyeZ = boat ? -0.1 : 0.5;
-  closeCam.position.set(0, base + 1.62, eyeZ);
+  closeCam.position.set(ox, base + 1.62, oz + eyeZ);
   // where it is brought to: the first water he can see past the side of the boat, or past the sand
   let out: number;
   if (boat) out = -eyeZ + 1.09 + Math.min(0.55, length * 0.22);
   else {
     out = 1.2;
-    while (out < 9 && world.groundHeight(0.2, -out) !== null) out += 0.25;
+    while (out < 9 && world.groundHeight(ox + 0.2, oz - out) !== null) out += 0.25;
     out += 0.35 + Math.min(1.6, length * 0.55);
   }
   landing = {
     t: 0, landed, obj, length, model: fishLength(fish.species, cls),
-    at: new THREE.Vector3(0.15, 0, -out), far: new THREE.Vector3(1.0, 0, -(out + 2.1 + length * 0.7)),
+    at: new THREE.Vector3(ox + 0.15, 0, oz - out), far: new THREE.Vector3(ox + 1.0, 0, oz - (out + 2.1 + length * 0.7)),
     nextSplash: 0, nextRipple: 0, out: false,
   };
   world.scene.add(obj);
@@ -509,10 +561,10 @@ function startLanding(landed: Landed, feet: number): void {
   catchRail.visible = shoal.visible = !!boat;
   if (boat) {
     boat.group.visible = false;
-    shoal.position.set(0, 0, -out - 1.5);
+    shoal.position.set(ox, 0, oz - out - 1.5);
   }
   catchRocks.forEach((r, i) => {
-    const x = ROCKS_AT[i][0], z = -out + ROCKS_AT[i][1];
+    const x = ox + ROCKS_AT[i][0], z = oz - out + ROCKS_AT[i][1];
     r.group.scale.setScalar(boat ? 1 : 0.5);
     r.group.position.set(x, boat ? -1.78 : (world.bottomHeight(x, z) ?? -1.5) - 0.05, z);
   });
@@ -559,12 +611,12 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const heading = 0.5 - (Math.PI / 2 + 0.5) * smooth(0.4, 1.3, t) - (Math.PI / 2) * turn + Math.sin(t * 6.2) * 0.55 * wild;
   const roll = (Math.sin(t * 2.6 + 1) * 1.0 * wild + 0.5 * turn * calm) * (isFlat ? 0.15 : 1);
   const eye = closeCam.position;
-  eye.set(Math.sin(t * 9) * 0.012 * calm, base + 1.62 + Math.sin(t * 7.3) * 0.008 * calm, eyeZ);
+  eye.set(landX0 + Math.sin(t * 9) * 0.012 * calm, base + 1.62 + Math.sin(t * 7.3) * 0.008 * calm, landZ0 + eyeZ);
   // lifted out: held up over the water in front of him, side on, head to the left, back uppermost
   const span = Math.max(0.85, L * 1.15);
   const hy = Math.max(eye.y - 0.3 - span * 0.62, wy + 0.3 + 0.14 * L);
   const hz = eye.z - Math.max(span * 0.78, Math.sqrt(Math.max(0, span * span - (eye.y - hy) * (eye.y - hy))));
-  const hx = 0.08 * span;
+  const hx = landX0 + 0.08 * span;
   l.obj.position.set(wx + (hx - wx) * up, wy - (0.03 + 0.07 * L) * calm + Math.sin(t * 7) * 0.03 * wild + (hy - wy) * up, wz + (hz - wz) * up);
   l.obj.quaternion.setFromEuler(fishTurn.set(roll, heading, 0, 'YXZ'));
   if (up > 0) {
@@ -617,7 +669,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   // his eyes follow the fish
   lookAt.lerp(l.obj.position, t < 0.1 ? 1 : Math.min(1, 6 * dt));
   closeCam.lookAt(lookAt);
-  if (boat) catchRail.position.set(0.4, base + 0.54, eyeZ - 0.5);
+  if (boat) catchRail.position.set(landX0 + 0.4, base + 0.54, landZ0 + eyeZ - 0.5);
   // where its mouth is, and which way is across it
   l.obj.updateWorldMatrix(true, false);
   const m = l.obj.userData.mouth as THREE.Vector3 | undefined;
@@ -684,7 +736,14 @@ new ResizeObserver(fit).observe(canvas);
 
 const tip = new THREE.Vector3(), end = new THREE.Vector3(), tmp = new THREE.Vector3(), castFrom = new THREE.Vector3();
 let time = 0;
-let camHalf = 0, camX = 0;
+// The view: how much water it shows (half its height), which way is up (it turns to look along the line when a fish
+// is on, from a boat), and where its middle lies from the angler: to one side, and ahead.
+let camHalf = 0, camSide = 0, camAhead = 0, camLow = 1, yaw = 0;
+/** The middle of the view on the water. */
+const camAt = new THREE.Vector3();
+/** Fish near enough the view to be drawn (the rest of the map's fish are only numbers until he goes to them). */
+const inSight = new Set<string>();
+let wash = 0, edgeNote = 0, castNote: '' | 'nothing' | 'spooked' = '', castNoteT = 0;
 // the float's shadow on the water while it flies: how high it is shows in how far the shadow stands off
 const shade = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ color: 0x06202a, transparent: true, opacity: 0.4, depthWrite: false }));
 shade.rotation.x = -Math.PI / 2;
@@ -731,16 +790,87 @@ function wakeFrame(on: boolean, at: THREE.Vector3, dt: number): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The chart: a small map of this trip's water in the corner, with the rocks, weed and reefs marked and a dot for
+// where he is. The fish are not on it: they have to be found.
+// ---------------------------------------------------------------------------
+const chart = document.getElementById('map') as HTMLCanvasElement;
+const chartBase = document.createElement('canvas');
+const MARK: Record<string, string> = { rocks: '#8a8f8c', weed: '#4fae62', reef: '#e08a6a', logs: '#8a5a34', weedline: '#d2b24a' };
+/** The chart's scale and where the map's corner lies on it. */
+let chartK = 1, chartX = 0, chartY = 0;
+function drawMap(): void {
+  const t = trip(save.trip ?? 'beach');
+  const px = Math.round(chart.clientWidth * Math.min(2, window.devicePixelRatio || 1)) || 240;
+  chart.width = chart.height = chartBase.width = chartBase.height = px;
+  const g = chartBase.getContext('2d') as CanvasRenderingContext2D;
+  const w = t.water, pad = px * 0.06;
+  // (a trip on foot shows the strip of beach behind the water)
+  const y0 = t.kind === 'shore' ? w.y0 - 42 : w.y0;
+  chartK = (px - 2 * pad) / Math.max(w.x1 - w.x0, w.y1 - y0);
+  chartX = px / 2 - ((w.x0 + w.x1) / 2) * chartK;
+  chartY = px / 2 + ((y0 + w.y1) / 2) * chartK;
+  const X = (x: number): number => chartX + x * chartK, Y = (y: number): number => chartY - y * chartK;
+  g.clearRect(0, 0, px, px);
+  g.fillStyle = 'rgba(7, 42, 64, 0.82)';
+  g.beginPath();
+  g.roundRect(0, 0, px, px, px * 0.08);
+  g.fill();
+  g.fillStyle = t.place === 'bluewater' ? '#0f5f9c' : t.place === 'channel' ? '#1f7f6c' : '#1f8fa6';
+  g.fillRect(X(w.x0), Y(w.y1), (w.x1 - w.x0) * chartK, (w.y1 - y0) * chartK);
+  if (t.kind === 'shore' && session.shore) {
+    // the beach: sand from the water's edge back
+    g.fillStyle = '#ecdcae';
+    g.beginPath();
+    g.moveTo(X(w.x0), Y(y0));
+    for (let x = w.x0; x <= w.x1; x += 5) g.lineTo(X(x), Y(session.shore(x) + 3));
+    g.lineTo(X(w.x1), Y(y0));
+    g.closePath();
+    g.fill();
+  }
+  for (const st of t.structure) {
+    g.fillStyle = MARK[st.kind] ?? '#fff';
+    g.beginPath();
+    g.arc(X(st.x), Y(st.y), Math.max(px * 0.017, st.r * chartK * 0.9), 0, Math.PI * 2);
+    g.fill();
+  }
+}
+function mapFrame(): void {
+  chart.classList.toggle('off', !!landing || hud.busy);
+  if (landing || !chartBase.width) return;
+  const g = chart.getContext('2d') as CanvasRenderingContext2D, px = chart.width, s = session;
+  g.clearRect(0, 0, px, px);
+  g.drawImage(chartBase, 0, 0);
+  const x = chartX + s.at.x * chartK, y = chartY - s.at.y * chartK;
+  // how much of the water the screen shows, and him in it
+  g.strokeStyle = 'rgba(255,255,255,0.5)';
+  g.lineWidth = Math.max(1, px / 160);
+  const hw = ((camHalf * camera.aspect) / VIEW) * chartK, hh = (camHalf / VIEW) * chartK;
+  g.strokeRect(chartX + (camAt.x / VIEW) * chartK - hw, chartY + (camAt.z / VIEW) * chartK - hh, hw * 2, hh * 2);
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(x, y, px * 0.028, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#ff8a3c';
+  g.beginPath();
+  g.arc(x, y, px * 0.016, 0, Math.PI * 2);
+  g.fill();
+}
+
 function words(): [string, Tone] {
   const s = session, f = s.fight;
   if (landing) return ['Got it!', 'safe'];
   switch (s.phase) {
     case 'aim':
-      if (pull) return pull.power > 0 ? ['Let go to cast', 'warn'] : ['Pull back', ''];
-      return nudge > 0 ? ['Press, pull back, then let go', 'warn'] : ['Press near a fish, pull back and let go', ''];
+      if (pull) return pull.power > 0 ? ['Let go to cast', 'warn'] : ['Pull back to cast, or let go to move here', ''];
+      if (nudge > 0) return ['Press, pull back, then let go', 'warn'];
+      if (castNoteT > 0) return castNote === 'spooked' ? ['You scared it off. Land the float to one side', 'warn'] : ['Nothing took it. Cast nearer a fish, or ahead of one', ''];
+      if (edgeNote > 0) return [onFoot() ? 'The end of the beach' : 'Nothing but open water beyond here', ''];
+      if (moved < 2) return [onFoot() ? 'Tap along the beach to walk. Pull back and let go to cast' : 'Tap the water to go there. Pull back and let go to cast', ''];
+      return ['Press near a fish, pull back and let go', ''];
     case 'charge': return ['Let go to cast', 'warn'];
     case 'fly': return ['', ''];
-    case 'wait': return [s.target ? 'It has seen the bait' : 'Nothing near the bait', ''];
+    case 'wait': return [s.target ? 'It has seen the bait' : s.t > 2.5 ? 'Waiting for a fish to come by. Tap to wind in' : '', ''];
     case 'bite': return ['Bite! Strike now', 'warn'];
     case 'fight':
       if (!f) return ['', ''];
@@ -754,7 +884,9 @@ function words(): [string, Tone] {
     default: return ['', ''];
   }
 }
-const ACTION: Record<Session['phase'], string> = { aim: 'Hold to cast', charge: 'Let go', fly: 'Wait', wait: 'Wait', bite: 'Strike', fight: 'Let go', card: 'Keep fishing', lost: 'Cast again' };
+const ACTION: Record<Session['phase'], string> = { aim: 'Hold to cast', charge: 'Let go', fly: 'Wait', wait: 'Wind in', bite: 'Strike', fight: 'Let go', card: 'Keep fishing', lost: 'Cast again' };
+/** Seconds he has spent on the move this trip (the hint about moving goes once he has). */
+let moved = 0;
 
 function frame(dt: number): void {
   slow += ((session.phase === 'fight' && swimmers.leaping() ? 0.3 : 1) - slow) * Math.min(1, 10 * dt);
@@ -768,27 +900,50 @@ function frame(dt: number): void {
   if (landing && pressed && landing.t > 0.9) endLanding();
   const quiet = hud.busy || !!landing;
   if (pull && s.phase === 'aim') aimTo = pull.aim;
+  const steer = { x: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), y: (keys.up ? 1 : 0) - (keys.down ? 1 : 0) };
   const input: Input = quiet
     ? NO_INPUT
-    : { press: pressed, release: released, aimTo, aimTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), reelTo, reelTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), cast: castNow, chum: chumNow && s.phase === 'aim' && s.chumWait <= 0 ? castLanding(0.38, s.aim) : null };
+    : {
+      press: pressed, release: released, aimTo, aimTurn: (keys.aimRight ? 1 : 0) - (keys.aimLeft ? 1 : 0), reelTo, reelTurn: steer.x, cast: castNow,
+      chum: chumNow && s.phase === 'aim' && s.chumWait <= 0 ? castSpot(s, 0.38, s.aim) : null,
+      move: steer.x || steer.y ? steer : null, goTo,
+    };
   const events = stepSession(s, dt, input, Math.random);
   pressed = released = false;
   reelTo = null;
   castNow = null;
   chumNow = false;
+  goTo = null;
+  const going = Math.hypot(s.vel.x, s.vel.y);
+  if (going > 1) moved += dt;
+  edgeNote = atEdge(s) && (going > 0.5 || steer.x || steer.y || s.dest) ? 1.6 : Math.max(0, edgeNote - dt);
+  castNoteT = Math.max(0, castNoteT - dt);
+  if (s.phase !== 'aim') castNoteT = 0;
   if (s.phase !== 'aim' && s.phase !== 'charge') { aimTo = null; pull = null; }
 
   // the world, and the boat riding it
   world.update(dt);
-  let feet = world.groundHeight(0, 0) ?? 0;
+  const ax = sx(s.at.x), az = sz(s.at.y);
+  world.setFocus(ax, az);
+  let feet = world.groundHeight(ax, az) ?? 0;
   if (boat) {
-    const bob = world.waterHeight(0, 0);
-    boat.group.position.set(-boat.stand.x * ANGLER_SIZE, bob, -boat.stand.z * ANGLER_SIZE);
-    boat.group.rotation.set(Math.sin(time * 0.7) * 0.018, 0, Math.sin(time * 0.9 + 1) * 0.022);
+    // the boat turns its bow the way it is going, about where he stands in it
+    const bob = world.waterHeight(ax, az);
+    const turn = -(s.heading + Math.PI / 2), c = Math.cos(turn), sn = Math.sin(turn);
+    const stx = boat.stand.x * ANGLER_SIZE, stz = boat.stand.z * ANGLER_SIZE;
+    boat.group.position.set(ax - (stx * c + stz * sn), bob, az - (-stx * sn + stz * c));
+    boat.group.rotation.set(Math.sin(time * 0.7) * 0.018, turn, Math.sin(time * 0.9 + 1) * 0.022);
     boat.update(dt);
     feet = bob + boat.stand.y * ANGLER_SIZE;
+    // under way it leaves white water astern
+    wash -= dt;
+    if (going > 1.5 && wash <= 0 && !landing) {
+      const k = going / trip(save.trip ?? 'rowboat').speed, back = (1.2 + 1.6 * Math.random()) * high;
+      foam(ax - (s.vel.x / going) * back + (Math.random() - 0.5) * 0.5, az + (s.vel.y / going) * back + (Math.random() - 0.5) * 0.5, (0.35 + 0.5 * k) * high);
+      wash = 0.09;
+    }
   }
-  angler.group.position.set(0, feet, 0);
+  angler.group.position.set(ax, feet, az);
 
   for (const e of events) {
     if (e === 'cast') { sounds.cast(s.power); angler.tip(castFrom); }
@@ -808,6 +963,7 @@ function frame(dt: number): void {
       sounds.splash(0.5);
     }
     else if (e === 'snapped' || e === 'spooled') { sounds.snap(); shake = Math.max(shake, 0.8); }
+    else if (e === 'nothing' || e === 'spooked') { castNote = e; castNoteT = 3.2; if (e === 'spooked') sounds.splash(0.8); }
     else if (e === 'landed' && s.landed) {
       sounds.splash(1.2);
       startLanding(s.landed, feet);
@@ -825,7 +981,14 @@ function frame(dt: number): void {
   }
 
   // the fish
-  swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z), null, { spread: VIEW, dt, floor: (x, z) => world.bottomHeight(x, z) });
+  // (only the fish near the view are drawn: the map holds more than the screen ever shows)
+  const sight = Math.hypot(camHalf, camHalf * camera.aspect) * 1.35 + 5 * high;
+  for (const w of s.swimmers) {
+    const far = Math.hypot(sx(w.x) - camAt.x, sz(w.y) - camAt.z);
+    if (far < sight || w === s.target) inSight.add(w.fish.id);
+    else if (far > sight * 1.25) inSight.delete(w.fish.id);
+  }
+  swimmers.sync(s.swimmers.filter((w) => inSight.has(w.fish.id)), time, (x, z) => world.waterHeight(x, z), null, { spread: VIEW, dt, floor: (x, z) => world.bottomHeight(x, z) });
   for (const sp of swimmers.splashes) {
     if (landing) break;
     splash(sp.x, sp.z, sp.size);
@@ -880,6 +1043,8 @@ function frame(dt: number): void {
   } else if (fighting && s.fight) line.set(tip, end, s.fight.tension);
   wakeFrame(fighting && !landing, end, dt);
   for (const st of structures) {
+    st.view.group.visible = Math.hypot(st.x - camAt.x, st.z - camAt.z) < sight * 1.3 + 4;
+    if (!st.view.group.visible) continue;
     st.view.update(time);
     if (st.view.floats) st.view.group.position.y = world.waterHeight(st.x, st.z) + 0.02;
   }
@@ -890,16 +1055,17 @@ function frame(dt: number): void {
   ring.visible = aiming && !!preview;
   if (aiming) {
     const aim = preview ? preview.aim : s.aim;
-    const far = castLanding(1, aim), near = castLanding(0, aim);
+    const far = castSpot(s, 1, aim), near = castSpot(s, 0, aim);
     const pos = aimGeo.getAttribute('position') as THREE.BufferAttribute;
-    pos.setXYZ(0, sx(near.x) * 0.6, 0.12, sz(near.y) * 0.6);
+    pos.setXYZ(0, ax + (sx(near.x) - ax) * 0.6, 0.12, az + (sz(near.y) - az) * 0.6);
     pos.setXYZ(1, sx(far.x), 0.12, sz(far.y));
     pos.needsUpdate = true;
     aimLine.computeLineDistances();
     if (preview) {
-      const l = castLanding(preview.power, preview.aim);
+      const l = castSpot(s, preview.power, preview.aim);
       ring.position.set(sx(l.x), world.waterHeight(sx(l.x), sz(l.y)) + 0.08, sz(l.y));
-      const would = judgeCast(l.x, l.y, s.swimmers).what;
+      const free = s.swimmers.filter((w) => w.mode === 'wander');
+      const would = judgeCast(l.x, l.y, free).what === 'spooked' ? 'spooked' : judgeCast(l.x, l.y, free.filter((w) => w.wary <= 0)).what;
       (ring.material as THREE.MeshBasicMaterial).color.setHex(would === 'interested' ? 0x7dff9a : would === 'spooked' ? 0xff5a4a : 0xffffff);
       ring.scale.setScalar(1 + 0.08 * Math.sin(time * 14));
     }
@@ -917,36 +1083,63 @@ function frame(dt: number): void {
     }
   }
 
-  // the camera: straight above, the angler near the bottom of the screen and the whole cast in view
-  // While a fish is on, it comes in close on the angler and the fish and follows them; with the float out it leans that way.
+  // The camera: straight above. On foot the angler is near the bottom of the screen with the whole cast in view
+  // ahead of him; in a boat he is in the middle, with water all round. With a cast lined up or the float out the
+  // view takes in both him and where it lands. While a fish is on, it comes in close on the angler and the fish,
+  // with the fish above him: from a boat the view turns to look along the line.
+  const foot = onFoot();
   const behind = BEHIND * high;
   const whole = Math.max((CAST.far * VIEW + 0.8 + behind) / 2, (SIDE * high) / camera.aspect);
-  let wantHalf = whole, wantX = 0;
+  let wantHalf = whole, wantSide = 0, wantAhead = 0, wantLow = foot ? 1 : 0, wantYaw = 0;
   if (fighting && s.target) {
-    const fx = sx(s.target.x), fz = -sz(s.target.y);
-    wantX = fx * 0.5;
-    wantHalf = Math.max((fz + 3.4 + behind) / 2, whole * 0.42, (Math.abs(fx - wantX) + 2.2) / camera.aspect);
-  } else if (showFloat) {
-    wantX = landX * 0.35;
-    wantHalf = Math.max((-landZ + 5 + behind) / 2, whole * 0.62, (Math.abs(landX - wantX) + 3) / camera.aspect);
+    wantYaw = foot ? 0 : s.aim;
+    wantLow = 1;
+    // the fish in the turned view: how far up it and how far across
+    const rx = sx(s.target.x) - ax, rz = sz(s.target.y) - az;
+    const along = rx * Math.sin(wantYaw) - rz * Math.cos(wantYaw), across = rx * Math.cos(wantYaw) + rz * Math.sin(wantYaw);
+    wantSide = across * 0.5;
+    wantHalf = Math.max((along + 3.4 + behind) / 2, whole * 0.42, (Math.abs(across - wantSide) + 2.2) / camera.aspect);
+  } else if (showFloat || (preview && !foot)) {
+    const at = preview ? castSpot(s, preview.power, preview.aim) : s.land;
+    const dx = sx(at.x) - ax, dz = sz(at.y) - az;
+    if (foot) {
+      wantSide = dx * 0.35;
+      wantHalf = Math.max((-dz + 5 + behind) / 2, whole * 0.62, (Math.abs(dx - wantSide) + 3) / camera.aspect);
+    } else {
+      wantSide = dx / 2;
+      wantAhead = -dz / 2;
+      wantHalf = Math.max(Math.abs(dz) / 2 + 3 * high, whole * (preview ? 1 : 0.62), (Math.abs(dx) / 2 + 3 * high) / camera.aspect);
+    }
   }
-  wantHalf = Math.min(whole, wantHalf);
-  if (!camHalf) camHalf = whole;
-  camHalf += (wantHalf - camHalf) * Math.min(1, 1.8 * dt);
-  camX += (wantX - camX) * Math.min(1, 1.8 * dt);
-  const mid = behind - camHalf;
+  // under way the view stands higher, to see where he is going; stopped, it comes back in to fish
+  const way = Math.min(1, going / trip(save.trip ?? 'beach').speed);
+  if (!fighting && !showFloat) wantHalf *= 1 + (foot ? 0.18 : 0.42) * way;
+  wantHalf = Math.min(whole * (foot ? 1.18 : 1.42), wantHalf);
+  if (!camHalf) { camHalf = whole; camLow = wantLow; camSide = camAhead = 0; }
+  const ease = Math.min(1, 1.8 * dt);
+  camHalf += (wantHalf - camHalf) * ease;
+  camSide += (wantSide - camSide) * ease;
+  camAhead += (wantAhead - camAhead) * ease;
+  camLow += (wantLow - camLow) * ease;
+  yaw += Math.atan2(Math.sin(wantYaw - yaw), Math.cos(wantYaw - yaw)) * Math.min(1, 1.6 * dt);
+  // which way is up the screen, and which is across it
+  const ux = Math.sin(yaw), uz = -Math.cos(yaw), rx = Math.cos(yaw), rz = Math.sin(yaw);
+  const fwd = camLow * (camHalf - behind) + camAhead;
+  camAt.set(ax + rx * camSide + ux * fwd, feet, az + rz * camSide + uz * fwd);
   // the swing down for a fight: the eye goes back and down round the middle of the view, which stays where it was
   tilt += ((fighting ? 1 : 0) - tilt) * Math.min(1, 1.6 * dt);
   const lean = (tilt * tilt * (3 - 2 * tilt) * FIGHT_TILT * Math.PI) / 180;
   const far = camHalf / Math.tan((TOP_FOV * Math.PI) / 360);
-  camera.position.set(camX, feet + far * Math.cos(lean), mid + far * Math.sin(lean));
-  camera.lookAt(tmp.set(camX, feet, mid));
+  camera.up.set(ux, 0, uz);
+  camera.position.set(camAt.x - ux * far * Math.sin(lean), feet + far * Math.cos(lean), camAt.z - uz * far * Math.sin(lean));
+  camera.lookAt(camAt);
   if (shake > 0.01) {
     const k = shake * shake * 0.2 * high;
     camera.position.x += Math.sin(time * 61) * k;
     camera.position.z += Math.cos(time * 53) * k;
   }
   shake *= Math.exp(-4.2 * dt);
+  mapFrame();
   chumFrame(s.chum ? s.chum.t : 0);
   if (landing) landingFrame(landing, dt, feet);
 
@@ -980,6 +1173,7 @@ requestAnimationFrame(loop);
   session, save, world, camera, card, frame,
   landing: () => !!landing,
   landingTime: () => landing?.t ?? 0,
+  view: () => ({ half: camHalf, yaw, at: { x: camAt.x / VIEW, y: -camAt.z / VIEW }, scale: VIEW, drawn: inSight.size }),
   /** Where a place of the rules is on the screen, in CSS pixels (for a scripted pointer). */
   screen: (x: number, y: number) => {
     const v = new THREE.Vector3(sx(x), 0, sz(y)).project(camera);
