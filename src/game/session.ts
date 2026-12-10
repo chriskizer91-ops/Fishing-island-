@@ -156,7 +156,14 @@ function fill(s: Session, rng: Rng): void {
   s.save.visits += 1;
   const key = `${s.save.trip ?? s.save.place}:${s.save.visits}`;
   const fish = s.save.trip ? fillTrip(trip(s.save.trip), rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, FISH_PER_SPOT, s.modelled);
+  const hold = s.save.trip ? trip(s.save.trip).structure : [];
   s.swimmers = fish.map((f, i) => {
+    if (hold.length) {
+      // on a trip the fish keep to the rocks, weed, reef and sunken wood: each makes its home round one of them
+      const at = hold[i % hold.length];
+      const a = rng() * Math.PI * 2, d = at.r * 0.4 + rng() * (at.r * 0.6 + 4);
+      return swimmerOf(s, f, { x: at.x + Math.cos(a) * d, y: clamp(at.y + Math.sin(a) * d, 10, 56) }, rng);
+    }
     // spread through a fan in front of the angler, small fish nearer in
     const d = 13 + (i / Math.max(1, fish.length - 1)) * 30 + rng() * 8;
     const a = (rng() * 2 - 1) * 0.75;

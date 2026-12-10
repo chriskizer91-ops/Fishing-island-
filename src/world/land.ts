@@ -27,6 +27,8 @@ export interface Land {
   floor: SeaFloorMap | null;
   /** Height of the land at (x, z), or null where there is water. */
   groundHeight(x: number, z: number): number | null;
+  /** Height of the bottom under the water at (x, z), where it is near enough to matter (left out = deep everywhere). */
+  bottom?(x: number, z: number): number | null;
   dispose(): void;
 }
 
@@ -389,6 +391,10 @@ export function buildHome(shared: LandShared): Land {
     groundHeight(x, z) {
       const h = homeHeight(x, z);
       return h > 0 ? h : null;
+    },
+    bottom(x, z) {
+      const h = homeHeight(x, z);
+      return h < 0 ? h : null;
     },
     dispose() {
       disposeGroup(group);

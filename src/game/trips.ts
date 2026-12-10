@@ -17,6 +17,13 @@ import { type RodId } from './tackle';
 
 export type TripId = 'beach' | 'rowboat' | 'sailboat' | 'yacht';
 
+/**
+ * Something on the bottom (or, far out, floating) that fish keep near: the way an angler reads water. Fish make
+ * their homes round these, so a cast to the rocks finds more than a cast to open water.
+ */
+export type StructureKind = 'rocks' | 'weed' | 'reef' | 'logs' | 'weedline';
+export interface Structure { kind: StructureKind; x: number; y: number; r: number }
+
 export interface Trip {
   id: TripId;
   name: string;
@@ -31,13 +38,15 @@ export interface Trip {
   underOz: number;
   /** How many fish are in the water at once (fewer where they are big). */
   count: number;
+  /** Where the fish hold: x to the right and y out from the angler, r across (m). */
+  structure: Structure[];
 }
 
 export const TRIPS: Trip[] = [
-  { id: 'beach', name: 'The beach', from: 'On foot', place: 'home', rod: 'light', fish: ['bass', 'bonefish', 'snook', 'jack', 'payara', 'arowana'], fromOz: 2, underOz: 10 * OZ, count: 8 },
-  { id: 'rowboat', name: 'The row boat', from: 'Row boat', place: 'channel', rod: 'boat', fish: ['dorado', 'payara', 'arowana', 'wolffish', 'tambaqui', 'ray', 'shovelnose'], fromOz: 3 * OZ, underOz: 100 * OZ, count: 7 },
-  { id: 'sailboat', name: 'The sailboat', from: 'Sailboat', place: 'mangroves', rod: 'biggame', fish: ['tarpon', 'barracuda', 'grouper', 'catfish', 'arapaima', 'mahi', 'sailfish'], fromOz: 25 * OZ, underOz: 350 * OZ, count: 7 },
-  { id: 'yacht', name: 'The yacht', from: 'Yacht', place: 'bluewater', rod: 'chair', fish: ['marlin', 'shark', 'arapaima', 'grouper', 'catfish', 'tarpon'], fromOz: 220 * OZ, underOz: 2001 * OZ, count: 6 },
+  { id: 'beach', name: 'The beach', from: 'On foot', place: 'home', rod: 'light', fish: ['bass', 'bonefish', 'snook', 'jack', 'payara', 'arowana'], fromOz: 2, underOz: 10 * OZ, count: 8, structure: [{ kind: 'rocks', x: -13, y: 21, r: 5 }, { kind: 'weed', x: 13, y: 30, r: 6 }, { kind: 'rocks', x: -3, y: 46, r: 6 }] },
+  { id: 'rowboat', name: 'The row boat', from: 'Row boat', place: 'channel', rod: 'boat', fish: ['dorado', 'payara', 'arowana', 'wolffish', 'tambaqui', 'ray', 'shovelnose'], fromOz: 3 * OZ, underOz: 100 * OZ, count: 7, structure: [{ kind: 'logs', x: -14, y: 21, r: 6 }, { kind: 'weed', x: 12, y: 27, r: 6 }, { kind: 'logs', x: 6, y: 45, r: 7 }, { kind: 'rocks', x: -17, y: 43, r: 5 }] },
+  { id: 'sailboat', name: 'The sailboat', from: 'Sailboat', place: 'mangroves', rod: 'biggame', fish: ['tarpon', 'barracuda', 'grouper', 'catfish', 'arapaima', 'mahi', 'sailfish'], fromOz: 25 * OZ, underOz: 350 * OZ, count: 7, structure: [{ kind: 'reef', x: -13, y: 25, r: 7 }, { kind: 'reef', x: 14, y: 38, r: 8 }, { kind: 'rocks', x: -5, y: 52, r: 6 }] },
+  { id: 'yacht', name: 'The yacht', from: 'Yacht', place: 'bluewater', rod: 'chair', fish: ['marlin', 'shark', 'arapaima', 'grouper', 'catfish', 'tarpon'], fromOz: 220 * OZ, underOz: 2001 * OZ, count: 6, structure: [{ kind: 'weedline', x: -12, y: 27, r: 8 }, { kind: 'weedline', x: 15, y: 42, r: 9 }, { kind: 'rocks', x: 0, y: 54, r: 8 }] },
 ];
 
 const BY_ID = new Map(TRIPS.map((t) => [t.id, t]));

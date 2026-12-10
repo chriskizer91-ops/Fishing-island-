@@ -266,7 +266,8 @@ export class Sounds {
     if (reel > 0.03) {
       this.nextClick -= dt;
       if (this.nextClick <= 0) {
-        this.grain(3100 + Math.random() * 300, 7, 0.035 + 0.03 * strain, 0.014);
+        // (and ring higher and harder the more strain is on the line)
+        this.grain(2900 + 1500 * strain + Math.random() * 300, 7, 0.035 + 0.05 * strain, 0.014);
         this.nextClick = 0.2 - 0.16 * reel;
       }
     } else this.nextClick = 0;

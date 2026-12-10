@@ -66,6 +66,11 @@ export class SwimmerViews {
   /** Water thrown up since the last look (a leap, a fish turning at the surface): the game draws the rings and makes the sound. */
   readonly splashes: { x: number; z: number; size: number }[] = [];
 
+  /** Whether a fish is in the air at the top of a leap (the game slows time for it). */
+  leaping(): boolean {
+    for (const v of this.views.values()) if (v.leap > LEAP * 0.12 && v.leap < LEAP * 0.8) return true;
+    return false;
+  }
   /** Make a fish jump clear of the water (a hooked fish at the start of a run). */
   leap(id: string): void {
     const v = this.views.get(id);

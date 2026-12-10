@@ -137,6 +137,7 @@ Every size in a spot's range is equally likely and the rod lands all of them. Se
 
 ## 10. Reading the water (owner, 2026-12-09)
 - **Depth.** Small fish keep near the surface and are plain to see. The bigger a fish is for its spot, the deeper it keeps and the dimmer it looks. The shark keeps deepest of all. A fish comes up for the bait, on the line, or to chum.
+- **Structure.** Each spot has three or four things the fish hold near (rocks, weed beds, sunken logs, coral, floating weed far out). Every fish makes its home round one of them, so that is where to cast.
 - **Chum.** Thrown along the aim line, about half a cast out. Fish whose home is within 34 m gather round it at the surface for 24 seconds, and up to two more swim in. It can be thrown again 30 seconds after the last throw.
 
 ## 11. A harder fight (owner asked, 2026-12-09; the numbers are mine)

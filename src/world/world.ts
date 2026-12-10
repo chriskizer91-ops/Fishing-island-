@@ -43,6 +43,8 @@ export interface World {
   waterHeight(x: number, z: number): number;
   /** Height of the land at (x, z), or null where there is water. */
   groundHeight(x: number, z: number): number | null;
+  /** Height of the bottom under the water at (x, z), or null where it is too deep to matter. */
+  bottomHeight(x: number, z: number): number | null;
   /** Draw the scene (with whatever passes you use). I own the camera and the renderer. */
   render(camera: THREE.Camera): void;
   resize(width: number, height: number, pixelRatio: number): void;
@@ -228,6 +230,9 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
     },
     groundHeight(x: number, z: number) {
       return land ? land.groundHeight(x, z) : null;
+    },
+    bottomHeight(x: number, z: number) {
+      return land?.bottom ? land.bottom(x, z) : null;
     },
     render(camera: THREE.Camera) {
       camera.updateMatrixWorld();
