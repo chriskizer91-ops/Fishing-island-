@@ -1,5 +1,7 @@
 # Notes for Claude sessions in this repo
 
+**Starting a fresh session? Read `docs/SESSION-HANDOFF.md` next:** where things stand, what was and was not tested, what the owner may ask for.
+
 ## Who you're working with
 - The owner does not code. Explain in plain language: what you did, what it means for them, what to try. Keep replies short; put detail in `docs/`.
 - The owner designs the game and brings reference pictures and design notes. Their notes in `docs/` are decisions, not suggestions.
@@ -35,6 +37,7 @@ A fishing game: fish from an island and from a boat you build up. Catch bigger f
 - The game itself: `src/main.ts` (the game screen), `src/index.html`, `src/ui/hud.ts` (panels and the catch card), `src/view/` (fish in the water, the 3D fish on the card), `src/world/` (sea, sky, land, from Sandcastle Cays), `src/props/` (angler, rod, line, float, boats). `npm run build` makes `dist/fishing-island.html`.
 - `src/audio/sounds.ts`: the sounds, made in code.
 - `tools/make-handoff.mjs`: packs the whole game (guide, design documents, every source file) into `dist/fishing-island-handoff.md` and `dist/fishing-island-source.zip`, to hand to another developer or AI model. `tools/make-plumbing.mjs` does the same for just the water, land and fish.
+- `tools/catch-look.mjs`: photographs the catch close-up at six moments without playing a fight (`node tools/catch-look.mjs yacht marlin`).
 - `tools/game-look.mjs`: plays the built game with a scripted player in a test browser and saves pictures (`node tools/game-look.mjs laptop`, `phone`, `--hands=pointer`, `--trip=yacht`). `tools/world-look.mjs` and `tools/props-look.mjs` take pictures of the world and of the angler and boats on their own.
 
 ## Checks
