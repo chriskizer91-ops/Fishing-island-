@@ -30,7 +30,7 @@ const who = await page.evaluate((want) => {
   const g = window.__game, s = g.session;
   const w = s.swimmers.find((x) => x.fish.species === want) ?? s.swimmers[0];
   s.aim = 0; s.land = { x: 0, y: 6 }; w.x = 0; w.y = 3; w.mode = 'hooked'; s.target = w; s.phase = 'fight'; s.reel = 1;
-  s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 1.2, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3 };
+  s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 1.2, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3, heft: 1, style: { run: 1, often: 1, dog: 1 }, over: 0, pull: 0, kick: 9, kickSize: 0 };
   for (let i = 0; i < 80 && !g.landing(); i++) g.frame(0.05);
   return `${w.fish.species} ${Math.round(w.fish.oz / 16)} lb, landing started: ${g.landing()}`;
 }, want);

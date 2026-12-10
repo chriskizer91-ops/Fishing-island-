@@ -92,14 +92,14 @@ Starting prices, not yet agreed (`src/game/money.ts`):
 ## 6. Casting (owner, 2026-12-09)
 You see the fish and cast to the one you want (`src/game/cast.ts`).
 - Aim, hold to build power, let go. The power runs up and back down while you hold; the float lands 8 to 58 m out.
-- Within about 9 m of a fish: it swims over and bites. You then have a moment to strike.
-- Within about 2 m of a fish: it is scared off.
-- Further than that from every fish: nothing happens.
+- Within about 9 m of a fish: it swims over and bites. You then have a moment to strike. A float ahead of the fish counts as nearer than one behind it, so lead the fish (2026-12-10).
+- Within about 2 m of a fish: it is scared off, and its school with it. They stay wary for 12 to 22 seconds. You cast again straight away (2026-12-10; before, this ended the cast with a sheet to dismiss).
+- Further than that from every fish: the float lies for 10 seconds in case a fish swims by, then is wound in. Tap or move to wind in sooner (2026-12-10).
 
 ## 7. The fight (owner, 2026-12-09)
-A slider sets how fast you reel (`src/game/fight.ts`).
+A slider sets how fast you reel (`src/game/fight.ts`). Rebuilt on 2026-12-10 (`DECISIONS.md`, 35); section 11 has the numbers.
 - Reeling faster brings a resting fish in sooner and tires it sooner, but puts more strain on the line.
-- When the fish runs, ease off. Fully off, it takes line; a little pressure holds some back; too much and the line breaks. If it takes all your line, it is gone.
+- When the fish runs, ease off to about half and hold it there. Fully off, a big fish takes all your line and is gone; too much and the line breaks.
 - How hard a fish fights depends mostly on how close it is to your rod's limit, and a little on its sheer size. The first 2 oz fish cannot break the line however badly it is played.
 - A fish too heavy for the rod bites and fights until its first run, which breaks the line whatever you do. It does not count as caught, so its first catch is still to come.
 
@@ -135,6 +135,28 @@ The demo lays the whole game open with nothing to earn first (`DECISIONS.md`, 22
 
 Every size in a spot's range is equally likely and the rod lands all of them. Sections 1 to 5 (the ladder, earning boats, places, Baby first, buying rods) are the rules of the full game and are set aside while a spot is being fished. In code: `src/game/trips.ts`.
 
+### The water at each spot (owner asked for a bigger map, 2026-12-10; the sizes are mine)
+
+| Spot | How you move | The water | Fish in it |
+|---|---|---|---|
+| The beach | Walk 300 m of sand, 11 m a second | Out to 78 m from the sand | 28 |
+| The row boat | Row, 11 m a second | 260 m square | 34 |
+| The sailboat | Sail, 13 m a second | 300 m square | 32 |
+| The yacht | Motor, 16 m a second | 340 m square | 26 |
+
+Tap without pulling back to go there, or hold the arrow keys or WASD. From a boat you cast in any direction; from the beach, out over the water. Small fish are nearest the start and big ones furthest. A fish landed or lost for good is replaced by another at least 75 m away.
+
+Each fish lives one of four ways (`WAYS` in `src/game/trips.ts`):
+
+| Way | Fish | In the water | On the line |
+|---|---|---|---|
+| School | Bonefish, Jack, Payara, Dorado, Tambaqui, Mahi, Tarpon | Three to five of a size travelling together | Many short runs |
+| Ambush | Peacock Bass, Snook, Wolffish, Barracuda, Grouper | Sits tight on a rock, log or weed bed | Short runs, heavy to move |
+| Cruise | Arowana, Arapaima, Sailfish, Marlin, Shark | Roams wide, alone or in pairs | Fewer, much longer runs |
+| Bottom | Ray, Shovelnose, Catfish | Stays put, deep | Hardly runs, heaviest to move |
+
+Arowana, Arapaima and Tarpon roll at the surface now and then. A boat driven at more than about half speed close to fish scares them.
+
 ## 10. Reading the water (owner, 2026-12-09)
 - **Depth.** Small fish keep near the surface and are plain to see. The bigger a fish is for its spot, the deeper it keeps and the dimmer it looks. The shark keeps deepest of all. A fish comes up for the bait, on the line, or to chum.
 - **Structure.** Each spot has three or four things the fish hold near (rocks, weed beds, sunken logs, coral, floating weed far out). Every fish makes its home round one of them, so that is where to cast.
@@ -145,3 +167,11 @@ Every size in a spot's range is equally likely and the rod lands all of them. Se
 - A run starts with a jolt of strain, from nothing for a weak fish up to about a third of the bar for the strongest.
 - On the demo's spots, a fish's strength is set by its weight against the spot's heaviest fish, not against the rod's limit.
 - A fish that is nothing to the rod (the first 2 oz Baby on the cane pole) does neither: anyone can land it.
+
+Rebuilt on 2026-12-10 (owner: "fight difficulty needs work"; the numbers are mine):
+- Strain on the line = 0.05 + reel speed x (0.3 + 0.85 x how hard the fish is pulling). The line parts after 0.4 seconds at full strain.
+- A running fish pulls from about a third (weakest) to one and a half times (strongest) what the line stands at full reel, less as it tires; half as much again in the first instant of a run, for a strong fish.
+- The line there is: the cast, plus 26 m, plus up to 50 m more for a strong fish on a heavy rod (150 m at most). A fish that takes it all is gone.
+- A fish tires in proportion to the strain on it, more than twice as fast while it is running as while it rests.
+- Length of fight by rod: cane pole 0.45, light rod 0.6, boat rod 0.8, big-game rod 1, fighting chair 1.3 (as multiples of the same fight).
+- By way of living (run length, how often it runs, how heavy it is to move): school 0.75, 1.35, 0.9; cruise 1.3, 0.85, 0.9; ambush 0.85, 1, 1.25; bottom 0.55, 0.8, 1.6.

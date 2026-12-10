@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { CAST, judgeCast } from './game/cast';
 import { disposeFish, fishLength, fishModel, prepareFish, wiggle } from './view/models';
 import { place } from './game/places';
+import type { Fight } from './game/fight';
 import { CHUM, NO_INPUT, atEdge, buyRod, castSpot, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
 import { trip, type TripId } from './game/trips';
 import { createAngler, createFloat, createLine, createRowBoat, createSailboat, createYacht, type Boat } from './props';
@@ -453,6 +454,8 @@ interface Landing {
   nextSplash: number;
   nextRipple: number;
   out: boolean;
+  /** How far round the reel handle has been wound. */
+  wind: number;
 }
 let landing: Landing | null = null;
 let eyeZ = 0.5;
@@ -539,7 +542,7 @@ function startLanding(landed: Landed, feet: number): void {
   landing = {
     t: 0, landed, obj, length, model: fishLength(fish.species, cls),
     at: new THREE.Vector3(ox + 0.15, 0, oz - out), far: new THREE.Vector3(ox + 1.0, 0, oz - (out + 2.1 + length * 0.7)),
-    nextSplash: 0, nextRipple: 0, out: false,
+    nextSplash: 0, nextRipple: 0, out: false, wind: 0,
   };
   world.scene.add(obj);
   // the close-up model, as soon as its skin is painted
@@ -603,10 +606,17 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const reach = smooth(THRASH - REACH, THRASH, t); // his left hand leaves the reel and goes down for it
   const wild = (1 - 0.75 * turn) * calm; // how hard it thrashes
   const isFlat = !!l.obj.userData.flat;
+  // he pumps and winds: the rod is lifted against the fish with the reel still, then dropped as he winds in what it gained
+  const cyc = (t * 0.85) % 1;
+  const lifted = cyc < 0.45 ? smooth(0, 0.45, cyc) : 1 - smooth(0.45, 1, cyc);
+  const pump = lifted * calm * (1 - reach) * (1 - 0.5 * turn);
+  l.wind += dt * 14 * (cyc < 0.45 ? 0.12 : 1) * (1 - reach);
+  // (the fish comes a little nearer with each lift)
+  const drawn = Math.min(1, come + 0.07 * pump * (1 - come));
   // in the water: thrashing far out, then swimming in against the line with its head swinging, then turned alongside
   const weave = (Math.sin(t * 3.3) * 0.5 * (1 - come) + Math.sin(t * 5.1 + 1) * 0.1 * (1 - turn)) * (0.5 + 0.3 * L);
-  const wx = l.far.x + (l.at.x - l.far.x) * come + weave;
-  const wz = l.far.z + (l.at.z - l.far.z) * come + Math.cos(t * 2.7) * 0.25 * (1 - come);
+  const wx = l.far.x + (l.at.x - l.far.x) * drawn + weave;
+  const wz = l.far.z + (l.at.z - l.far.z) * drawn + Math.cos(t * 2.7) * 0.25 * (1 - come);
   const wy = world.waterHeight(wx, wz);
   const heading = 0.5 - (Math.PI / 2 + 0.5) * smooth(0.4, 1.3, t) - (Math.PI / 2) * turn + Math.sin(t * 6.2) * 0.55 * wild;
   const roll = (Math.sin(t * 2.6 + 1) * 1.0 * wild + 0.5 * turn * calm) * (isFlat ? 0.15 : 1);
@@ -678,8 +688,11 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   fishSide.set(0, 0, 1).applyQuaternion(l.obj.quaternion);
   // the rod in his right hand, bent toward the fish (swung off to the right as the other hand goes down), and the line to its mouth
   if (handRod) {
-    const strain = (0.75 + 0.2 * Math.sin(t * 11)) * calm * (1 - 0.4 * reach) + 0.3 * up;
-    rodX.set(-0.1 + 0.5 * reach, 0.42 + 0.3 * reach, -1 + 0.25 * reach).normalize();
+    const strain = (0.62 + 0.1 * Math.sin(t * 11) + 0.25 * pump) * calm * (1 - 0.4 * reach) + 0.3 * up;
+    // (a narrow screen sees less to either side: his hands come in toward the middle of it)
+    const nar = Math.max(0.45, Math.min(1, closeCam.aspect / 1.25));
+    // (and the rod swings further aside as the fish comes up, or on a phone it would stand in front of it)
+    rodX.set(-0.1 + (0.5 + 0.7 * (1 - nar)) * reach, 0.36 + 0.3 * reach + 0.26 * pump, -1 + 0.25 * reach).normalize();
     rodY.copy(l.obj.position).sub(eye).normalize().negate();
     rodY.addScaledVector(rodX, -rodY.dot(rodX)).normalize();
     rodZ.crossVectors(rodX, rodY).normalize();
@@ -689,29 +702,33 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     rodZ.crossVectors(rodX, rodY).normalize();
     rodBasis.makeBasis(rodX, rodY, rodZ);
     handRod.group.quaternion.setFromRotationMatrix(rodBasis);
-    handAt.set(eye.x + 0.3 + 0.08 * reach, eye.y - 0.44, eye.z - 0.34);
+    handAt.set(eye.x + (0.3 + 0.08 * reach) * nar, eye.y - 0.44 + 0.04 * pump, eye.z - 0.34 + 0.05 * pump);
     handRod.group.position.copy(handAt).addScaledVector(rodX, -handRod.gripX);
     handRod.setBend(strain);
     handRod.group.updateWorldMatrix(true, false);
     handRod.tipLocal(tip).applyMatrix4(handRod.group.matrixWorld);
     line.setVisible(true);
     line.set(tip, mouthAt, strain);
-    rightHand.hold(handAt, rodX, elbow.set(eye.x + 0.58, eye.y - 0.78, eye.z + 0.25));
+    // (his thumb toward the tip: the hand comes up under the rod and the fingers close over the top of it)
+    rightHand.hold(handAt, handAxis.copy(rodX).negate(), elbow.set(eye.x + 0.58 * nar, eye.y - 0.78, eye.z + 0.25));
     // the left hand: winding the reel, then down to the fish, then holding it up by the lower jaw
     if (handRod.reelHandle) {
       handAt.copy(handRod.reelHandle).applyMatrix4(handRod.group.matrixWorld);
-      handAt.addScaledVector(rodX, Math.cos(t * 9) * 0.03).addScaledVector(rodY, Math.sin(t * 9) * 0.03);
+      handAt.addScaledVector(rodX, Math.cos(l.wind) * 0.03).addScaledVector(rodY, Math.sin(l.wind) * 0.03);
     } else handAt.copy(handRod.group.position).addScaledVector(rodX, handRod.buttX);
     handAxis.copy(rodZ);
     if (reach > 0) {
       // (under its chin: the fingers close round the lower jaw)
       tmp.set(0, -1, 0).applyQuaternion(l.obj.quaternion);
       handAt.lerp(tmp.multiplyScalar(0.02 + 0.012 * L).add(mouthAt), reach);
-      handAxis.lerp(fishSide, reach).normalize();
+      // (the hand comes up in front of its snout: the fingers hook over the lower jaw into the mouth, the thumb clamps under the chin)
+      handAxis.lerp(fishSide.negate(), reach).normalize();
     }
     // a hand reaching far out for a big fish is drawn as large as one at arm's length would look
     const big = 1 + (Math.max(1, Math.min(2.6, handAt.distanceTo(eye) / 0.7)) - 1) * reach;
-    leftHand.hold(handAt, handAxis, elbow.set(eye.x - 0.5, eye.y - 0.7, eye.z + 0.25), Math.sin(Math.PI * reach) * 0.9, big);
+    // (as it goes down for the fish the elbow drops and swings out, so the arm comes in from the corner of his eye and not across it)
+    const dip = Math.sin(Math.PI * reach);
+    leftHand.hold(handAt, handAxis, elbow.set(eye.x - (0.5 + 0.3 * dip) * nar, eye.y - 0.7 - 0.3 * dip, eye.z + 0.25), dip * 0.9, big);
   }
   if (t >= THRASH + LIFT + HOLD) endLanding();
 }
@@ -753,7 +770,7 @@ world.scene.add(shade);
 float.group.scale.setScalar(1.3);
 
 // The fight, felt: a leap is watched in slow motion, a run jolts the view, and the line cuts a V in the water.
-let slow = 1, shake = 0;
+let slow = 1, shake = 0, lastKick = 0;
 const wakeGeo = new THREE.BufferGeometry();
 {
   const arm = 0.36, thin = 0.27;
@@ -874,15 +891,26 @@ function words(): [string, Tone] {
     case 'bite': return ['Bite! Strike now', 'warn'];
     case 'fight':
       if (!f) return ['', ''];
-      if (f.mood === 'run' && f.bolted > 0 && f.bolted < 2.2) return s.reel > 0.45 ? ['It saw you and bolted. Ease off', 'danger'] : ['It saw you and bolted. Tire it out', 'warn'];
-      if (f.mood === 'run') return s.reel > 0.45 ? ['It is running. Ease off', 'danger'] : ['It is running. Hold it there', 'warn'];
-      if (f.mood === 'warn') return ['It is about to run', 'warn'];
+      // (what is about to lose the fish comes first: the line parting, then the reel running empty)
+      if (f.over > 0 || f.tension > 0.93) return ['The line is about to break. Ease off!', 'danger'];
+      if (f.landable && lineLeft(f) < 0.25) return ['Nearly out of line. Lean on it!', 'danger'];
+      if (f.mood === 'run') {
+        const bolt = f.bolted > 0 && f.bolted < 2.2 ? 'It saw you and bolted. ' : 'It is running. ';
+        if (f.tension > 0.8) return [bolt + 'Ease off', 'danger'];
+        if (f.tension < 0.4) return [bolt + 'It is taking line: lean on it', 'warn'];
+        return [bolt + 'Hold it there', 'warn'];
+      }
+      if (f.mood === 'warn') return ['It is about to run. Be ready to ease off', 'warn'];
       if (f.stamina <= 0.05) return ['It is beaten. Bring it in', 'safe'];
       if (s.reel < 0.05) return ['Slide right to reel', ''];
-      if (f.tension > 0.6) return ['Heavy strain. Ease off a little', 'warn'];
+      if (f.tension > 0.8) return ['Heavy strain. Ease off a little', 'warn'];
       return ['Reel', ''];
     default: return ['', ''];
   }
+}
+/** How much of the line the fish can still take, from all of it (1) to none (0). */
+function lineLeft(f: Fight): number {
+  return Math.max(0, Math.min(1, (f.maxDist - f.dist) / Math.max(1, f.maxDist - f.dist0)));
 }
 const ACTION: Record<Session['phase'], string> = { aim: 'Hold to cast', charge: 'Let go', fly: 'Wait', wait: 'Wind in', bite: 'Strike', fight: 'Let go', card: 'Keep fishing', lost: 'Cast again' };
 /** Seconds he has spent on the move this trip (the hint about moving goes once he has). */
@@ -1114,7 +1142,8 @@ function frame(dt: number): void {
   // under way the view stands higher, to see where he is going; stopped, it comes back in to fish
   const way = Math.min(1, going / trip(save.trip ?? 'beach').speed);
   if (!fighting && !showFloat) wantHalf *= 1 + (foot ? 0.18 : 0.42) * way;
-  wantHalf = Math.min(whole * (foot ? 1.18 : 1.42), wantHalf);
+  // (a big fish can run three casts out: the view goes up with it, so it is never off the screen)
+  wantHalf = Math.min(whole * (fighting ? 2.7 : foot ? 1.18 : 1.42), wantHalf);
   if (!camHalf) { camHalf = whole; camLow = wantLow; camSide = camAhead = 0; }
   const ease = Math.min(1, 1.8 * dt);
   camHalf += (wantHalf - camHalf) * ease;
@@ -1146,7 +1175,15 @@ function frame(dt: number): void {
   // the words and the dials
   const [msg, tone] = words();
   hud.message(hud.busy ? '' : msg, tone);
-  hud.strain(fighting, s.fight?.tension ?? 0, s.fight?.dist ?? 0);
+  hud.strain(fighting, s.fight?.tension ?? 0, s.fight?.dist ?? 0, s.fight?.landable ? s.fight.maxDist : 0, (s.fight?.over ?? 0) > 0);
+  // a fish that lunges again in the middle of a run is felt, the same as the start of one (only smaller)
+  if (s.fight) {
+    if (s.fight.mood === 'run' && s.fight.kick < lastKick && s.fight.kick < 0.2 && !events.includes('run')) {
+      shake = Math.max(shake, 0.25 + 0.35 * s.fight.strength * s.fight.kickSize);
+      if (s.target) splash(sx(s.target.x), sz(s.target.y), 0.7);
+    }
+    lastKick = s.fight.kick;
+  }
   hud.reel(s.reel, s.phase === 'fight');
   hud.actionLabel(landing ? 'Skip' : ACTION[s.phase]);
   hud.chum(!landing && (s.phase === 'aim' || s.phase === 'charge'), s.chumWait);

@@ -60,7 +60,46 @@
     - On the beach there is no rail: he stands on the sand, and the real bottom is used.
     - In code: `startLanding` and `landingFrame` in `src/main.ts`, `src/props/closeup.ts`.
 
+32. **A bigger water to explore: walk the beach, steer the boat** (owner, 2026-12-10: "a bigger map area to explore and being able to walk along a beach or move a boat around"). Each spot is now a map many casts across, and the view follows you over it. How it works is my choice, all open to change:
+    - **To move**: tap the water (or the sand) without pulling back and he goes there; or hold the arrow keys or WASD. Pressing and pulling back still casts. Aim with Q and E on a keyboard.
+    - **The beach** is 300 m of sand to walk. **The boats** roam a square of water: 260 m across for the row boat, 300 m for the sailboat, 340 m for the yacht. A boat picks up speed, glides to a stop and turns to face where it is going. From a boat you can cast in any direction.
+    - **A chart** in the bottom-left corner shows the whole water: you, the things fish hold near, and the frame of what the screen shows. It does not show the fish: those you find by looking.
+    - The view stands a little higher while you are moving, and comes back in when you stop to fish.
+    - The catch close-up happens wherever you are standing.
+    - In code: `roam`, `water` and `speed` in `src/game/trips.ts`; `moveAngler` in `src/game/session.ts`; the camera and `drawMap` in `src/main.ts`.
+33. **Fish are spread over the whole water, each kind in its own way** (owner, 2026-12-10: "the fish being more naturally dispersed"). Before, every fish was within one cast of where you stood. My choices:
+    - **Four ways of living.** *Schools* of three to five of a size that travel together (Bonefish, Jack, Payara, Dorado, Tambaqui, Mahi, Tarpon). *Ambushers* that sit tight on a rock, log or weed bed (Peacock Bass, Snook, Wolffish, Barracuda, Grouper). *Cruisers* that roam wide on their own or in pairs (Arowana, Arapaima, Sailfish, Marlin, Shark). *Bottom fish* that stay put, deep (Ray, Shovelnose, Catfish).
+    - **Small fish near where you start, big ones further off**, so there is a reason to go and look.
+    - **More fish and more structure**: 28 off the beach, 34 round the row boat, 32 round the sailboat, 26 round the yacht, with rocks, weed, logs and coral scattered over the whole map and not only at the start.
+    - A fish you land, or lose for good, is replaced by another well out of sight, so the water never empties.
+    - Off the beach no fish lives further out than a long cast and a bit.
+    - In code: `WAYS` and `stockTrip` in `src/game/trips.ts`; `placeGroup`, `moveGroups` and `restock` in `src/game/session.ts`.
+34. **Fish behave more like fish** (owner, 2026-12-10: "the fish behaviour in the water"). My choices:
+    - A float landed on top of a fish scares its whole school: they bolt together, settle somewhere near, and stay wary for 12 to 22 seconds, ignoring any bait. It no longer ends the cast with a "lost" sheet; you just cast again.
+    - A boat driven fast close to fish scares them the same way. Ease up to them.
+    - A fish sees a float that lands ahead of it from further off than one that lands behind it. Lead the fish.
+    - A float that no fish saw is left lying for 10 seconds: a fish that swims by may take it. Tap to wind in sooner.
+    - Arowana, Arapaima and Tarpon come up and roll at the surface now and then, which gives away where they are.
+    - Fish keep clear of the boat's hull.
+    - In code: `scare`, `moveSwimmers` in `src/game/session.ts`; `seenFrom` in `src/game/cast.ts`.
+35. **The fight rebuilt** (owner, 2026-12-10: "fight difficulty needs work"). I measured the old fight with scripted players before changing it: every fish was either landed every time or lost every time, the biggest fish was in the boat in under 30 seconds, and no fish ever took all the line. The new fight, numbers mine:
+    - **The fish pulls, you resist.** The strain on the line is how hard you reel times how hard the fish is pulling at that moment. A resting fish pulls little; a running fish pulls hard, hardest in the first instant (a lunge), and a strong fish lunges again in the middle of a run.
+    - **Letting go is no longer safe.** A big fish given no resistance runs off with all the line and is gone. On a run you ease off to about half and hold it there; the screen says which way you are wrong ("ease off" or "it is taking line: lean on it").
+    - **A moment's grace.** At breaking strain the bar and the words go red and there is under half a second to ease off before the line parts.
+    - **The fish tires by being worked**: most when it runs against pressure, little when it is just held. The readout shows line out against all the line there is, and goes red near the end.
+    - **How it plays out** with scripted players: small fish for the spot are landed by anyone in 10 to 25 seconds. The biggest take one to two and a half minutes, are lost by a player who reels flat out, and are lost by one who lets go on every run.
+    - **Each rod has its own length of fight**: short on the cane pole and light rod, longest from the fighting chair.
+    - **Each kind of fish fights its own way**: schooling fish make many short runs, cruisers (Marlin, Sailfish, Arapaima) fewer and much longer ones, ambushers and bottom fish run little but are heavy to move.
+    - In code: `src/game/fight.ts` (`strainFor`, `GRACE`, `HEFT`, `Style`), `STYLES` in `src/game/session.ts`.
+36. **The view goes up with a long run** (mine, 2026-12-10). A big fish can now take line far beyond a cast, so in a fight the view rises as far as it needs to keep both of you on the screen. From a boat it also turns to look along the line.
+37. **The hands in the catch are round, with fingers that bend** (owner, 2026-12-10: "the hands pulling the catch in" need work). The two hands were stacks of boxes. They are now rounded working gloves with a padded back, a wrist strap and bare fingertips, and every finger bends at each joint to fit what it holds. This is the one exception to decision 28's flat-faced style, because the hands fill the picture. With it:
+    - He **pumps and winds**: lifts the rod against the fish with the reel still, then drops it and winds in what he gained, and the fish comes nearer with each lift.
+    - He lifts the fish by hooking his fingers over its lower jaw, thumb under the chin.
+    - On a phone both hands come in toward the middle so they are on the screen, and the rod swings aside as the fish comes up.
+    - In code: `createHand` in `src/props/closeup.ts`, `landingFrame` in `src/main.ts`.
+
 ## Open
+- **This session's numbers are all first settings**: how big each water is, how fast you move, how many fish, how long fish stay wary, and everything in the fight. None has been played by a person yet.
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.

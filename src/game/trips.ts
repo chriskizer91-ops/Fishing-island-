@@ -94,7 +94,8 @@ function scatter(seed: number, box: Box, near: Structure[], more: { kind: Struct
   return out;
 }
 
-const BEACH: Box = { x0: -185, x1: 185, y0: 10, y1: 118 };
+// (the beach's water is no deeper than a long cast and a bit: a fish too far out is one you wait for, not one you never reach)
+const BEACH: Box = { x0: -185, x1: 185, y0: 10, y1: 78 };
 const RIVER: Box = { x0: -130, x1: 130, y0: -130, y1: 130 };
 const REEF: Box = { x0: -150, x1: 150, y0: -150, y1: 150 };
 const BLUE: Box = { x0: -170, x1: 170, y0: -170, y1: 170 };

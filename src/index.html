@@ -46,6 +46,9 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #strain.on { display: block; }
 #bar { position: relative; height: 14px; border-radius: 4px; overflow: visible; background: linear-gradient(90deg, var(--safe) 0 60%, var(--warn) 60% 85%, var(--danger) 85% 100%); box-shadow: 0 0 0 4px rgba(4, 26, 40, 0.55); }
 #mark { position: absolute; top: -5px; width: 5px; height: 24px; margin-left: -2.5px; background: #fff; left: 0; }
+#strain.breaking #bar { box-shadow: 0 0 0 4px var(--danger); }
+#strain.breaking #mark { background: var(--danger); }
+#lineOut.low { color: #ffd0c4; font-weight: 700; }
 #strain div.ends { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
 #msg { font: 700 30px/1.1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; text-align: center; text-shadow: 0 2px 3px rgba(4, 26, 40, 0.75); text-wrap: balance; }
 #msg[data-tone="warn"] { color: var(--warn); }

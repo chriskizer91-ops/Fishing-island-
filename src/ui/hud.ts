@@ -50,11 +50,17 @@ export class Hud {
     if (el.textContent !== text) el.textContent = text;
     el.dataset.tone = tone;
   }
-  strain(show: boolean, tension = 0, lineOut = 0): void {
-    $('strain').classList.toggle('on', show);
+  /** The strain bar. `lineMax` is all the line there is on the reel (0: do not show it); `breaking` is the line at breaking strain this moment. */
+  strain(show: boolean, tension = 0, lineOut = 0, lineMax = 0, breaking = false): void {
+    const el = $('strain');
+    el.classList.toggle('on', show);
     if (!show) return;
     $('mark').style.left = Math.round(Math.max(0, Math.min(1, tension)) * 1000) / 10 + '%';
-    $('lineOut').textContent = 'Line out ' + Math.ceil(lineOut) + ' m';
+    el.classList.toggle('breaking', breaking);
+    const out = $('lineOut');
+    const text = lineMax > 0 ? 'Line out ' + Math.ceil(lineOut) + ' of ' + Math.round(lineMax) + ' m' : 'Line out ' + Math.ceil(lineOut) + ' m';
+    if (out.textContent !== text) out.textContent = text;
+    out.classList.toggle('low', lineMax > 0 && lineOut > lineMax - Math.max(6, 0.2 * lineMax));
   }
   reel(v: number, enabled: boolean): void {
     const pct = Math.round(v * 100);

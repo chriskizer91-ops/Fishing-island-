@@ -5,6 +5,7 @@
  * water. All in the plain flat-faced style; the fish and the water do the rest.
  */
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 function flat(color: number, rough = 0.9, metal = 0): THREE.MeshStandardMaterial {
@@ -22,69 +23,160 @@ function box(w: number, h: number, d: number, x: number, y: number, z: number, m
 export interface Hand {
   group: THREE.Group;
   /**
-   * Close the fist round something at `at` that runs along `axis`, with the sleeve reaching back to `elbow`.
+   * Close the hand round something at `at` that runs along `axis`, with the sleeve reaching back to `elbow`.
    * `open` (0..1) spreads the fingers, for a hand reaching. `big` draws the hand larger than life: a hand far from
    * the eye is drawn as large as one at arm's length would look.
    */
   hold(at: THREE.Vector3, axis: THREE.Vector3, elbow: THREE.Vector3, open?: number, big?: number): void;
 }
 
+// The hands are the one thing here that is not flat-faced: they are close to the eye and the whole of the picture
+// when a fish is landed, so they are round, with fingers that bend at each joint (docs/DECISIONS.md 37).
+const rounds = new Map<string, THREE.MeshStandardMaterial>();
+function round(color: number, rough = 0.85): THREE.MeshStandardMaterial {
+  const key = `${color}/${rough}`;
+  let m = rounds.get(key);
+  if (!m) rounds.set(key, (m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 })));
+  return m;
+}
+/** A round-ended length (a finger joint) from the origin toward -z. */
+function limb(r: number, len: number, m: THREE.Material): THREE.Mesh {
+  const geo = new THREE.CapsuleGeometry(r, len, 5, 12);
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, 0, -len / 2);
+  return new THREE.Mesh(geo, m);
+}
+const AWAY = new THREE.Vector3(0, 0, -1);
+/** A round-ended length from one point to another. */
+function span(a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material): THREE.Mesh {
+  const mesh = limb(r, a.distanceTo(b), m);
+  mesh.position.copy(a);
+  mesh.quaternion.setFromUnitVectors(AWAY, b.clone().sub(a).normalize());
+  return mesh;
+}
+function ball(r: number, x: number, y: number, z: number, m: THREE.Material, sx = 1, sy = 1, sz = 1): THREE.Mesh {
+  const b = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m);
+  b.position.set(x, y, z);
+  b.scale.set(sx, sy, sz);
+  return b;
+}
+/** A band round a finger or a wrist: a short tube along z. */
+function band(r: number, len: number, m: THREE.Material): THREE.Mesh {
+  const geo = new THREE.CylinderGeometry(r, r, len, 14, 1, true);
+  geo.rotateX(Math.PI / 2);
+  return new THREE.Mesh(geo, m);
+}
+
 const hx = new THREE.Vector3(), hy = new THREE.Vector3(), hz = new THREE.Vector3(), hb = new THREE.Matrix4(), wristAt = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 0, 1);
 
+interface Digit { root: THREE.Group; mid: THREE.Group; end: THREE.Group; bend: [number, number, number]; splay: number }
+
 /**
- * A gloved hand and its sleeve. Fist space: the thing held runs along x through the origin, the wrist is toward +z,
- * the back of the hand is up (+y), the fingers go over the front (-z) and curl under. The sleeve is a separate
- * piece that bends at the wrist. `side` puts the thumb on the proper side (-1 = left hand).
+ * A gloved hand and its sleeve: fingerless working gloves, a padded back, a strap at the wrist, bare fingertips.
+ *
+ * Fist space: the thing held runs along x through the origin, the wrist is toward +z, the back of the hand is up
+ * (+y). The palm lies over the top of what is held; the fingers go over the front (-z) and wrap under it, each joint
+ * bent as far as the thickness of the thing asks; the thumb comes round the other way, from the wrist side. The
+ * sleeve is a separate piece that bends at the wrist. `side`: 1 = a right hand, -1 = a left (which side the thumb is
+ * on: with the back of a right hand up and its fingers pointing away, the thumb is to the left, -x).
  */
 export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
   const group = new THREE.Group();
   group.name = side > 0 ? 'hand:right' : 'hand:left';
   const fist = new THREE.Group();
-  const glove = flat(0x3b3f44, 0.85), panel = flat(0x565b61, 0.8), seam = flat(0x232528), skin = flat(0xd3a183, 0.7), sleeve = flat(0x5a5f41), cuff = flat(0x25272a);
+  const glove = round(0x3f4449, 0.9), pad = round(0x666c73, 0.8), seam = round(0x24262a, 0.9), skin = round(0xd7a384, 0.65), nail = round(0xecd0bf, 0.5);
+  const sleeve = round(0x62683f, 0.95), cuff = round(0x4e5433, 0.95), strap = round(0x2a2c30, 0.7);
   const g = grip;
-  // the back of the hand, over the top of what is held, with a row of knuckles
-  fist.add(box(0.09, 0.028, 0.07, 0, g + 0.016, 0.02, glove));
-  fist.add(box(0.05, 0.008, 0.036, 0, g + 0.033, 0.026, panel));
-  for (let i = 0; i < 4; i++) fist.add(box(0.019, 0.014, 0.02, (i - 1.5) * 0.023, g + 0.03, -0.018, glove));
-  // four fingers, a gap between each: over the front, then curled under (the last joint bare: fingerless gloves)
-  const fingers = new THREE.Group();
+  const thumbSide = -side;
+
+  // the four fingers (0 = the first finger, next the thumb): three joints each, wrapped round what is held
+  const digits: Digit[] = [];
+  const PHI = 0.36; // how far round from the top the knuckles sit
   for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * 0.023, long = i === 0 || i === 3 ? 0.88 : 1;
-    const first = box(0.0195, 0.02, 0.036 * long, x, g + 0.012, -0.04, glove);
-    first.rotation.x = 0.35;
-    const second = box(0.0195, g * 2 + 0.008, 0.02, x, 0, -0.054 - 0.004 * long, glove);
-    fingers.add(first, second);
-    fingers.add(box(0.02, 0.006, 0.021, x, -g + 0.002, -0.054 - 0.004 * long, seam));
-    fingers.add(box(0.0185, 0.019, 0.044 * long, x, -g - 0.009, -0.034, skin));
+    const k = [0.93, 1, 0.94, 0.78][i], r = [0.0098, 0.0101, 0.0095, 0.0085][i];
+    const x = thumbSide * (1.5 - i) * 0.0218;
+    const R = g + r;
+    const len = [0.041 * k, 0.026 * k, 0.021 * k];
+    const arc = len.map((l) => 2 * Math.asin(Math.min(0.94, l / (2 * R))));
+    const phi = PHI + (i === 3 ? 0.14 : i === 0 ? 0.04 : 0);
+    const root = new THREE.Group();
+    root.position.set(x, R * Math.cos(phi), -R * Math.sin(phi));
+    root.add(limb(r, len[0], glove));
+    const mid = new THREE.Group();
+    mid.position.z = -len[0];
+    mid.add(limb(r * 0.96, len[1], glove));
+    const end = new THREE.Group();
+    end.position.z = -len[1];
+    // the last joint is bare: the hem of the glove, the fingertip, a nail
+    const hem = band(r * 1.06, 0.006, seam);
+    hem.position.z = 0.002;
+    end.add(hem, limb(r * 0.9, len[2], skin), ball(r * 0.62, 0, r * 0.62, -len[2] * 0.72, nail, 1, 0.42, 1.25));
+    mid.add(end);
+    root.add(mid);
+    fist.add(root);
+    // the knuckle, and the pad over it
+    fist.add(ball(r * 1.2, x, root.position.y + 0.003, root.position.z + 0.003, glove));
+    fist.add(ball(r * 0.85, x, root.position.y + r * 0.95, root.position.z + 0.006, pad, 1, 0.5, 1.15));
+    digits.push({ root, mid, end, bend: [phi + arc[0] / 2, (arc[0] + arc[1]) / 2, (arc[1] + arc[2]) / 2], splay: thumbSide * (1.5 - i) * 0.09 });
   }
-  fist.add(fingers);
-  // the thumb: round the near side
+
+  // the palm and the back of the hand: over the top of what is held, from the knuckles back to the wrist
+  const palm = new THREE.Mesh(new RoundedBoxGeometry(0.09, 0.034, 0.088, 4, 0.015), glove);
+  palm.position.set(0, g + 0.016, 0.034);
+  fist.add(palm);
+  // (the heel of the hand, on the little-finger side, and the ball of the thumb on the other)
+  fist.add(ball(0.02, -thumbSide * 0.026, g + 0.008, 0.052, glove, 1, 0.8, 1.3));
+  fist.add(ball(0.021, thumbSide * 0.03, g + 0.007, 0.048, glove, 1, 0.85, 1.35));
+  // the padded panel on the back of the glove, and a seam across it
+  const panel = new THREE.Mesh(new RoundedBoxGeometry(0.058, 0.008, 0.046, 3, 0.004), pad);
+  panel.position.set(0, g + 0.033, 0.034);
+  fist.add(panel);
+  fist.add(box(0.06, 0.003, 0.004, 0, g + 0.0335, 0.004, seam));
+
+  // the thumb: out from the side of the palm, down the wrist side of what is held and round under it
   const thumb = new THREE.Group();
-  thumb.add(box(0.027, 0.024, 0.05, 0, 0, 0, glove));
-  thumb.add(box(0.022, 0.02, 0.034, 0, -0.004, -0.04, skin));
-  thumb.position.set(side * 0.05, g - 0.004, 0.012);
-  thumb.rotation.set(0.5, side * 0.35, 0);
+  const tr = 0.0112, q = g + tr;
+  const base = new THREE.Vector3(thumbSide * 0.03, g + 0.008, 0.05);
+  const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(thumbSide * x, y, z).sub(base);
+  const t0 = new THREE.Vector3(), t1 = at(0.046, q * 0.42, q * 0.92), t2 = at(0.048, -q * 0.55, q * 0.84), t3 = at(0.042, -q * 0.99, q * 0.08);
+  thumb.add(span(t0, t1, 0.0145, glove), span(t1, t2, tr, glove));
+  const tip = span(t2, t3, tr * 0.93, skin);
+  tip.add(ball(tr * 0.6, 0, tr * 0.6, -t2.distanceTo(t3) * 0.7, nail, 1, 0.42, 1.25));
+  const thumbHem = band(tr * 1.08, 0.006, seam);
+  thumbHem.position.z = 0.002;
+  tip.add(thumbHem);
+  thumb.add(tip);
+  thumb.position.copy(base);
   fist.add(thumb);
-  // the wrist of the glove
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.05, 7), cuff);
+
+  // the wrist of the glove, with its strap
+  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.037, 0.05, 16), glove);
   wrist.rotation.x = Math.PI / 2;
-  wrist.position.set(0, g + 0.008, 0.075);
+  wrist.scale.set(1.2, 1, 0.82);
+  wrist.position.set(0, g + 0.014, 0.092);
   fist.add(wrist);
-  // the sleeve: from the wrist back to the elbow (rebuilt when its taper changes)
+  const tie = band(0.0365, 0.016, strap);
+  tie.scale.set(1.2, 0.82, 1);
+  tie.position.set(0, g + 0.014, 0.094);
+  fist.add(tie);
+
+  // the sleeve: from the wrist back to the elbow (rebuilt when its taper changes), and its cuff
   const arm = new THREE.Mesh(new THREE.BufferGeometry(), sleeve);
   let taper = -1;
   const setTaper = (k: number): void => {
     if (Math.abs(k - taper) < 0.02) return;
     taper = k;
     arm.geometry.dispose();
-    const geo = new THREE.CylinderGeometry(0.043, 0.062 * k, 1, 7);
+    const geo = new THREE.CylinderGeometry(0.041, 0.06 * k, 1, 18);
     geo.rotateX(-Math.PI / 2); // the narrow end at the wrist (z = 0), the wide end toward the elbow (+z)
     geo.translate(0, 0, 0.5);
     arm.geometry = geo;
   };
   setTaper(1);
-  group.add(fist, arm);
+  const armCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.0445, 0.0455, 0.045, 18), cuff);
+  armCuff.geometry.rotateX(Math.PI / 2);
+  group.add(fist, arm, armCuff);
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true; });
   return {
     group,
@@ -98,17 +190,24 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
       fist.quaternion.setFromRotationMatrix(hb);
       fist.position.copy(at);
       fist.scale.setScalar(scale);
-      fingers.rotation.x = -open * 0.9;
-      fingers.position.set(0, open * 0.02, -open * 0.01);
-      thumb.rotation.x = 0.5 - open * 0.6;
+      // an open hand: each joint straightens (the knuckles most), the fingers spread, the thumb swings out
+      for (const d of digits) {
+        d.root.rotation.set(-d.bend[0] * (1 - 0.85 * open), d.splay * open, 0);
+        d.mid.rotation.x = -d.bend[1] * (1 - 0.6 * open);
+        d.end.rotation.x = -d.bend[2] * (1 - 0.55 * open);
+      }
+      thumb.rotation.set(0.5 * open, 0, thumbSide * -0.45 * open);
       // the sleeve, bending at the wrist to come from the elbow; a hand drawn large keeps its sleeve life-size at the elbow
-      wristAt.copy(at).addScaledVector(hz, 0.09 * scale).addScaledVector(hy, (g + 0.006) * scale);
+      wristAt.copy(at).addScaledVector(hz, 0.105 * scale).addScaledVector(hy, (g + 0.014) * scale);
       hz.copy(elbow).sub(wristAt);
       const far = hz.length();
       arm.position.copy(wristAt);
       arm.quaternion.setFromUnitVectors(UP, hz.normalize());
       setTaper(1 / big);
       arm.scale.set(scale, scale, Math.max(0.05, far));
+      armCuff.position.copy(wristAt).addScaledVector(hz, 0.02 * scale);
+      armCuff.quaternion.copy(arm.quaternion);
+      armCuff.scale.setScalar(scale);
     },
   };
 }
