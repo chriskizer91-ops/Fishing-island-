@@ -468,28 +468,32 @@ export const HAND_POSES: Record<string, HandPose> = {
   flat: { fingers: [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], thumb: [0, 0, 0, 0, 0] },
   relaxed: { fingers: [[0.3, 0.45, 0.25, 0.02], [0.35, 0.55, 0.3, 0], [0.42, 0.6, 0.32, 0.03], [0.5, 0.65, 0.35, 0.06]], thumb: [0.15, 0.1, 0.15, 0.25, 0] },
   reaching: { fingers: [[0.12, 0.2, 0.12, 0.12], [0.15, 0.25, 0.15, 0], [0.2, 0.3, 0.18, 0.1], [0.26, 0.35, 0.2, 0.18]], thumb: [-0.1, 0.25, 0.1, 0.15, 0] },
-  lipGrip: { fingers: [[0.95, 1.1, 0.55, 0], [1.0, 1.15, 0.6, 0], [1.08, 1.2, 0.6, 0.02], [1.15, 1.2, 0.6, 0.05]], thumb: [-0.1, 0.35, 0.1, 0.25, 0.2] },
+  lipGrip: { fingers: [[0.35, 0.45, 0.3, 0.02], [0.45, 0.72, 0.48, 0], [0.52, 0.76, 0.5, 0.03], [0.45, 0.5, 0.35, 0.07]], thumb: [-0.32, 0.24, 0.53, 0.24, 1.0] },
   fist: { fingers: [[1.35, 1.65, 0.9, 0], [1.4, 1.7, 0.95, 0], [1.45, 1.7, 0.95, 0], [1.5, 1.7, 0.95, 0]], thumb: [0.9, -0.2, 0.6, 0.6, 0.6] },
 };
 
 const gx = new THREE.Vector3(), gy = new THREE.Vector3(), gz = new THREE.Vector3(), gm = new THREE.Matrix4(), tipAt = new THREE.Vector3();
 /**
- * Puts the hand on a fish's lower jaw the way he holds it in the video: the hand behind and below the head with its palm
- * toward him, the forearm coming up from below the fish's chin, the thumb over the lower lip into the mouth, the
- * fingertips curled round under the chin toward him. Give the mouth (world), which way the fish's head points, which way
- * its back is, and which way is toward him (all world, at right angles); `tilt` is how far the hand leans up from
- * pointing back along the fish (radians). Pose the hand first (HAND_POSES.lipGrip).
+ * Puts the hand on a fish the way the owner asked (2026-12-11): the thumb inside its mouth, the hand underneath it
+ * holding it up. The palm is up under the fish's throat, the fingers reach across under it and curl up its far side,
+ * the wrist and forearm come from his side, and the thumb points forward along under the chin and into the mouth.
+ * Give the mouth (world), which way the fish's head points, which way its back is, and which way is toward him (all
+ * world, at right angles). `inside` is how far the thumb tip goes in past the lips (m). Pose the hand first
+ * (HAND_POSES.lipGrip).
  */
-export function placeLipGrip(hand: ModelHand, mouth: THREE.Vector3, ahead: THREE.Vector3, up: THREE.Vector3, _toward: THREE.Vector3, tilt = 0.8): void {
-  const c = Math.cos(tilt), s = Math.sin(tilt);
-  gx.copy(up).multiplyScalar(c).addScaledVector(ahead, s); // the thumb side
-  gz.copy(ahead).multiplyScalar(c).addScaledVector(up, -s); // toward the wrist
-  gy.crossVectors(gz, gx); // the back of the hand: away from him
+export function placeLipGrip(hand: ModelHand, mouth: THREE.Vector3, ahead: THREE.Vector3, up: THREE.Vector3, toward: THREE.Vector3, inside = 0.022): void {
+  // the thumb side toward the fish's head, the palm up under it, the wrist toward him; then the forearm swung a little
+  // toward the head (`yaw`) and dropped a little (`drop`), so it comes up from below his side as in the video
+  const yaw = 0.5, drop = 0.12;
+  gz.copy(toward).multiplyScalar(Math.cos(yaw)).addScaledVector(ahead, Math.sin(yaw));
+  gx.copy(ahead).multiplyScalar(Math.cos(yaw)).addScaledVector(toward, -Math.sin(yaw));
+  gy.copy(up).multiplyScalar(-Math.cos(drop)).addScaledVector(gz, -Math.sin(drop));
+  gz.multiplyScalar(Math.cos(drop)).addScaledVector(up, -Math.sin(drop));
   gm.makeBasis(gx, gy, gz);
   hand.group.quaternion.setFromRotationMatrix(gm);
-  // the thumb tip just inside the mouth, on top of the lower jaw
+  // the thumb tip in the mouth, just over the lower jaw
   hand.group.position.set(0, 0, 0);
   hand.group.updateMatrixWorld(true);
   hand.mesh.skeleton.bones[15].localToWorld(tipAt.set(0, 0, -0.024));
-  hand.group.position.copy(mouth).sub(tipAt).addScaledVector(ahead, -0.012).addScaledVector(up, -0.004);
+  hand.group.position.copy(mouth).sub(tipAt).addScaledVector(ahead, -inside).addScaledVector(up, -0.004).addScaledVector(toward, -0.006);
 }
