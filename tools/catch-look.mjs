@@ -42,7 +42,9 @@ for (let i = 0; i < moments.length; i++) {
   await page.evaluate((to) => { const g = window.__game; let n = 0; while (g.landing() && g.landingTime() < to && n++ < 200) g.frame(0.04); }, moments[i]);
   await page.waitForTimeout(1500);
   const file = join(out, `catch-${spot}-${i}.jpg`);
-  await page.screenshot({ path: file, type: 'jpeg', quality: 82 });
+  const t0 = Date.now();
+  await page.screenshot({ path: file, type: 'jpeg', quality: 82, timeout: 180000 });
+  if (Date.now() - t0 > 5000) console.log('(slow picture:', Date.now() - t0, 'ms)');
   console.log('saved', file);
 }
 console.log(errors.length ? errors : 'no page errors');

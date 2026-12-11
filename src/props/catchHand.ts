@@ -13,12 +13,14 @@
  *
  * The grip itself is worked out once per catch, on the fish's own model: the
  * thumb in the mouth, the palm resting on the throat and each finger closed
- * until it touches the skin (`handFit.ts`). The arm is a sleeve from the
- * wrist back to his shoulder, out of sight below the view.
+ * until it touches the skin (`handFit.ts`). The arm (`arm.ts`) is a sleeve
+ * from the wrist through the elbow to his shoulder; main.ts says where his
+ * shoulder is, leaning his body over so the arm never has to stretch.
  */
 import * as THREE from 'three';
 import { buildModelHand, HAND_POSES, placeLipGrip, type HandPose, type ModelHand } from './hand';
 import { bar, fitGrip, measureHead, wrapOn } from './handFit';
+import { createArm } from './arm';
 
 export interface CatchMoment {
   fish: THREE.Object3D;
@@ -28,6 +30,8 @@ export interface CatchMoment {
   grab: number;
   /** The camera he sees through. */
   eye: THREE.Camera;
+  /** Where the hand sets off from (his hand down by his side); if not given, low on his left below the view. */
+  from?: THREE.Vector3;
 }
 
 export interface CatchHand {
@@ -40,8 +44,14 @@ export interface CatchHand {
    * life to draw the hand and arm, for a fish held further out than a real arm would hold it.
    */
   gripOn(fish: THREE.Object3D, size?: number): void;
-  /** Places the hand and arm for this moment of the catch. */
+  /** Places the hand for this moment of the catch (then call `arm`). */
   update(m: CatchMoment): void;
+  /** Where the wrist is now (false when the hand is not out). */
+  wrist(out: THREE.Vector3): boolean;
+  /** How long the arm is, shoulder to wrist, as drawn (life size about 0.58 m). */
+  reach(): number;
+  /** Draws the arm from `shoulder` to the wrist, the elbow out toward `pole`. */
+  arm(shoulder: THREE.Vector3, pole: THREE.Vector3): void;
 }
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -50,21 +60,8 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 
-/** The arm: a cloth sleeve one unit long along +z, scaled to reach from the wrist to the shoulder. */
-function makeArm(): THREE.Mesh {
-  const geo = new THREE.CylinderGeometry(1, 1, 1, 32, 30, true);
-  const p = geo.getAttribute('position') as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const a = Math.atan2(p.getZ(i), p.getX(i)), h = p.getY(i) + 0.5; // 0 at the cuff, 1 at the shoulder
-    const r = 0.043 + 0.01 * h + 0.003 * Math.sin(a * 3 + h * 30) + 0.002 * Math.sin(a * 7 - h * 70) + (h < 0.03 ? 0.003 : 0);
-    p.setXYZ(i, Math.cos(a) * r * 1.06, Math.sin(a) * r * 0.86, h);
-  }
-  geo.computeVertexNormals();
-  const arm = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x5b5f45, roughness: 0.95, side: THREE.DoubleSide }));
-  arm.name = 'arm';
-  arm.frustumCulled = false;
-  return arm;
-}
+/** His arm, shoulder to wrist, at life size. */
+export const ARM_LENGTH = 0.58;
 
 function lerpPose(a: HandPose, b: HandPose, k: number, out: HandPose): HandPose {
   for (let f = 0; f < 4; f++) for (let j = 0; j < 4; j++) out.fingers[f][j] = mix(a.fingers[f][j], b.fingers[f][j], k);
@@ -76,8 +73,8 @@ const copyPose = (p: HandPose): HandPose => ({ fingers: p.fingers.map((f) => [..
 export function createCatchHand(): CatchHand {
   const group = new THREE.Group();
   group.name = 'catch hand';
-  const arm = makeArm();
-  group.add(arm);
+  const arm = createArm(-1);
+  group.add(arm.mesh);
   let hand: ModelHand | null = null;
   void buildModelHand(6, 0.0016, false).then((h) => {
     hand = h;
@@ -93,10 +90,23 @@ export function createCatchHand(): CatchHand {
   const gripAt = new THREE.Vector3(), gripTurn = new THREE.Quaternion(), pre = new THREE.Vector3(), from = new THREE.Vector3(), bend = new THREE.Vector3();
   const startTurn = new THREE.Quaternion(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
   const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camBack = new THREE.Vector3(), eyeAt = new THREE.Vector3();
-  const wrist = new THREE.Vector3(), shoulder = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const wristAt = new THREE.Vector3(), axis = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  let out = false;
   return {
     group,
     ready: () => hand !== null,
+    wrist(o) {
+      if (!hand || !out) return false;
+      o.set(0, 0, 0.026).applyMatrix4(hand.group.matrixWorld);
+      return true;
+    },
+    reach: () => ARM_LENGTH * drawn,
+    arm(shoulder, pole) {
+      if (!hand || !out) return;
+      wristAt.set(0, 0, 0.026).applyMatrix4(hand.group.matrixWorld);
+      axis.set(0, 0, 1).transformDirection(hand.group.matrixWorld);
+      arm.set(shoulder, wristAt, axis, pole, ARM_LENGTH * drawn, drawn);
+    },
     gripOn(fish, size = 1) {
       if (!hand) return;
       hand.group.scale.setScalar(size);
@@ -116,8 +126,9 @@ export function createCatchHand(): CatchHand {
       fish.quaternion.copy(keepTurn);
       fish.updateMatrixWorld(true);
     },
-    update({ fish, reach, grab, eye }) {
-      group.visible = !!hand && reach > 0;
+    update({ fish, reach, grab, eye, from: start }) {
+      out = !!hand && reach > 0;
+      group.visible = out;
       if (!hand || reach <= 0) return;
       eye.updateMatrixWorld();
       eye.matrixWorld.extractBasis(camRight, camUp, camBack);
@@ -131,7 +142,8 @@ export function createCatchHand(): CatchHand {
       // just before the grab: in front of the snout and on his side of it, a little lower, so the thumb slides back into the mouth
       pre.copy(gripAt).addScaledVector(ahead, 0.07 * drawn).addScaledVector(toward, 0.05 * drawn).addScaledVector(fishUp, -0.015 * drawn);
       // where it comes from: low on his left, below what he can see
-      from.copy(eyeAt).addScaledVector(camRight, -0.3).addScaledVector(camUp, -0.42).addScaledVector(camBack, -0.32);
+      if (start) from.copy(start);
+      else from.copy(eyeAt).addScaledVector(camRight, -0.3).addScaledVector(camUp, -0.42).addScaledVector(camBack, -0.32);
       // the way there: an easy curve that rises a little on the way
       const e = smooth(0, 1, reach);
       bend.copy(from).lerp(pre, 0.5).addScaledVector(camUp, 0.07);
@@ -155,14 +167,6 @@ export function createCatchHand(): CatchHand {
       for (let j = 0; j < 5; j++) shown.thumb[j] = mix(open.thumb[j], grip.thumb[j], kt);
       hand.pose(shown);
       hand.group.updateMatrixWorld(true);
-      // the arm: from the wrist back to his shoulder, off the bottom left of the view
-      wrist.set(0, 0, 0.026).applyMatrix4(hand.group.matrixWorld);
-      shoulder.copy(eyeAt).addScaledVector(camRight, -0.24).addScaledVector(camUp, -0.38).addScaledVector(camBack, 0.08);
-      w.copy(shoulder).sub(wrist);
-      const len = w.length();
-      arm.position.copy(wrist);
-      arm.quaternion.setFromUnitVectors(Z, w.divideScalar(len));
-      arm.scale.set(drawn, drawn, len);
     },
   };
 }
@@ -178,8 +182,8 @@ export interface RodHand {
   ready(): boolean;
   /** Puts the hand on this rod at `gripX` along it (the rod's own `gripX`), round a grip `radius` thick. */
   holdRod(rod: THREE.Group, gripX: number, radius: number): void;
-  /** Per frame: the arm from the wrist back to his right shoulder. */
-  update(eye: THREE.Camera, size?: number): void;
+  /** Per frame: the arm from the wrist back to his right `shoulder`, the elbow out toward `pole`. */
+  update(shoulder: THREE.Vector3, pole: THREE.Vector3): void;
   /** Takes the hand off the rod (when the catch ends). */
   release(): void;
 }
@@ -187,16 +191,15 @@ export interface RodHand {
 export function createRodHand(): RodHand {
   const group = new THREE.Group();
   group.name = 'rod hand';
-  const arm = makeArm();
-  group.add(arm);
+  const arm = createArm(1);
+  group.add(arm.mesh);
   let hand: ModelHand | null = null;
   void buildModelHand(6, 0.0016, false, false).then((h) => {
     hand = h;
     h.mesh.frustumCulled = false;
     h.group.scale.x = -1; // (a right hand: the left one in a mirror)
   });
-  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camBack = new THREE.Vector3(), eyeAt = new THREE.Vector3();
-  const wrist = new THREE.Vector3(), shoulder = new THREE.Vector3(), w = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const wrist = new THREE.Vector3(), axis = new THREE.Vector3();
   let fitted: { rod: THREE.Group; x: number; at: THREE.Vector3; turn: THREE.Quaternion; pose: HandPose } | null = null;
   return {
     group,
@@ -213,20 +216,13 @@ export function createRodHand(): RodHand {
       const fit = fitRodGrip(hand, rod, gripX, radius);
       fitted = { rod, x: gripX, at: fit.at, turn: fit.turn, pose: fit.pose };
     },
-    update(eye, size = 1) {
+    update(shoulder, pole) {
       group.visible = !!hand && !!hand.group.parent;
       if (!hand || !hand.group.parent) return;
-      eye.updateMatrixWorld();
-      eye.matrixWorld.extractBasis(camRight, camUp, camBack);
-      eyeAt.setFromMatrixPosition(eye.matrixWorld);
       hand.group.updateMatrixWorld(true);
       wrist.set(0, 0, 0.026).applyMatrix4(hand.group.matrixWorld);
-      shoulder.copy(eyeAt).addScaledVector(camRight, 0.26).addScaledVector(camUp, -0.4).addScaledVector(camBack, 0.1);
-      w.copy(shoulder).sub(wrist);
-      const len = w.length();
-      arm.position.copy(wrist);
-      arm.quaternion.setFromUnitVectors(Z, w.divideScalar(len));
-      arm.scale.set(size, size, len);
+      axis.set(0, 0, 1).transformDirection(hand.group.matrixWorld);
+      arm.set(shoulder, wrist, axis, pole, ARM_LENGTH, 1);
     },
     release() {
       if (hand && hand.group.parent) hand.group.parent.remove(hand.group);

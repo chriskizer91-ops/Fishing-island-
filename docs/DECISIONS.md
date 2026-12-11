@@ -103,6 +103,15 @@
     - His view drifts slightly while he holds it, as a hand-held camera does.
     - The white ring where the fish leaves the water is fainter in the close view.
     - In code: `landingFrame` in `src/main.ts` (the `swing`, `kick` and drip parts of `Landing`). `node tools/catch-film.mjs <spot> [species]` films the whole catch at 25 frames a second into `lab/output/catch-<spot>.mp4`, to judge motion rather than still pictures.
+37. **His body leans with his arm, and the arm is a real arm** (owner, 2026-12-11: "keep all of the mechanics the same… the arm does like stretch when it reaches… have the camera lean forward with the arm so that it's like you're the POV of the person… like a GoPro on the fisherman's chest… adding detail into his arm so that it looks more like an arm"). What I chose, all open to change:
+    - The camera is fixed to his body. When his hand reaches for the fish he bends forward from the hips and sinks at the knees (crouched at the side), and his view goes with him; he starts to bend as his hand sets off, and straightens slowly once the fish is up. How far he bends is worked out every frame so his arm never has to stretch.
+    - If the fish is still out of reach, it is drawn in to the side and its head lifted on the line to meet his hand.
+    - The arm is a real length with a shoulder, a bending elbow (dropped below, so the forearm comes up under the fish as in the video) and a wrist. His hand sets off from down by his side.
+    - The sleeve is one smooth olive canvas tube: fuller at the shoulder, tapering to a cuff with a hem band over the glove; cloth creases gathered inside the elbow, more the more it bends; soft wrinkles above the cuff; a seam down the outside; a woven look. His right arm on the rod is made the same way.
+    - For a big fish held further out than an arm reaches, the arm is still drawn larger than life (decision 34), but now the whole arm, shoulder included, is made larger outward from his eyes, so from where he looks it is an arm of the right size. For a giant (a big marlin) he leans less, and the fish is brought in closer instead.
+    - The arm's shading is made ready when the catch starts, so there is no stall when his hand first reaches out.
+    - In code: `src/props/arm.ts` (the arm), `bodyAt`, `leanFor` and the `lean`, `bring` and `headUp` parts of `Landing` in `src/main.ts`, `arm`, `wrist` and `reach` in `src/props/catchHand.ts`.
+    - Known: on a fish whose mouth points up (the tarpon), the grip settles with the hand on top of the head rather than under the chin. That was so before this change too.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
