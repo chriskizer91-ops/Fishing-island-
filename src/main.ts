@@ -18,6 +18,7 @@ import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSessi
 import { trip, type TripId } from './game/trips';
 import { createAngler, createFloat, createLine, createRowBoat, createSailboat, createYacht, type Boat } from './props';
 import { createCatchRail, createHand, createShoal } from './props/closeup';
+import { createCatchHand } from './props/catchHand';
 import { createRod, type RodModel } from './props/rod';
 import { Hud, type Tone } from './ui/hud';
 import { CardView } from './view/card';
@@ -406,26 +407,35 @@ interface Landing {
   nextSplash: number;
   nextRipple: number;
   out: boolean;
+  /** Whether the hand's grip on this fish has been worked out. */
+  gripped: boolean;
 }
 let landing: Landing | null = null;
 let eyeZ = 0.5;
-/** Seconds of thrashing as it is drawn in (a hand reaches down for it over the last of them), of lifting it out, and of holding it up. */
-const THRASH = 3.4;
-const REACH = 0.7;
+/**
+ * The catch, in seconds, as in his video: thrashing as it is drawn in; his left hand reaching out to it from
+ * REACH_AT; the thumb into its mouth and the fingers closing from GRAB_AT; lifted out from THRASH, over LIFT
+ * seconds; then held up for HOLD seconds.
+ */
+const REACH_AT = 2.4;
+const GRAB_AT = 3.4;
+const THRASH = 4.0;
 const LIFT = 1.0;
-const HOLD = 1.3;
+const HOLD = 1.6;
 const handRods = new Map<string, RodModel>();
 let handRod: RodModel | null = null;
 // his hands, the side of the boat, and what lies under the clear water
 const HAND_SIZE = 1.2;
-const rightHand = createHand(1, 0.028, HAND_SIZE), leftHand = createHand(-1, 0.022, HAND_SIZE);
+const rightHand = createHand(1, 0.028, HAND_SIZE);
+// the left hand, the one that lifts the fish: the modelled hand (decision 33), shaped a little at a time from the start
+const catchHand = createCatchHand();
 const catchRail = createCatchRail();
 catchRail.rotation.y = 0.22;
 const shoal = createShoal();
 const DARK_ROCK = [0x3a4442, 0x4a524c, 0x2f3a3a, 0x55594e];
 const catchRocks = [31, 47, 59, 83, 97, 113].map((seed, i) => buildStructure('rocks', 1.1 + (i % 3) * 0.35, seed, DARK_ROCK));
 const ROCKS_AT = [[-2.1, -0.5], [2.4, -1.9], [-0.4, -3.6], [-4.4, -3.0], [4.6, -5.4], [-2.6, -7.2]];
-const dressing = [rightHand.group, leftHand.group, catchRail, shoal, ...catchRocks.map((r) => r.group)];
+const dressing = [rightHand.group, catchHand.group, catchRail, shoal, ...catchRocks.map((r) => r.group)];
 for (const o of dressing) {
   o.visible = false;
   world.scene.add(o);
@@ -487,7 +497,7 @@ function startLanding(landed: Landed, feet: number): void {
   landing = {
     t: 0, landed, obj, length, model: fishLength(fish.species, cls),
     at: new THREE.Vector3(0.15, 0, -out), far: new THREE.Vector3(1.0, 0, -(out + 2.1 + length * 0.7)),
-    nextSplash: 0, nextRipple: 0, out: false,
+    nextSplash: 0, nextRipple: 0, out: false, gripped: false,
   };
   world.scene.add(obj);
   // the close-up model, as soon as its skin is painted
@@ -538,7 +548,7 @@ const smooth = (a: number, b: number, x: number): number => {
   return k * k * (3 - 2 * k);
 };
 const fishTurn = new THREE.Euler(), fishHeld = new THREE.Quaternion();
-const lookAt = new THREE.Vector3(), rodX = new THREE.Vector3(), rodY = new THREE.Vector3(), rodZ = new THREE.Vector3(), rodBasis = new THREE.Matrix4();
+const lookAt = new THREE.Vector3(), headward = new THREE.Vector3(), rodX = new THREE.Vector3(), rodY = new THREE.Vector3(), rodZ = new THREE.Vector3(), rodBasis = new THREE.Matrix4();
 const handAt = new THREE.Vector3(), handAxis = new THREE.Vector3(), elbow = new THREE.Vector3(), mouthAt = new THREE.Vector3(), fishUp = new THREE.Vector3();
 function landingFrame(l: Landing, dt: number, feet: number): void {
   l.t += dt;
@@ -548,8 +558,9 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const calm = 1 - up;
   const come = smooth(0.8, 2.7, t); // drawn in to the side
   const turn = smooth(2.4, 3.3, t); // swung round to lie along it, head to the left
-  const reach = smooth(THRASH - REACH, THRASH, t); // his left hand leaves the reel and goes down for it
-  const wild = (1 - 0.75 * turn) * calm; // how hard it thrashes
+  const reach = smooth(REACH_AT, GRAB_AT, t); // his left hand goes out to it
+  const grab = smooth(GRAB_AT, THRASH, t); // his thumb into its mouth, his fingers round under its head
+  const wild = (1 - 0.75 * turn) * calm * (1 - 0.6 * grab); // how hard it thrashes
   const isFlat = !!l.obj.userData.flat;
   // in the water: thrashing far out, then swimming in against the line with its head swinging, then turned alongside
   const weave = (Math.sin(t * 3.3) * 0.5 * (1 - come) + Math.sin(t * 5.1 + 1) * 0.1 * (1 - turn)) * (0.5 + 0.3 * L);
@@ -565,7 +576,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const hy = Math.max(eye.y - 0.3 - span * 0.62, wy + 0.3 + 0.14 * L);
   const hz = eye.z - Math.max(span * 0.78, Math.sqrt(Math.max(0, span * span - (eye.y - hy) * (eye.y - hy))));
   const hx = 0.08 * span;
-  l.obj.position.set(wx + (hx - wx) * up, wy - (0.03 + 0.07 * L) * calm + Math.sin(t * 7) * 0.03 * wild + (hy - wy) * up, wz + (hz - wz) * up);
+  l.obj.position.set(wx + (hx - wx) * up, wy - (0.03 + 0.07 * L) * calm * (1 - 0.8 * grab) + Math.sin(t * 7) * 0.03 * wild + (hy - wy) * up, wz + (hz - wz) * up);
   l.obj.quaternion.setFromEuler(fishTurn.set(roll, heading, 0, 'YXZ'));
   if (up > 0) {
     rodZ.set(0, eye.y - hy, eye.z - hz).normalize().negate(); // the flank away from him is the one that faces away
@@ -576,6 +587,12 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     l.obj.quaternion.slerp(fishHeld.setFromRotationMatrix(rodBasis), up);
   }
   l.obj.scale.setScalar(L / l.model);
+  // the hand's grip on it, worked out once, as the hand sets off (in the fish's own frame, so it goes where the fish goes)
+  if (!l.gripped && t >= REACH_AT && catchHand.ready()) {
+    // (drawn as large as a hand at arm's length would look where the fish is held up)
+    catchHand.gripOn(l.obj, Math.min(2.6, Math.max(1.2, Math.hypot(hx - eye.x, hy - eye.y, hz - eye.z) / 0.6)));
+    l.gripped = true;
+  }
   wiggle(l.obj, time, (0.5 + 0.7 * wild) * (1 - 0.5 * up));
   // water thrown about: rings spreading from it all the while, white water and spray off the tail
   const size = 0.5 + Math.min(2.2, L * 0.9);
@@ -614,15 +631,17 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     if (dropPos[i * 3 + 1] < wy - 0.02) dropPos[i * 3 + 1] = -999;
   }
   (dropGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-  // his eyes follow the fish
-  lookAt.lerp(l.obj.position, t < 0.1 ? 1 : Math.min(1, 6 * dt));
-  closeCam.lookAt(lookAt);
   if (boat) catchRail.position.set(0.4, base + 0.54, eyeZ - 0.5);
   // where its mouth is, and which way is across it
   l.obj.updateWorldMatrix(true, false);
   const m = l.obj.userData.mouth as THREE.Vector3 | undefined;
   mouthAt.copy(m ?? mouthAt.set(0, 0, 0));
   l.obj.localToWorld(mouthAt);
+  // his eyes follow the fish, toward its head, where his hand goes (more so on a narrow phone screen, which cannot
+  // show the whole of a big fish)
+  headward.copy(l.obj.position).lerp(mouthAt, closeCam.aspect < 0.8 ? 0.6 : 0.3);
+  lookAt.lerp(headward, t < 0.1 ? 1 : Math.min(1, 6 * dt));
+  closeCam.lookAt(lookAt);
   // the rod in his right hand, bent toward the fish (swung off to the right as the other hand goes down), and the line to its mouth
   if (handRod) {
     const strain = (0.75 + 0.2 * Math.sin(t * 11)) * calm * (1 - 0.4 * reach) + 0.3 * up;
@@ -645,28 +664,9 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     line.set(tip, mouthAt, strain);
     // (the thumb up the rod and the fingers round its near side, as in the video: tmp is the way down the rod)
     rightHand.hold(handAt, tmp.copy(rodX).negate(), elbow.set(eye.x + 0.58, eye.y - 0.78, eye.z + 0.25));
-    // the left hand: winding the reel, then down to the fish, then holding it up by the lower jaw
-    if (handRod.reelHandle) {
-      handAt.copy(handRod.reelHandle).applyMatrix4(handRod.group.matrixWorld);
-      handAt.addScaledVector(rodX, Math.cos(t * 9) * 0.03).addScaledVector(rodY, Math.sin(t * 9) * 0.03);
-    } else handAt.copy(handRod.group.position).addScaledVector(rodX, handRod.buttX);
-    handAxis.copy(rodZ);
-    if (reach > 0) {
-      // (under its chin, a little back from the tip of the mouth: the fingers close round its throat from the near side)
-      fishUp.set(0, 1, 0).applyQuaternion(l.obj.quaternion);
-      // (on a big fish no further back or down than a hand can reach round, and on the near side so it is not lost in the head)
-      tmp.set(1, 0, 0).applyQuaternion(l.obj.quaternion).multiplyScalar(-Math.min(0.07 * L, 0.06)).addScaledVector(fishUp, -Math.min(0.02 + 0.03 * L, 0.06)).add(mouthAt);
-      tmp.addScaledVector(handAxis.copy(eye).sub(mouthAt).normalize(), Math.min(0.02 * L, 0.08));
-      handAt.lerp(tmp, reach);
-      handAxis.copy(rodZ).lerp(fishUp, reach).normalize();
-      // (while the fish is still in the water the hand stays just over it, where he can see it, until it lifts)
-      handAt.y = Math.max(handAt.y, wy + 0.06 * (1 - up));
-    }
-    // a hand reaching far out for a big fish is drawn as large as one at arm's length would look
-    const big = 1 + (Math.max(1, Math.min(2.6, handAt.distanceTo(eye) / 0.7)) - 1) * reach;
-    // (reaching out, the arm comes in from the lower left and is seen from the side, as in the video, not end on)
-    elbow.set(eye.x - 0.5 - 0.3 * reach, eye.y - 0.7 - 0.05 * reach, eye.z + 0.25 - 0.3 * reach);
-    leftHand.hold(handAt, handAxis, elbow, Math.sin(Math.PI * reach) * 0.9, big);
+    // the left hand: out to the fish, the thumb into its mouth, and on it as it is lifted (src/props/catchHand.ts)
+    l.obj.updateMatrixWorld(true);
+    catchHand.update({ fish: l.obj, reach: l.gripped ? Math.min(1, Math.max(0, (t - REACH_AT) / (GRAB_AT - REACH_AT))) : 0, grab: Math.min(1, Math.max(0, (t - GRAB_AT) / (THRASH - GRAB_AT))), eye: closeCam });
   }
   if (t >= THRASH + LIFT + HOLD) endLanding();
 }
@@ -965,7 +965,7 @@ function frame(dt: number): void {
   hud.actionLabel(landing ? 'Skip' : ACTION[s.phase]);
   hud.chum(!landing && (s.phase === 'aim' || s.phase === 'charge'), s.chumWait);
   card.update(dt);
-  sounds.update(dt, fighting ? s.reel : landing && landing.t < THRASH - REACH ? 0.55 : 0, fighting ? s.fight?.tension ?? 0 : 0);
+  sounds.update(dt, fighting ? s.reel : landing && landing.t < REACH_AT ? 0.55 : 0, fighting ? s.fight?.tension ?? 0 : 0);
   world.render(landing ? closeCam : camera);
 }
 
@@ -987,6 +987,7 @@ requestAnimationFrame(loop);
   session, save, world, camera, card, frame,
   landing: () => !!landing,
   landingTime: () => landing?.t ?? 0,
+  handReady: () => catchHand.ready(),
   /** Where a place of the rules is on the screen, in CSS pixels (for a scripted pointer). */
   screen: (x: number, y: number) => {
     const v = new THREE.Vector3(sx(x), 0, sz(y)).project(camera);

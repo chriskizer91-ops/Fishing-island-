@@ -160,7 +160,7 @@ function handDist(x: number, y: number, z: number): number {
 // ---------------------------------------------------------------------------------------------------------------
 // Cutting the surface out of the solid (surface nets), and binding it to the bones
 // ---------------------------------------------------------------------------------------------------------------
-function buildGeometry(cell: number): { geo: THREE.BufferGeometry; part: Uint8Array; bone: Uint8Array; t: Float32Array } {
+function* geometrySteps(cell: number): Generator<void, { geo: THREE.BufferGeometry; part: Uint8Array; bone: Uint8Array; t: Float32Array }> {
   const x0 = -0.058, x1 = 0.1, y0 = -0.06, y1 = 0.03, z0 = -0.215, z1 = 0.068;
   const nx = Math.ceil((x1 - x0) / cell) + 1, ny = Math.ceil((y1 - y0) / cell) + 1, nz = Math.ceil((z1 - z0) / cell) + 1;
   const field = new Float32Array(nx * ny * nz);
@@ -169,6 +169,7 @@ function buildGeometry(cell: number): { geo: THREE.BufferGeometry; part: Uint8Ar
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) field[at(i, j, k)] = handDist(x0 + i * cell, y0 + j * cell, z0 + k * cell);
     }
+    yield;
   }
   // one vertex in each cell the surface passes through
   const cellVert = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
@@ -199,6 +200,7 @@ function buildGeometry(cell: number): { geo: THREE.BufferGeometry; part: Uint8Ar
         pos.push(x0 + (i + sx / n) * cell, y0 + (j + sy / n) * cell, z0 + (k + sz / n) * cell);
       }
     }
+    if (k % 8 === 0) yield;
   }
   // a quad across every grid edge the surface crosses, joining the four cells round it
   const idx: number[] = [];
@@ -222,6 +224,7 @@ function buildGeometry(cell: number): { geo: THREE.BufferGeometry; part: Uint8Ar
   const nor = new Float32Array(count * 3), part = new Uint8Array(count), bone = new Uint8Array(count), tt = new Float32Array(count);
   const e = cell * 0.25;
   for (let v = 0; v < count; v++) {
+    if (v % 1500 === 0) yield;
     let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
     for (let it = 0; it < 2; it++) {
       const d = handDist(x, y, z);
@@ -279,7 +282,34 @@ const restQuat = (forward: THREE.Vector3, up: THREE.Vector3): THREE.Quaternion =
 
 /** Builds the hand. `cell` is how fine the surface is cut (metres); 0.0016 gives about 60 000 triangles. `sleeve` adds the jacket sleeve. */
 export function createModelHand(cell = 0.0016, sleeve = true): ModelHand {
-  const { geo, part, bone, t } = buildGeometry(cell);
+  const steps = modelHandSteps(cell, sleeve);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * The same hand, shaped a few milliseconds at a time between frames (about a second and a half of work in all), so
+ * the game does not stop while it is made. Resolves with the hand when it is done.
+ */
+export function buildModelHand(budgetMs = 6, cell = 0.0016, sleeve = true): Promise<ModelHand> {
+  const steps = modelHandSteps(cell, sleeve);
+  return new Promise((resolve) => {
+    const slice = (): void => {
+      const until = performance.now() + budgetMs;
+      while (performance.now() < until) {
+        const r = steps.next();
+        if (r.done) { resolve(r.value); return; }
+      }
+      setTimeout(slice, 0);
+    };
+    slice();
+  });
+}
+
+function* modelHandSteps(cell: number, sleeve: boolean): Generator<void, ModelHand> {
+  const { geo, part, bone, t } = yield* geometrySteps(cell);
   // bones: the wrist, then three for each finger and three for the thumb, each pointing down its bone (-z) with its
   // back up (+y), so that bending a joint is a turn about its own x
   const root = new THREE.Bone();

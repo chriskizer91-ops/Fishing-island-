@@ -22,6 +22,7 @@ const exe = ['/opt/pw-browsers/chromium', process.env.CHROMIUM_PATH].find((p) =>
 const browser = await chromium.launch({ executablePath: exe, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })).newPage();
 let failed = false;
+page.on('console', (m) => { if (/ms/.test(m.text())) console.log(m.text()); });
 page.on('pageerror', (e) => { failed = true; console.log('PAGE ERROR', e.message); });
 await page.goto('file://' + pagePath + query + '#' + mode);
 await page.waitForFunction(() => window.__hand && window.__hand.ready, null, { timeout: 120000 });

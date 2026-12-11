@@ -134,7 +134,9 @@ const ready: Promise<void>[] = [];
 if (mode === 'grip') {
   // the lip grip on a real fish from the game (a code-built Dorado), held up head to the left, as in his video
   scene.background = new THREE.Color(0x2fa6b0);
+  const tb = performance.now();
   const hand = createModelHand();
+  console.log(`hand built in ${(performance.now() - tb).toFixed(0)} ms`);
   const poseName = (new URLSearchParams(location.search).get('pose') ?? 'lipGrip') as keyof typeof HAND_POSES;
   hand.pose(HAND_POSES[poseName]);
   ready.push(prepareFish('dorado', 'adult', 'hero').then(() => {
@@ -145,9 +147,13 @@ if (mode === 'grip') {
     const mouth = (fish.userData.mouth as THREE.Vector3).clone().applyMatrix4(fish.matrixWorld);
     placeLipGrip(hand, mouth, V(-1, 0, 0), V(0, 1, 0), V(0, 0, 1));
     hand.group.updateMatrixWorld(true);
+    const t0 = performance.now();
     const head = measureHead(fish);
+    const t1 = performance.now();
     const before = handDepths(hand, head);
+    const t2 = performance.now();
     if (!new URLSearchParams(location.search).has('nofit')) fitGrip(hand, head, HAND_POSES[poseName]);
+    console.log(`measure ${(t1 - t0).toFixed(0)} ms, fit ${(performance.now() - t2).toFixed(0)} ms`);
     const after = handDepths(hand, head);
     const fmt = (o: Record<string, number>): string => Object.entries(o).map(([k, d]) => `${k} ${d}`).join(', ');
     console.log(`mm into the fish, before: ${fmt(before)}\nafter: ${fmt(after)}`);

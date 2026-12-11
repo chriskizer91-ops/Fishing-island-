@@ -26,6 +26,8 @@ await page.waitForFunction(() => !!window.__game, null, { timeout: 120000 });
 await page.waitForTimeout(2000);
 await page.click(`#panelSheet.on [data-trip="${spot}"]`);
 await page.waitForTimeout(4000);
+// (the hand that lifts the fish is shaped a little at a time after the game starts)
+await page.waitForFunction(() => window.__game.handReady?.() ?? true, null, { timeout: 120000 });
 const who = await page.evaluate((want) => {
   const g = window.__game, s = g.session;
   const w = s.swimmers.find((x) => x.fish.species === want) ?? s.swimmers[0];
@@ -35,7 +37,7 @@ const who = await page.evaluate((want) => {
   return `${w.fish.species} ${Math.round(w.fish.oz / 16)} lb, landing started: ${g.landing()}`;
 }, want);
 console.log(who);
-const moments = [0.5, 1.5, 2.5, 3.2, 3.9, 5.0];
+const moments = (process.env.MOMENTS ?? '1.5,2.8,3.3,3.6,3.9,4.5,5.2,6.0').split(',').map(Number);
 for (let i = 0; i < moments.length; i++) {
   await page.evaluate((to) => { const g = window.__game; let n = 0; while (g.landing() && g.landingTime() < to && n++ < 200) g.frame(0.04); }, moments[i]);
   await page.waitForTimeout(1500);

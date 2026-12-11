@@ -107,6 +107,8 @@ export function measureHead(fish: THREE.Object3D, back = 0.4): HeadSurface {
       row[a] = m;
     }
   }
+  // (depths are measured in the fish's own units; a fish drawn larger or smaller than its model is scaled back to metres)
+  const scale = new THREE.Vector3().setFromMatrixScale(fish.matrixWorld).x;
   const local = new THREE.Vector3();
   const sample = (p: THREE.Vector3): { depth: number; k: number; dy: number; dz: number; d: number } => {
     local.copy(p).applyMatrix4(inv);
@@ -128,7 +130,7 @@ export function measureHead(fish: THREE.Object3D, back = 0.4): HeadSurface {
   return {
     mouth: mouth.clone().applyMatrix4(fish.matrixWorld),
     ahead: axisX.normalize().multiplyScalar(dir),
-    depth: (p) => sample(p).depth,
+    depth: (p) => sample(p).depth * scale,
     outward: (p, into) => {
       const s = sample(p);
       if (s.d < 1e-6) return into.copy(axisY).negate();
