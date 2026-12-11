@@ -87,6 +87,16 @@
     - The rod hand is still the hand of decision 32.
     - In code: `src/props/catchHand.ts`; the timings and the fish's moves in `landingFrame` in `src/main.ts`. `node tools/catch-look.mjs rowboat` photographs eight moments of it.
 
+35. **The whole catch scene made to look like his video** (owner, 2026-12-11: "let's get the whole scene looking better"). The close view of the catch no longer uses the plain flat-faced style; the view from above keeps it. What I chose, all open to change:
+    - The fish is held close and not far below his eyes, a little left of centre, so it is big in the picture, side on, with the shore or the open sea behind it, as in the video. (Before, he looked steeply down on it, a metre off.)
+    - The sea floor is deeper (about three and a half metres), sand with large dark weed patches and rounded boulders, so the clear water reads turquoise to blue instead of pale mint. The hideouts drawn for the view from above (logs, weed) are left out of the close view.
+    - The boat's side is wood painted in code: a varnished cap rail worn to grey in patches, a step down to an inner rail, planked inside with ribs, and a deck of narrow boards. The white rod-holder plate is gone.
+    - The rod in his hand is drawn at its real thickness, rounder, with a reel of a real size (the rod seen from above is still drawn thick so it shows).
+    - His right hand on the rod is the modelled hand mirrored and bare, as in the video: closed round the grip just in front of the reel, knuckles out, fingers round under it, the thumb along the top, his sleeve back to his right shoulder. It comes up and forward with the rod as the fish is lifted, so the reel and that hand stay in sight at the lower right.
+    - Gentler water round the fish: fainter ripple rings, finer drops, and no white foam rim where the fish breaks the surface.
+    - His eyes lean toward the fish's head (decision 34).
+    - In code: `src/props/closeup.ts` (`createCatchRail`, `createShoal`, `createBoulder`), `createRodHand` and `fitRodGrip` in `src/props/catchHand.ts`, `wrapOn` in `src/props/handFit.ts`, `createRod(id, true)` in `src/props/rod.ts`, `setEdgeFoam` on the world; the framing in `landingFrame` in `src/main.ts`. `node tools/hand-look.mjs rodgrip` shows the hand on the rod alone.
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.

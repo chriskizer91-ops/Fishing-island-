@@ -193,7 +193,7 @@ export function fitGrip(hand: ModelHand, head: HeadSurface, pose: HandPose, inMo
 }
 
 /** Turns the thumb's joints, a little at a time, until its tip is as near `target` as it will go. */
-function aimThumb(hand: ModelHand, pose: HandPose, target: THREE.Vector3): void {
+export function aimThumb(hand: ModelHand, pose: HandPose, target: THREE.Vector3): void {
   const tip = new THREE.Vector3();
   const start = [...pose.thumb];
   const cost = (): number => {
@@ -249,8 +249,70 @@ function vertexAt(hand: ModelHand, i: number, into: THREE.Vector3): THREE.Vector
 }
 
 const q = new THREE.Vector3();
-function deepest(hand: ModelHand, head: HeadSurface, list: number[]): number {
+function deepest(hand: ModelHand, head: Pick<HeadSurface, 'depth'>, list: number[]): number {
   let worst = -Infinity;
   for (const i of list) worst = Math.max(worst, head.depth(vertexAt(hand, i, q)));
   return worst;
+}
+
+/** Any solid the hand can close on: how deep a point is inside it, and the way out. */
+export interface Solid {
+  depth(world: THREE.Vector3): number;
+  outward(world: THREE.Vector3, into: THREE.Vector3): THREE.Vector3;
+}
+
+/** A round bar (a rod's grip): its axis through `at` along `along` (world space), `radius` in metres. */
+export function bar(at: THREE.Vector3, along: THREE.Vector3, radius: number): Solid {
+  const a = along.clone().normalize(), o = at.clone(), d = new THREE.Vector3();
+  const off = (p: THREE.Vector3): THREE.Vector3 => d.copy(p).sub(o).addScaledVector(a, -d.copy(p).sub(o).dot(a));
+  return {
+    depth: (p) => radius - off(p).length(),
+    outward: (p, into) => into.copy(off(p)).normalize(),
+  };
+}
+
+/**
+ * Closes the hand round a solid (a rod's grip): pushes the palm out until it rests on it, then closes each finger,
+ * and then the thumb, from straight until it touches. `pose` gives how each joint closes. Returns the pose it ended on.
+ */
+export function wrapOn(hand: ModelHand, solid: Solid, pose: HandPose, press = 0.001, thumbTo?: THREE.Vector3): HandPose {
+  const groups = groupsOf(hand);
+  const fitted: HandPose = { fingers: pose.fingers.map((f) => [...f] as [number, number, number, number]), thumb: [...pose.thumb] as HandPose['thumb'] };
+  hand.pose({ fingers: fitted.fingers.map((f) => [f[0] * 0.15, 0, 0, f[3]] as [number, number, number, number]), thumb: [fitted.thumb[0], fitted.thumb[1], 0, 0, fitted.thumb[4]] });
+  const out = new THREE.Vector3(), push = new THREE.Vector3(), p = new THREE.Vector3();
+  const palm = groups.palm.concat(groups.base);
+  for (let pass = 0; pass < 8; pass++) {
+    hand.group.updateMatrixWorld(true);
+    let worst = 0;
+    for (const i of palm) {
+      const d = solid.depth(vertexAt(hand, i, p));
+      if (d > worst) { worst = d; solid.outward(p, out); push.copy(out); }
+    }
+    if (worst <= press * 0.5) break;
+    hand.group.position.addScaledVector(push, worst - press * 0.5);
+  }
+  const close = (set: (c: number) => void, list: number[]): void => {
+    let best = 0.15;
+    for (let c = 0.2; c <= 1.8; c += 0.05) {
+      set(c);
+      hand.pose(fitted);
+      hand.group.updateMatrixWorld(true);
+      if (deepest(hand, solid, list) > press) break;
+      best = c;
+    }
+    set(best);
+  };
+  for (let f = 0; f < 4; f++) {
+    const [mcp, pip, dip, spread] = pose.fingers[f];
+    close((c) => { fitted.fingers[f] = [mcp * c, pip * c, dip * c, spread]; }, groups[FINGER_NAMES[f]]);
+  }
+  // the thumb: laid toward a point (along the top of a rod), or closed like the fingers
+  if (thumbTo) aimThumb(hand, fitted, thumbTo);
+  else {
+    const [across, outT, mcpT, ipT, turn] = pose.thumb;
+    close((c) => { fitted.thumb = [across, outT, mcpT * c, ipT * c, turn]; }, groups.thumb);
+  }
+  hand.pose(fitted);
+  hand.group.updateMatrixWorld(true);
+  return fitted;
 }

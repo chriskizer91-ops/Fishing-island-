@@ -253,7 +253,7 @@ function buildReelRod(s: RodSpec): Built {
   const body = tube({
     path: (t) => [f(t * SRC_LENGTH), 0, 0],
     radius: (t) => R(t * SRC_LENGTH) * T,
-    nu: 7,
+    nu: round(7),
     ts: sorted.map((x) => x / SRC_LENGTH),
     caps: [2, 0],
     capLen: 0.5,
@@ -306,7 +306,7 @@ function buildReelRod(s: RodSpec): Built {
     ] as const) {
       const a: V3 = [x + side * r * 0.15, -below + r * 0.92, 0];
       const b: V3 = [x + dx, top, 0];
-      parts.push(part(tube({ path: (t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), 0], radius: () => 0.0009 * T, nu: 3, ts: [0, 1], ref: [0, 0, 1] }), 0.3, 0.8, lin(0x2e3236)));
+      parts.push(part(tube({ path: (t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), 0], radius: () => 0.0009 * T, nu: round(3), ts: [0, 1], ref: [0, 0, 1] }), 0.3, 0.8, lin(0x2e3236)));
     }
   }
   const tipBelow = TIP_RING[1] * Tg + 0.002 * (T - 1);
@@ -336,10 +336,10 @@ function buildReel(bodyCol: C3, trim: C3): THREE.BufferGeometry {
   const along = (x0: number, x1: number, r: (x: number) => number, nu: number, xs: number[], col: (x: number) => C3): THREE.BufferGeometry =>
     tube({ path: (t) => [mix(x0, x1, t), 0, 0], radius: (t) => r(mix(x0, x1, t)), nu, ts: xs.map((x) => (x - x0) / (x1 - x0)), col: (t) => col(mix(x0, x1, t)), ref: [0, 1, 0] });
   // foot on the reel seat, and the stem down to the body
-  parts.push(part(tube({ path: (t) => [mix(0.232, 0.298, t), -0.0108, 0], radius: (_t, a) => (Math.abs(Math.sin(a)) > 0.7 ? 0.0012 : 0.0055), nu: 6, ts: [0, 0.5, 1], caps: [1, 1], capLen: 0.4, ref: [0, 1, 0] }), 0.35, 0.4, bodyCol));
+  parts.push(part(tube({ path: (t) => [mix(0.232, 0.298, t), -0.0108, 0], radius: (_t, a) => (Math.abs(Math.sin(a)) > 0.7 ? 0.0012 : 0.0055), nu: round(6), ts: [0, 0.5, 1], caps: [1, 1], capLen: 0.4, ref: [0, 1, 0] }), 0.35, 0.4, bodyCol));
   parts.push(
     part(
-      tube({ path: (t) => [mix(0.262, REEL_X + 0.004, t), mix(-0.012, REEL_Y + 0.012, t), 0], radius: (t, a) => mix(0.0045, 0.0068, t) * (Math.abs(Math.cos(a)) > 0.5 ? 0.62 : 1), nu: 6, ts: [0, 1], ref: [0, 0, 1] }),
+      tube({ path: (t) => [mix(0.262, REEL_X + 0.004, t), mix(-0.012, REEL_Y + 0.012, t), 0], radius: (t, a) => mix(0.0045, 0.0068, t) * (Math.abs(Math.cos(a)) > 0.5 ? 0.62 : 1), nu: round(6), ts: [0, 1], ref: [0, 0, 1] }),
       0.35,
       0.4,
       bodyCol,
@@ -349,8 +349,8 @@ function buildReel(bodyCol: C3, trim: C3): THREE.BufferGeometry {
   parts.push(
     part(
       grid({
-        us: steps(10),
-        vs: steps(6),
+        us: steps(round(10)),
+        vs: steps(round(6)),
         wrapU: true,
         pos: (u, v) => {
           const th = TAU * u;
@@ -387,7 +387,7 @@ function buildReel(bodyCol: C3, trim: C3): THREE.BufferGeometry {
   cup.translate(0, REEL_Y, 0);
   parts.push(part(cup, 0.3, 0.5));
   for (const side of [1, -1]) {
-    parts.push(part(tube({ path: (t) => [mix(0.282, 0.304, t), REEL_Y + side * mix(0.022, 0.0262, t), 0], radius: () => 0.0028, nu: 4, ts: [0, 1], caps: [0, 1], ref: [0, 0, 1] }), 0.3, 0.5, dark));
+    parts.push(part(tube({ path: (t) => [mix(0.282, 0.304, t), REEL_Y + side * mix(0.022, 0.0262, t), 0], radius: () => 0.0028, nu: round(4), ts: [0, 1], caps: [0, 1], ref: [0, 0, 1] }), 0.3, 0.5, dark));
   }
   parts.push(
     part(
@@ -397,7 +397,7 @@ function buildReel(bodyCol: C3, trim: C3): THREE.BufferGeometry {
           return [0.304 + 0.004 * Math.sin(Math.PI * t), REEL_Y + 0.0262 * Math.sin(-a), 0.0262 * Math.cos(a) * 1.04];
         },
         radius: () => 0.0013,
-        nu: 3,
+        nu: round(3),
         ts: steps(8),
         ref: [1, 0, 0],
       }),
@@ -409,13 +409,13 @@ function buildReel(bodyCol: C3, trim: C3): THREE.BufferGeometry {
   // the handle on the left: hub, crank arm and a wooden knob
   const hx = REEL_X;
   const hy = REEL_Y;
-  parts.push(part(tube({ path: (t) => [hx, hy, mix(-0.018, -0.03, t)], radius: () => 0.0055, nu: 6, ts: [0, 1], caps: [0, 1], capLen: 0.4, ref: [0, 1, 0] }), 0.3, 0.7, mixC(dark, trim, 0.3)));
+  parts.push(part(tube({ path: (t) => [hx, hy, mix(-0.018, -0.03, t)], radius: () => 0.0055, nu: round(6), ts: [0, 1], caps: [0, 1], capLen: 0.4, ref: [0, 1, 0] }), 0.3, 0.7, mixC(dark, trim, 0.3)));
   parts.push(
-    part(tube({ path: (t) => [hx, hy - 0.044 * t, -0.031], radius: (_t, a) => (Math.abs(Math.cos(a)) > 0.6 ? 0.0016 : 0.0034), nu: 6, ts: [0, 1], caps: [1, 1], capLen: 0.5, ref: [0, 0, 1] }), 0.3, 0.7, dark),
+    part(tube({ path: (t) => [hx, hy - 0.044 * t, -0.031], radius: (_t, a) => (Math.abs(Math.cos(a)) > 0.6 ? 0.0016 : 0.0034), nu: round(6), ts: [0, 1], caps: [1, 1], capLen: 0.5, ref: [0, 0, 1] }), 0.3, 0.7, dark),
   );
   parts.push(
     part(
-      tube({ path: (t) => [hx, hy - 0.044, mix(-0.032, -0.051, t)], radius: (t) => 0.0052 * (0.8 + 0.25 * Math.sin(Math.PI * t)), nu: 6, ts: [0, 0.5, 1], caps: [0, 2], capLen: 0.5, ref: [0, 1, 0] }),
+      tube({ path: (t) => [hx, hy - 0.044, mix(-0.032, -0.051, t)], radius: (t) => 0.0052 * (0.8 + 0.25 * Math.sin(Math.PI * t)), nu: round(6), ts: [0, 0.5, 1], caps: [0, 2], capLen: 0.5, ref: [0, 1, 0] }),
       0.55,
       0,
       lin(0xa8743e),
@@ -458,7 +458,7 @@ function buildCanePole(s: RodSpec): Built {
       if (inGrip(x)) return r + 0.0035 + 0.0022 * Math.abs(Math.sin(((x - GRIP0) / 0.035) * Math.PI));
       return r * (1 + 0.16 * nodeAt(x));
     },
-    nu: 7,
+    nu: round(7),
     ts: sorted.map((x) => x / L),
     caps: [2, 1],
     capLen: 0.4,
@@ -487,15 +487,25 @@ const mulRope = (c: C3, x: number): C3 => {
 
 // ---------------------------------------------------------------------------
 
-const cache = new Map<RodId, Built>();
+const cache = new Map<string, Built>();
+/** How many times more sides each round part gets (more for the life-size rod seen close up). */
+let ROUNDER = 1;
+const round = (n: number): number => Math.round(n * ROUNDER);
 
-/** A new rod of the given kind (the shape is shared between rods of a kind; each has its own bend). */
-export function createRod(id: RodId): RodModel {
-  const spec = RODS[id];
-  let b = cache.get(id);
+/**
+ * A new rod of the given kind (the shape is shared between rods of a kind; each has its own bend). `life`: drawn at
+ * its real thickness with a reel of a real size, for the close view of the catch, where it is a hand's length from
+ * his eyes; otherwise thickened to be seen from the game's camera far above.
+ */
+export function createRod(id: RodId, life = false): RodModel {
+  const spec = life && RODS[id].kind === 'reel' ? { ...RODS[id], thick: 1.15, reel: Math.min(RODS[id].reel, 1.6) } : RODS[id];
+  const key = `${id}${life ? ':life' : ''}`;
+  let b = cache.get(key);
   if (!b) {
+    ROUNDER = life ? 3 : 1;
     b = spec.kind === 'cane' ? buildCanePole(spec) : buildReelRod(spec);
-    cache.set(id, b);
+    ROUNDER = 1;
+    cache.set(key, b);
   }
   const built = b;
   const u: BendUniforms = { uBend: { value: 0 }, uBendFrom: { value: built.bendFrom }, uBendLen: { value: spec.length - built.bendFrom }, uBendPhi: { value: spec.bend } };

@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three';
 import { buildModelHand, HAND_POSES, placeLipGrip, type HandPose, type ModelHand } from './hand';
-import { fitGrip, measureHead } from './handFit';
+import { bar, fitGrip, measureHead, wrapOn } from './handFit';
 
 export interface CatchMoment {
   fish: THREE.Object3D;
@@ -165,4 +165,103 @@ export function createCatchHand(): CatchHand {
       arm.scale.set(drawn, drawn, len);
     },
   };
+}
+
+/**
+ * His right hand on the rod in the catch: the modelled hand, mirrored to a right hand and bare (as in his video),
+ * closed round the foregrip just in front of the reel, the thumb over the top, with his sleeve back to the shoulder.
+ * It is a child of the rod, so it goes wherever the rod goes.
+ */
+export interface RodHand {
+  /** Add this to the scene: the arm (the hand itself rides on the rod). */
+  group: THREE.Group;
+  ready(): boolean;
+  /** Puts the hand on this rod at `gripX` along it (the rod's own `gripX`), round a grip `radius` thick. */
+  holdRod(rod: THREE.Group, gripX: number, radius: number): void;
+  /** Per frame: the arm from the wrist back to his right shoulder. */
+  update(eye: THREE.Camera, size?: number): void;
+  /** Takes the hand off the rod (when the catch ends). */
+  release(): void;
+}
+
+export function createRodHand(): RodHand {
+  const group = new THREE.Group();
+  group.name = 'rod hand';
+  const arm = makeArm();
+  group.add(arm);
+  let hand: ModelHand | null = null;
+  void buildModelHand(6, 0.0016, false, false).then((h) => {
+    hand = h;
+    h.mesh.frustumCulled = false;
+    h.group.scale.x = -1; // (a right hand: the left one in a mirror)
+  });
+  const camRight = new THREE.Vector3(), camUp = new THREE.Vector3(), camBack = new THREE.Vector3(), eyeAt = new THREE.Vector3();
+  const wrist = new THREE.Vector3(), shoulder = new THREE.Vector3(), w = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  let fitted: { rod: THREE.Group; x: number; at: THREE.Vector3; turn: THREE.Quaternion; pose: HandPose } | null = null;
+  return {
+    group,
+    ready: () => hand !== null,
+    holdRod(rod, gripX, radius) {
+      if (!hand) return;
+      if (hand.group.parent !== rod) rod.add(hand.group);
+      if (fitted && fitted.rod === rod && fitted.x === gripX) {
+        hand.group.position.copy(fitted.at);
+        hand.group.quaternion.copy(fitted.turn);
+        hand.pose(fitted.pose);
+        return;
+      }
+      const fit = fitRodGrip(hand, rod, gripX, radius);
+      fitted = { rod, x: gripX, at: fit.at, turn: fit.turn, pose: fit.pose };
+    },
+    update(eye, size = 1) {
+      group.visible = !!hand && !!hand.group.parent;
+      if (!hand || !hand.group.parent) return;
+      eye.updateMatrixWorld();
+      eye.matrixWorld.extractBasis(camRight, camUp, camBack);
+      eyeAt.setFromMatrixPosition(eye.matrixWorld);
+      hand.group.updateMatrixWorld(true);
+      wrist.set(0, 0, 0.026).applyMatrix4(hand.group.matrixWorld);
+      shoulder.copy(eyeAt).addScaledVector(camRight, 0.26).addScaledVector(camUp, -0.4).addScaledVector(camBack, 0.1);
+      w.copy(shoulder).sub(wrist);
+      const len = w.length();
+      arm.position.copy(wrist);
+      arm.quaternion.setFromUnitVectors(Z, w.divideScalar(len));
+      arm.scale.set(size, size, len);
+    },
+    release() {
+      if (hand && hand.group.parent) hand.group.parent.remove(hand.group);
+      group.visible = false;
+    },
+  };
+}
+
+/**
+ * Closes a (mirrored, right) hand round a rod's grip, `gripX` along it, `radius` thick. The hand must already be a
+ * child of the rod's group. Works in the rod's own space and leaves the hand placed; returns the placing and pose.
+ */
+export function fitRodGrip(hand: ModelHand, rod: THREE.Group, gripX: number, radius: number): { at: THREE.Vector3; turn: THREE.Quaternion; pose: HandPose } {
+  // worked out in the rod's own space (the rod along +x, the reel below, its handle on the left, -z): the palm
+  // against the rod's right side, the fingers down round under it to the left, the wrist up and back toward him
+  const tilt = 0.6;
+  const hx = new THREE.Vector3(-Math.cos(tilt), -Math.sin(tilt), 0);
+  const hy = new THREE.Vector3(0, 0, 1);
+  const hz = new THREE.Vector3().crossVectors(hx, hy);
+  // (the group is mirrored in x, so the hand's thumb side, its +x, comes out as -hx: toward the rod's tip)
+  hand.group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(hx, hy, hz));
+  // the grip runs across the palm at the base of the fingers, a little into it, so the palm is pushed out onto it
+  hand.group.position.set(0, 0, 0);
+  hand.group.updateMatrixWorld(true);
+  const into = new THREE.Vector3(0.012, -0.03, -0.066).applyMatrix4(hand.group.matrix);
+  hand.group.position.set(gripX, 0, 0).sub(into);
+  // fitted with the rod still, at the origin and unturned
+  const keepAt = rod.position.clone(), keepTurn = rod.quaternion.clone();
+  rod.position.set(0, 0, 0);
+  rod.quaternion.identity();
+  rod.updateMatrixWorld(true);
+  // (the thumb along the top of the grip, pointing up the rod)
+  const pose = wrapOn(hand, bar(new THREE.Vector3(gripX, 0, 0), new THREE.Vector3(1, 0, 0), radius), HAND_POSES.fist, 0.001, new THREE.Vector3(gripX + 0.045, radius + 0.009, 0.004));
+  rod.position.copy(keepAt);
+  rod.quaternion.copy(keepTurn);
+  rod.updateMatrixWorld(true);
+  return { at: hand.group.position.clone(), turn: hand.group.quaternion.clone(), pose };
 }

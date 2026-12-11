@@ -1,9 +1,9 @@
 # Handoff for the next session
 
-Written 2026-12-10 at the end of a long session; brought up to date the same day after the hands were remade (decision 32). Read `CLAUDE.md` first (who the owner is, the standing rules, the layout), then this. The decisions are in `docs/DECISIONS.md` (numbered 1 to 34, newest last) and the rules in `docs/GAME-RULES.md`; this note only says where things stand and what to do next.
+Written 2026-12-10 at the end of a long session; brought up to date the same day after the hands were remade (decision 32). Read `CLAUDE.md` first (who the owner is, the standing rules, the layout), then this. The decisions are in `docs/DECISIONS.md` (numbered 1 to 35, newest last) and the rules in `docs/GAME-RULES.md`; this note only says where things stand and what to do next.
 
 ## Where things stand
-- **Branch:** `claude/serene-johnson-bht5ld`, everything pushed. Last change: the modelled hand put into the catch, moving as in his video (decision 34). The earlier work is on `claude/youthful-babbage-nfnfjt`.
+- **Branch:** `claude/serene-johnson-bht5ld`, everything pushed. Last change: the whole catch scene made to look like his video (decision 35): framing, water, wooden rail, life-size rod, the bare right hand on the rod. The earlier work is on `claude/youthful-babbage-nfnfjt`.
 - **The demo the owner plays:** https://claude.ai/artifact/GCTSsiTSAM6jmmh5gCBmEV (artifact slug `7b128f32-803d-4248-b070-004b7a4b56de`). It holds the build of the last commit. To update it: `npm run build`, then republish `dist/fishing-island.html` as `index.html` to that slug (get the current version first with `get_artifact`).
 - **The hand (2026-12-11):** he asked for one hand modelled properly, with every finger (decision 33): `src/props/hand.ts`, fitted to each fish's surface by `src/props/handFit.ts` (thumb in the mouth, hand underneath, fingers resting on the skin), on its own page https://claude.ai/artifact/2a7PRb2WCE7irTVDnuhUXc (slug `0cb89e74-6a2f-405e-be22-fabc63afdd5b`; rebuild with `node tools/build-hand-viewer.mjs` and republish `dist/hand-viewer.html`). It is now the hand that lifts the fish in the game (decision 34, `src/props/catchHand.ts`): reach, grab, lift, hold. He liked the hand and the grip; he has not yet seen the motion in the game.
 - **Other pages he has:** Fish Models gallery https://claude.ai/artifact/J4DLp2odxX6PgTx9xtNWHV, Cast and Reel Lab https://claude.ai/artifact/RcgerAyxHXpfbtrBS4Q7Jx, Fish Model Comparison https://claude.ai/artifact/WR7ZAD1iz17sX4W3vNwheT. None was rebuilt after the top-down redesign.
@@ -26,7 +26,7 @@ Written 2026-12-10 at the end of a long session; brought up to date the same day
 - `tools/fish-look.mjs`, the gallery, the compare page, `make-handoff.mjs` and `make-plumbing.mjs` were not rerun after the top-down redesign. `make-handoff.mjs` output is stale.
 
 ## Known weak spots (tell the owner plainly if he asks)
-- The hand that lifts the fish is the modelled hand (decision 34); the rod hand is still the simpler hand of decision 32, and the rail is still blocky (the plain style). With a giant fish (a marlin) the fish is held far off and the arm is long, though the hand is drawn larger to make up for it.
+- Both hands in the catch are now the modelled hand (decisions 34, 35); the simpler hand of decision 32 shows only for the first moments after the game opens, while the modelled hands are being shaped. The reel's body is still lumpy close up. The left hand turning palm up as it reaches, and the sleeve where it meets the glove, have only been seen in still pictures.
 - Every boat shows the same wooden rail in the catch, and a pale shoal appears under the fish even far out at sea. Both are deliberate cheats to match the video.
 - On a phone the rod hand is mostly off the side of the screen in the catch.
 - Picture fish are plain from above (a side picture says nothing about a fish's back), so they are drawn leaning over.

@@ -11,6 +11,8 @@ import * as THREE from 'three';
 import { createHand } from '../src/props/closeup';
 import { createModelHand, HAND_POSES, placeLipGrip } from '../src/props/hand';
 import { fitGrip, handDepths, measureHead } from '../src/props/handFit';
+import { fitRodGrip } from '../src/props/catchHand';
+import { createRod } from '../src/props/rod';
 import { fishModel, prepareFish } from '../src/fish/kit';
 import '../src/fish/species/index';
 
@@ -173,6 +175,25 @@ if (mode === 'grip') {
     ];
     for (const [label, eye, look] of shots) views.push({ label, build: () => [hand.group, fish], eye: eye.add(look), look, fov: 38 });
   }));
+}
+if (mode === 'rodgrip') {
+  // the right hand closed round the life-size rod's grip, as in the catch
+  scene.background = new THREE.Color(0x2fa6b0);
+  const rod = createRod('boat', true);
+  const hand = createModelHand(0.0016, false, false);
+  hand.group.scale.x = -1;
+  rod.group.add(hand.group);
+  const fit = fitRodGrip(hand, rod.group, rod.gripX, 0.0129);
+  (window as unknown as { __built?: string }).__built = `pose ${JSON.stringify(fit.pose)}`;
+  rod.group.updateMatrixWorld(true);
+  const mid = V(rod.gripX, -0.01, 0);
+  const shots: [string, THREE.Vector3][] = [
+    ['from his eyes', V(-0.25, 0.3, 0.2)],
+    ['from the right', V(0, 0.02, 0.3)],
+    ['from the left', V(0, 0.02, -0.3)],
+    ['from below', V(0.02, -0.3, 0.05)],
+  ];
+  for (const [label, eye] of shots) views.push({ label, build: () => [rod.group], eye: eye.add(mid), look: mid, fov: 40 });
 }
 function render(): void {
 const cols = views.length > 4 ? 4 : 2, rows = Math.ceil(views.length / cols);

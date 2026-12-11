@@ -281,8 +281,8 @@ const restQuat = (forward: THREE.Vector3, up: THREE.Vector3): THREE.Quaternion =
 };
 
 /** Builds the hand. `cell` is how fine the surface is cut (metres); 0.0016 gives about 60 000 triangles. `sleeve` adds the jacket sleeve. */
-export function createModelHand(cell = 0.0016, sleeve = true): ModelHand {
-  const steps = modelHandSteps(cell, sleeve);
+export function createModelHand(cell = 0.0016, sleeve = true, glove = true): ModelHand {
+  const steps = modelHandSteps(cell, sleeve, glove);
   for (;;) {
     const r = steps.next();
     if (r.done) return r.value;
@@ -293,8 +293,8 @@ export function createModelHand(cell = 0.0016, sleeve = true): ModelHand {
  * The same hand, shaped a few milliseconds at a time between frames (about a second and a half of work in all), so
  * the game does not stop while it is made. Resolves with the hand when it is done.
  */
-export function buildModelHand(budgetMs = 6, cell = 0.0016, sleeve = true): Promise<ModelHand> {
-  const steps = modelHandSteps(cell, sleeve);
+export function buildModelHand(budgetMs = 6, cell = 0.0016, sleeve = true, glove = true): Promise<ModelHand> {
+  const steps = modelHandSteps(cell, sleeve, glove);
   return new Promise((resolve) => {
     const slice = (): void => {
       const until = performance.now() + budgetMs;
@@ -308,7 +308,7 @@ export function buildModelHand(budgetMs = 6, cell = 0.0016, sleeve = true): Prom
   });
 }
 
-function* modelHandSteps(cell: number, sleeve: boolean): Generator<void, ModelHand> {
+function* modelHandSteps(cell: number, sleeve: boolean, glove: boolean): Generator<void, ModelHand> {
   const { geo, part, bone, t } = yield* geometrySteps(cell);
   // bones: the wrist, then three for each finger and three for the thumb, each pointing down its bone (-z) with its
   // back up (+y), so that bending a joint is a turn about its own x
@@ -415,7 +415,8 @@ function* modelHandSteps(cell: number, sleeve: boolean): Generator<void, ModelHa
       const hem = thumb ? (i === 0 ? 2 : i === 1 ? HEM_THUMB : -1) : i === 0 ? HEM_FINGER : -1;
       e = hem > 0 ? Math.max(-10, Math.min(10, (t[v] - hem) * b.lens[i] * 1000)) : 10;
     }
-    edge[v] = e;
+    // (a bare hand: skin all over)
+    edge[v] = glove ? e : 10;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(skinCol, 3));
   geo.setAttribute('cloth', new THREE.BufferAttribute(clothCol, 3));

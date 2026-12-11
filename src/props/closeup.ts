@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 function flat(color: number, rough = 0.9, metal = 0): THREE.MeshStandardMaterial {
@@ -291,44 +292,111 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
  * of deck, and a bright fitting. The top of the rail's outer edge is at the origin; the rail runs along x and the deck
  * is toward +z. (It stands in for whichever boat he is on, so the catch looks the same from all of them.)
  */
+/**
+ * Wood painted in code, for the rail and deck in the catch: grain running along the board, a few knots, and (for
+ * the cap rail) varnish worn back to pale grey wood where hands and rods rub it, as on the boat in his video.
+ * `planks` > 0 draws that many boards across the picture with dark seams between them (the deck).
+ */
+function woodTexture(seed: number, base: number, dark: number, worn: number, wear: number, planks = 0): THREE.CanvasTexture {
+  const W = 1024, H = 128;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  let r = seed * 7919 + 1;
+  const rnd = (): number => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const img = g.createImageData(W, H);
+  const cb = new THREE.Color(base), cd = new THREE.Color(dark), cw = new THREE.Color(worn), c = new THREE.Color();
+  // the grain: long wavy streaks along the board, and a few knots that the streaks swirl round
+  const knots = Array.from({ length: 3 }, () => [rnd() * W, rnd() * H, 6 + rnd() * 10]);
+  const phase = Array.from({ length: 6 }, () => rnd() * 100);
+  // where the varnish is worn: soft blotches, more of them along the edges
+  const blots = Array.from({ length: Math.round(18 * wear) }, () => [rnd() * W, rnd() < 0.5 ? rnd() * H * 0.3 : H - rnd() * H * 0.3, 20 + rnd() * 90, 4 + rnd() * 18]);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let yy = y;
+      for (const [kx, ky, kr] of knots) {
+        const dx = (x - kx) / (kr * 3), dy = (y - ky) / kr, d2 = dx * dx + dy * dy;
+        yy += (y - ky) * 2.5 * Math.exp(-d2);
+      }
+      const streak = Math.sin(yy * 0.2 + Math.sin(x * 0.004 + phase[0]) * 5 + Math.sin(x * 0.017 + phase[1]) * 1.2) * 0.5 + 0.5;
+      const fine = Math.sin(yy * 0.9 + Math.sin(x * 0.011 + phase[2]) * 3) * 0.5 + 0.5;
+      let k = Math.pow(streak, 4) * 0.4 + fine * 0.08 + Math.sin(x * 0.002 + phase[3]) * 0.08;
+      for (const [kx, ky, kr] of knots) {
+        const d = Math.hypot((x - kx) / 1.6, y - ky);
+        if (d < kr) k += (1 - d / kr) * 0.9;
+      }
+      c.copy(cb).lerp(cd, Math.max(0, Math.min(1, k)));
+      let w = 0;
+      for (const [bx, by, bw, bh] of blots) {
+        const dx = (x - bx) / bw, dy = (y - by) / bh;
+        w = Math.max(w, 1 - (dx * dx + dy * dy));
+      }
+      if (w > 0) c.lerp(cw, Math.min(0.85, w * 1.6) * (0.7 + 0.3 * fine));
+      let seam = 1;
+      if (planks > 0) {
+        const p = (y / H) * planks, f = p - Math.floor(p);
+        if (f < 0.06) seam = 0.25;
+        c.multiplyScalar(0.9 + 0.2 * (((Math.floor(p) * 37) % 7) / 7));
+      }
+      const o = (y * W + x) * 4;
+      img.data[o] = c.r * 255 * seam; img.data[o + 1] = c.g * 255 * seam; img.data[o + 2] = c.b * 255 * seam; img.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** A board with softly rounded edges, its wood running along x, the picture repeated every `every` metres. */
+function board(w: number, h: number, d: number, x: number, y: number, z: number, tex: THREE.Texture, rough: number, every = 2.2, radius = 0.012): THREE.Mesh {
+  const geo = new RoundedBoxGeometry(w, h, d, 3, Math.min(radius, h / 2.2, d / 2.2));
+  const t = tex.clone();
+  t.needsUpdate = true;
+  t.repeat.set(w / every, 1);
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: rough, metalness: 0 }));
+  m.position.set(x, y, z);
+  return m;
+}
+
+/**
+ * The boat's side seen from the angler's place, as in his video: a varnished cap rail, worn back to grey wood in
+ * patches, a step down to an inner rail, the planked inside of the hull with its ribs, and a deck of narrow boards
+ * with dark seams. Long enough to run out of sight both ways. +z is inboard, toward him.
+ */
 export function createCatchRail(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'catch:rail';
-  const wood = flat(0x9a6a3c, 0.8), worn = flat(0xcbb089, 0.85), dark = flat(0x70482a, 0.9), plankA = flat(0xa87a4a, 0.85), plankB = flat(0x94683c, 0.85), steel = flat(0xc9ced3, 0.35, 0.8), hole = flat(0x1b1c1e);
-  const L = 9, W = 0.24;
-  // the cap rail, with pale worn patches and darker stains along it
-  group.add(box(L, 0.05, W, 0, -0.025, W / 2, wood));
-  let seed = 11;
-  const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 26; i++) {
-    const x = (rnd() - 0.5) * L * 0.95;
-    group.add(box(0.12 + rnd() * 0.4, 0.004, 0.03 + rnd() * 0.09, x, 0.001, 0.03 + rnd() * (W - 0.06), rnd() < 0.7 ? worn : dark));
-  }
-  // an outer strake under the rail, and the hull below it
-  group.add(box(L, 0.07, 0.03, 0, -0.1, -0.012, dark));
-  group.add(box(L, 1.2, 0.05, 0, -0.65, 0.03, flat(0x7d5230, 0.9)));
+  const L = 9;
+  const varnish = woodTexture(3, 0xc0803e, 0x7a4a22, 0xb9ad98, 1);
+  const inner = woodTexture(5, 0xa86e36, 0x66401e, 0xa89a80, 0.4);
+  const hull = woodTexture(8, 0x7a4c2a, 0x4a2c16, 0x8a7a64, 0.2);
+  const deck = woodTexture(13, 0xb48a5a, 0x7a5634, 0xc8b496, 0.3, 6);
+  // the cap rail, and the inner rail a step lower and further in
+  group.add(board(L, 0.045, 0.15, 0, -0.022, 0.075, varnish, 0.45));
+  group.add(board(L, 0.05, 0.1, 0, -0.06, 0.19, inner, 0.55));
+  // an outer rubbing strake, and the hull falling away outside
+  group.add(board(L, 0.07, 0.035, 0, -0.085, -0.012, hull, 0.7));
+  group.add(board(L, 1.2, 0.05, 0, -0.68, 0.025, hull, 0.8, 2.2, 0.01));
   // inside: upright planking with ribs, down to the deck
-  group.add(box(L, 0.75, 0.04, 0, -0.42, W - 0.02, flat(0x86592f, 0.9)));
-  for (let i = -8; i <= 8; i++) group.add(box(0.05, 0.72, 0.05, i * 0.52 + 0.2, -0.42, W + 0.02, dark));
-  // the deck: planks running along the boat
-  for (let i = 0; i < 26; i++) group.add(box(L, 0.03, 0.115, 0, -0.42, W + 0.06 + i * 0.12, i % 2 ? plankA : plankB));
-  // a rod-holder fitting let into the rail: a bright plate with a dark hole
-  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.008, 8), steel);
-  plate.scale.set(1.25, 1, 0.8);
-  plate.position.set(-0.12, 0.005, W * 0.5);
-  const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 8), hole);
-  bore.position.set(-0.12, 0.007, W * 0.5);
-  group.add(plate, bore);
+  group.add(board(L, 0.4, 0.04, 0, -0.25, 0.25, inner, 0.7, 2.2, 0.008));
+  for (let i = -8; i <= 8; i++) group.add(board(0.05, 0.36, 0.045, i * 0.52 + 0.2, -0.25, 0.285, inner, 0.6, 0.5));
+  // the deck: one long run of narrow boards
+  const deckBoards = board(L, 0.03, 3.2, 0, -0.44, 1.9, deck, 0.75, 2.2, 0.004);
+  ((deckBoards.material as THREE.MeshStandardMaterial).map as THREE.Texture).repeat.set(L / 2.2, 3.2 / 0.7);
+  group.add(deckBoards);
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).castShadow = true; (o as THREE.Mesh).receiveShadow = true; } });
   return group;
 }
 
 /**
- * A pale sandy shoal under the water where the fish is brought in: well under two metres down, level for a good way
+ * A sandy shoal under the water where the fish is brought in: three and a half metres or so down, level for a good way
  * out and then falling away all round, mottled with darker patches. The clear water over it shows turquoise, with
  * the sunlight dancing on the bottom.
  */
-export function createShoal(depth = 1.7, reach = 60): THREE.Mesh {
+export function createShoal(depth = 3.6, reach = 60): THREE.Mesh {
   const rings = 40, seg = 72;
   const hash = (x: number, z: number): number => {
     const v = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -339,10 +407,10 @@ export function createShoal(depth = 1.7, reach = 60): THREE.Mesh {
     const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
     return (hash(xi, zi) * (1 - u) + hash(xi + 1, zi) * u) * (1 - v) + (hash(xi, zi + 1) * (1 - u) + hash(xi + 1, zi + 1) * u) * v;
   };
-  const sand = new THREE.Color(0xe2e6d8), patch = new THREE.Color(0x98a08a), c = new THREE.Color();
+  const sand = new THREE.Color(0xc9d0bf), patch = new THREE.Color(0x4e5c44), c = new THREE.Color();
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const put = (x: number, z: number, rad: number): void => {
-    const n = noise(x * 0.55 + 9, z * 0.55 + 4) * 0.65 + noise(x * 1.7, z * 1.7) * 0.35;
+    const n = noise(x * 0.3 + 9, z * 0.3 + 4) * 0.6 + noise(x * 1.1, z * 1.1) * 0.4;
     pos.push(x, -depth - Math.pow(Math.max(0, rad - 9) / 12, 2) * 1.9 + (n - 0.5) * 0.22, z);
     c.copy(sand).lerp(patch, Math.max(0, Math.min(1, (n - 0.5) * 3.2)));
     col.push(c.r, c.g, c.b);
@@ -370,6 +438,41 @@ export function createShoal(depth = 1.7, reach = 60): THREE.Mesh {
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
   mesh.name = 'catch:shoal';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * A rounded boulder for the sea floor in the catch: smooth and lumpy rather than cut flat, darker underneath, with a
+ * paler crust of weed on top, as the rocks under the clear water in his video. `size` is its width in metres.
+ */
+export function createBoulder(seed: number, size = 1.4): THREE.Mesh {
+  const raw = new THREE.IcosahedronGeometry(0.5, 4);
+  raw.deleteAttribute('normal');
+  raw.deleteAttribute('uv');
+  const geo = mergeVertices(raw);
+  const p = geo.getAttribute('position') as THREE.BufferAttribute;
+  const lump = (x: number, y: number, z: number): number =>
+    Math.sin(x * 3.1 + seed) * Math.sin(y * 2.7 + seed * 1.7) * Math.sin(z * 3.3 + seed * 0.6) * 0.5 +
+    Math.sin(x * 7.3 - seed * 0.4) * Math.sin(y * 6.1 + seed) * Math.sin(z * 6.9 - seed * 1.3) * 0.18;
+  const col: number[] = [];
+  const low = new THREE.Color(0x1f2a2a), high = new THREE.Color(0x58664e), c = new THREE.Color();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    const r = 0.5 * (1 + 0.3 * lump(v.x * 2, v.y * 2, v.z * 2));
+    // squat: wide and flat-bottomed, as rocks settle
+    const y = v.y < -0.2 ? -0.2 + (v.y + 0.2) * 0.25 : v.y;
+    p.setXYZ(i, v.x * r * (1 + 0.25 * Math.sin(seed)), y * r * 0.62, v.z * r);
+    c.copy(low).lerp(high, Math.max(0, Math.min(1, v.y * 0.9 + 0.35 + 0.25 * lump(v.z * 5, v.x * 5, v.y * 5))));
+    col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
+  mesh.scale.setScalar(size);
+  mesh.rotation.y = seed;
+  mesh.name = 'catch:boulder';
   mesh.receiveShadow = true;
   return mesh;
 }

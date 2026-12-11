@@ -205,7 +205,7 @@ void main() {
 
 const FRAG = /* glsl */ `
 #include <packing>
-uniform float uTime, uNear, uFar, uFogDensity, uRefract, uGlow, uDay, uWind, uRipple, uGlare, uOpenSwell;
+uniform float uTime, uNear, uFar, uFogDensity, uRefract, uGlow, uDay, uWind, uRipple, uGlare, uOpenSwell, uEdgeFoam;
 uniform vec2 uScreen;
 uniform vec3 uSunDir, uSunColor, uDeep, uShallow, uFogColor, uAbsorb, uBankColor;
 uniform vec4 uBank; // kind (0 none, 1 ring, 2 both sides), distance, tree height, unused
@@ -352,7 +352,7 @@ void main() {
   // Foam where things break the surface (the beach, a hull, a fish's back), and on the tallest crests.
   float fn = dA.a * 0.6 + texture2D(tDetail, vWorld.xz * 0.9 + uTime * 0.03).a * 0.4;
   float edge = 1.0 - smoothstep(0.0, 0.03 + fn * 0.06, thick);
-  edge *= smoothstep(0.3, 0.6, fn + 0.2) * 0.85 * (1.0 - smoothstep(25.0, 60.0, dist));
+  edge *= smoothstep(0.3, 0.6, fn + 0.2) * 0.85 * (1.0 - smoothstep(25.0, 60.0, dist)) * uEdgeFoam;
   float crest = smoothstep(0.2, 0.34, vH + (fn - 0.5) * 0.12) * smoothstep(0.58, 0.82, fn);
   // Whitecaps: breaking crests scattered over the sea once the wind passes about 15 knots.
   float cover = clamp((uWind - 8.0) / 14.0, 0.0, 0.32);
@@ -448,6 +448,7 @@ export class Ocean {
       uWind: { value: 6.5 },
       uRipple: { value: 1 },
       uGlare: { value: 0.45 },
+      uEdgeFoam: { value: 1 },
       uGlow: { value: 0 },
       uDay: { value: 1 },
       uNear: { value: 0.1 },
