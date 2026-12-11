@@ -5,6 +5,7 @@ Written 2026-12-10 at the end of a long session; brought up to date the same day
 ## Where things stand
 - **Branch:** `claude/serene-johnson-bht5ld`, everything pushed. Last change: the hands in the catch remade from his video (decision 32). The earlier work is on `claude/youthful-babbage-nfnfjt`.
 - **The demo the owner plays:** https://claude.ai/artifact/GCTSsiTSAM6jmmh5gCBmEV (artifact slug `7b128f32-803d-4248-b070-004b7a4b56de`). It holds the build of the last commit. To update it: `npm run build`, then republish `dist/fishing-island.html` as `index.html` to that slug (get the current version first with `get_artifact`).
+- **The hand (2026-12-11):** he asked for one hand modelled properly, with every finger (decision 33). It is in `src/props/hand.ts` and on its own page https://claude.ai/artifact/2a7PRb2WCE7irTVDnuhUXc (slug `0cb89e74-6a2f-405e-be22-fabc63afdd5b`; rebuild with `node tools/build-hand-viewer.mjs` and republish `dist/hand-viewer.html`). Not yet in the game: next is to put it in the catch as the hand that lifts the fish, once he has looked at it.
 - **Other pages he has:** Fish Models gallery https://claude.ai/artifact/J4DLp2odxX6PgTx9xtNWHV, Cast and Reel Lab https://claude.ai/artifact/RcgerAyxHXpfbtrBS4Q7Jx, Fish Model Comparison https://claude.ai/artifact/WR7ZAD1iz17sX4W3vNwheT. None was rebuilt after the top-down redesign.
 
 ## What the game is now

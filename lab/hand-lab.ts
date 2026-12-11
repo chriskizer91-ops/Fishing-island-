@@ -3,10 +3,15 @@
  *   #hands  four views: holding the rod, reaching open, closed on a fish's jaw, the fist from the side
  *   #rod    the rod hand seen from his eyes as in the game, eight ways round the rod (thumb up the rod or down it)
  *   #jaw    the hand holding a fish up by the jaw, seen from his eyes as in the game, eight ways
+ *   #one    the one modelled hand (src/props/hand.ts): back, palm, both sides, then relaxed, reaching, lip grip, fist
+ *   #grip   that hand holding a Dorado up by the jaw (placeLipGrip), as in the video and close from three sides
  * Photographed by tools/hand-look.mjs; compare with the owner's video, reference/videos/catch-landing.mp4.
  */
 import * as THREE from 'three';
 import { createHand } from '../src/props/closeup';
+import { createModelHand, HAND_POSES, placeLipGrip } from '../src/props/hand';
+import { fishModel, prepareFish } from '../src/fish/kit';
+import '../src/fish/species/index';
 
 const W = 1280, H = 800;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -30,7 +35,7 @@ function stick(r: number, len: number, color: number, from: THREE.Vector3, dir: 
   return m;
 }
 
-interface View { label: string; build: () => THREE.Object3D[]; eye: THREE.Vector3; look: THREE.Vector3; fov?: number }
+interface View { label: string; build: () => THREE.Object3D[]; eye: THREE.Vector3; look: THREE.Vector3; fov?: number; up?: THREE.Vector3 }
 const views: View[] = [];
 const mode = location.hash.slice(1) || 'hands';
 const at = V(0, 0, 0);
@@ -93,6 +98,64 @@ if (mode === 'jaw') {
     }
   }
 }
+if (mode === 'one') {
+  scene.background = new THREE.Color(0x9fb4bd);
+  const fill = new THREE.DirectionalLight(0xcfe6ff, 0.9);
+  fill.position.set(-1, -2, 1.5);
+  scene.add(fill);
+  const t0 = performance.now();
+  const hand = createModelHand();
+  (window as unknown as { __built: string }).__built = `${hand.triangles} triangles in ${Math.round(performance.now() - t0)} ms`;
+  const mid = V(0.01, 0, -0.09);
+  const shots: [string, keyof typeof HAND_POSES, THREE.Vector3, THREE.Vector3?][] = [
+    ['back', 'flat', V(0, 0.32, -0.08)],
+    ['palm', 'flat', V(0, -0.32, -0.1)],
+    ['thumb side', 'flat', V(0.3, 0.02, -0.1)],
+    ['little-finger side', 'flat', V(-0.3, 0.05, -0.1)],
+    ['relaxed', 'relaxed', V(0.2, 0.2, 0.12)],
+    ['reaching', 'reaching', V(0.15, 0.25, 0.15)],
+    ['lip grip', 'lipGrip', V(0.25, -0.1, -0.05)],
+    ['fist', 'fist', V(0.22, 0.12, -0.2)],
+  ];
+  for (const [label, pose, eye] of shots) {
+    views.push({
+      label,
+      build: () => {
+        hand.pose(HAND_POSES[pose]);
+        hand.group.updateMatrixWorld(true);
+        return [hand.group];
+      },
+      eye: eye.clone().add(mid), look: mid, fov: 40,
+    });
+  }
+}
+const ready: Promise<void>[] = [];
+if (mode === 'grip') {
+  // the lip grip on a real fish from the game (a code-built Dorado), held up head to the left, as in his video
+  scene.background = new THREE.Color(0x2fa6b0);
+  const hand = createModelHand();
+  const poseName = (new URLSearchParams(location.search).get('pose') ?? 'lipGrip') as keyof typeof HAND_POSES;
+  hand.pose(HAND_POSES[poseName]);
+  ready.push(prepareFish('dorado', 'adult', 'hero').then(() => {
+    const fish = fishModel('dorado', 'adult', 'hero');
+    // head to the left (its +x to world -x), back up, its near flank toward the camera (+z)
+    fish.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(-1, 0, 0), V(0, 1, 0), V(0, 0, -1)));
+    fish.updateMatrixWorld(true);
+    const mouth = (fish.userData.mouth as THREE.Vector3).clone().applyMatrix4(fish.matrixWorld);
+    placeLipGrip(hand, mouth, V(-1, 0, 0), V(0, 1, 0), V(0, 0, 1));
+    hand.group.updateMatrixWorld(true);
+    const L = fish.userData.length as number;
+    const mid = mouth.clone().add(V(0.06, -0.04, 0));
+    const shots: [string, THREE.Vector3, THREE.Vector3][] = [
+      ['as in the video', V(0.06, 0.3, 0.36), mouth.clone().add(V(L * 0.22, -0.05, 0))],
+      ['close, in front', V(-0.02, 0.06, 0.32), mid],
+      ['close, from below', V(-0.05, -0.28, 0.18), mid],
+      ['close, from the far side', V(0.02, 0.06, -0.32), mid],
+    ];
+    for (const [label, eye, look] of shots) views.push({ label, build: () => [hand.group, fish], eye: eye.add(look), look, fov: 38 });
+  }));
+}
+function render(): void {
 const cols = views.length > 4 ? 4 : 2, rows = Math.ceil(views.length / cols);
 const cw = W / cols, ch = H / rows;
 const cam = new THREE.PerspectiveCamera(40, 1.6, 0.01, 20);
@@ -103,6 +166,7 @@ views.forEach((v, i) => {
   cam.fov = v.fov ?? 40;
   cam.aspect = cw / ch;
   cam.updateProjectionMatrix();
+  cam.up.copy(v.up ?? UPY);
   cam.position.copy(v.eye);
   cam.lookAt(v.look);
   const x = (i % cols) * cw, y = (rows - 1 - Math.floor(i / cols)) * ch;
@@ -111,4 +175,8 @@ views.forEach((v, i) => {
   renderer.render(scene, cam);
   scene.remove(...objs);
 });
-(window as unknown as { __hand: unknown }).__hand = { ready: true, views: views.map((v) => v.label) };
+}
+void Promise.all(ready).then(() => {
+  render();
+  (window as unknown as { __hand: unknown }).__hand = { ready: true, views: views.map((v) => v.label), built: (window as unknown as { __built?: string }).__built };
+});

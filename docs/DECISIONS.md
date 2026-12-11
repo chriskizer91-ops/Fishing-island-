@@ -68,6 +68,14 @@
     - Reaching for the fish, his arm comes in from the lower left and is seen from the side, not end on, and the hand stays just over the water until the fish is lifted.
     - In code: `createHand` in `src/props/closeup.ts`; the poses in `landingFrame` in `src/main.ts`. `node tools/hand-look.mjs` photographs the hands alone (`lab/hand-lab.ts`).
 
+33. **One hand, modelled properly** (owner, 2026-12-11: the hands picking the fish up "require a lot more work... get a single hand modelled, and individual fingers... focus completely on that hand"). The hand that lifts the fish, matched to the left hand in his video. What I chose, all open to change:
+    - It is sculpted as one smooth solid (palm, the pads at the base of the thumb and little finger, knuckles, finger bones, thumb, wrist, blended into one another) and the surface is cut out of it at start (about 60 000 triangles, about a second to shape). Not built from separate pieces.
+    - Sixteen bones: the wrist, three in each finger, three in the thumb. The skin bends at every joint. Poses: flat, relaxed, reaching, jaw grip, fist (`HAND_POSES`).
+    - The glove is a thin layer over the hand that stops two thirds of the way up each finger and halfway up the thumb; its edge is a clean line. Dark knitted cloth with a lighter strap at the wrist; bare fingertips with nails; the olive jacket sleeve over the wrist.
+    - The jaw grip, read from the video: the hand behind and below the head, palm toward him, the forearm coming up from below the chin, the thumb over the lower lip into the mouth, the fingertips curled round under the chin toward him (`placeLipGrip`).
+    - Not yet in the game: the catch still uses the hands of decision 32. It goes in when he has looked at it.
+    - In code: `src/props/hand.ts`. Seen on its own: `node tools/hand-look.mjs one` and `grip`, and the page `dist/hand-viewer.html` (`node tools/build-hand-viewer.mjs`), published for him as "The hand".
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
