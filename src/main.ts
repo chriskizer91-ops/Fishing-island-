@@ -599,12 +599,31 @@ const HIP = new THREE.Vector3(0, -0.72, 0.1);
 const LEFT_SHOULDER = new THREE.Vector3(-0.19, -0.21, 0.06), RIGHT_SHOULDER = new THREE.Vector3(0.19, -0.21, 0.06);
 /** Where his elbows point: down and out to the side. */
 const LEFT_ELBOW = new THREE.Vector3(-0.4, -0.95, 0.05), RIGHT_ELBOW = new THREE.Vector3(0.6, -0.75, 0.2);
-const EYES = new THREE.Vector3();
+/** His neck, which his head turns about; the camera is on his forehead (decision 38). */
+const NECK = new THREE.Vector3(0, -0.12, 0.06);
+/** Where he holds the fish's mouth up, from his eyes: close in front, to the left and below, his elbow bent (so the fish lies across in front of him). */
+const HOLD_AT = new THREE.Vector3(-0.28, -0.3, -0.38);
+const holdAt = new THREE.Vector3(), heldMouth = new THREE.Vector3(), neckAt = new THREE.Vector3(), lookDir = new THREE.Vector3(), headUp = new THREE.Vector3();
+/**
+ * The camera on his forehead: his head turns about his neck to look at `at`, so as he looks down his forehead (and
+ * the camera) comes forward and down with it.
+ */
+function placeHead(l: Landing, at: THREE.Vector3): void {
+  bodyAt(NECK, l.lean, l.leanAxis, neckAt);
+  lookDir.copy(at).sub(neckAt).normalize();
+  headUp.copy(UP).addScaledVector(lookDir, -lookDir.dot(UP));
+  if (headUp.lengthSq() < 1e-6) headUp.set(0, 0, -1);
+  headUp.normalize();
+  closeCam.position.copy(neckAt).addScaledVector(headUp, 0.17).addScaledVector(lookDir, 0.1);
+  // (on a boat, never down through its side)
+  if (boat) closeCam.position.y = Math.max(closeCam.position.y, catchRail.position.y + 0.2);
+  closeCam.lookAt(at);
+}
 /** His left hand at rest, down by his side, where it sets off from. */
 const HAND_DOWN = new THREE.Vector3(-0.3, -0.62, -0.12), handFrom = new THREE.Vector3();
-const MAX_LEAN = 1.25;
-/** How far he sinks at the knees when leaning right over (crouched at the side), in metres. */
-const CROUCH = 0.32;
+const MAX_LEAN = 1.3;
+/** How far he sinks at the knees when leaning right over (down on one knee at the side), in metres. */
+const CROUCH = 0.62;
 const upright = new THREE.Vector3(), bodyQ = new THREE.Quaternion(), leanTo = new THREE.Vector3(), wristAt = new THREE.Vector3();
 const shoulderAt = new THREE.Vector3(), poleAt = new THREE.Vector3();
 /** A point on his body (`offset` from his upright eyes), leaned `lean` about `axis` at the hips. */
@@ -697,13 +716,23 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const roll = (Math.sin(t * 2.6 + 1) * 1.0 * wild + 0.5 * turn * calm) * (isFlat ? 0.15 : 1);
   const eye = upright;
   eye.set(Math.sin(t * 9) * 0.012 * calm, base + 1.62 + Math.sin(t * 7.3) * 0.008 * calm, eyeZ);
-  // lifted out: held up over the water in front of him, side on, head to the left, back uppermost
-  const span = Math.max(0.62, L * 0.9);
-  // (a little left of straight ahead and not far below his eyes, so his arm comes up to it from below, as in the video)
-  // (a big fish no lower than a small one: his arm, drawn larger for it, then still comes up to it from below)
-  const hy = Math.max(eye.y - 0.22 - Math.min(1, span) * 0.18, wy + 0.3 + 0.14 * L);
-  const hz = eye.z - Math.max(span * 0.8, Math.sqrt(Math.max(0, span * span - (eye.y - hy) * (eye.y - hy))));
-  const hx = -0.04 - 0.08 * span;
+  // lifted out: held up in front of him, side on, head to the left, back uppermost. His hand (its mouth) is close in
+  // front of him, a little left and below his eyes, where an arm bent at the elbow holds it, as in the video
+  // (decision 38). A fish too big to see whole that close is held further out, and his arm drawn larger to reach it.
+  // (on a narrow phone screen further out still, so his hand and its head both show)
+  const holdSize = Math.min(3.2, Math.max(1, 0.85 * L) * (closeCam.aspect < 0.8 ? 1.5 : 1));
+  rodZ.copy(HOLD_AT).setX(0).normalize(); // (the way from him to it, side on to him)
+  rodX.set(-1, 0.1, 0).normalize(); // (hanging a little by the jaw: the tail lower than the head)
+  rodY.crossVectors(rodZ, rodX).normalize();
+  rodZ.crossVectors(rodX, rodY).normalize();
+  rodBasis.makeBasis(rodX, rodY, rodZ);
+  fishHeld.setFromRotationMatrix(rodBasis);
+  // (held from his body, so as he straightens up after the lift it comes up with him)
+  bodyAt(holdAt.copy(HOLD_AT).multiplyScalar(holdSize), l.lean, l.leanAxis, holdAt);
+  holdAt.y = Math.max(holdAt.y, wy + 0.3 + 0.12 * L);
+  // (the fish's middle, from where its mouth is held)
+  heldMouth.copy((l.obj.userData.mouth as THREE.Vector3 | undefined) ?? heldMouth.set(0, 0, 0)).multiplyScalar(L / l.model).applyQuaternion(fishHeld);
+  const hx = holdAt.x - heldMouth.x, hy = holdAt.y - heldMouth.y, hz = holdAt.z - heldMouth.z;
   // (held still, his head still drifts a little, as a hand-held camera does: breathing, and the boat under him)
   eye.x += (Math.sin(t * 0.83) * 0.006 + Math.sin(t * 1.9 + 2) * 0.0025) * up;
   eye.y += (Math.sin(t * 1.17 + 0.5) * 0.005 + Math.sin(t * 2.6) * 0.002) * up;
@@ -712,14 +741,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const bx = wx + l.bring.x * brought, by = wy + l.bring.y * brought, bz = wz + l.bring.z * brought;
   l.obj.position.set(bx + (hx - bx) * up, by - (0.03 + 0.07 * L) * calm * (1 - 0.45 * grab) * (1 - brought * Math.min(1, l.headUp * 3)) + Math.sin(t * 7) * 0.03 * wild + (hy - by) * up, bz + (hz - bz) * up);
   l.obj.quaternion.setFromEuler(fishTurn.set(roll, heading, l.headUp * brought, 'YXZ'));
-  if (up > 0) {
-    rodZ.set(0, eye.y - hy, eye.z - hz).normalize().negate(); // the flank away from him is the one that faces away
-    rodX.set(-1, 0.1, 0).normalize(); // (hanging a little by the jaw: the tail lower than the head)
-    rodY.crossVectors(rodZ, rodX).normalize();
-    rodZ.crossVectors(rodX, rodY).normalize();
-    rodBasis.makeBasis(rodX, rodY, rodZ);
-    l.obj.quaternion.slerp(fishHeld.setFromRotationMatrix(rodBasis), up);
-  }
+  if (up > 0) l.obj.quaternion.slerp(fishHeld, up);
   l.obj.scale.setScalar(L / l.model);
   // Held, it hangs from his hand by the jaw: the hand's pull as it lifts makes the tail drag behind and swing, and
   // now and then it kicks. The swing turns it about his hand (the mouth), so the grip stays where it is.
@@ -781,13 +803,13 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   if (!l.gripped && t >= REACH_AT && catchHand.ready()) {
     // (drawn as large as a hand at arm's length would look where the fish is held up)
     // (and long enough that his elbow is bent, dropped below, and his forearm comes up under the fish, as in the video)
-    catchHand.gripOn(l.obj, Math.min(2.8, Math.max(1.3, Math.hypot(hx - eye.x, hy - eye.y, hz - eye.z) / 0.5)));
+    catchHand.gripOn(l.obj, holdSize);
     l.gripped = true;
     // can he reach its mouth, leaning right over? If not, it is drawn in to the side, and its head lifted on the line
-    l.obj.updateWorldMatrix(true, false);
-    mouthAt.copy((l.obj.userData.mouth as THREE.Vector3 | undefined) ?? mouthAt.set(0, 0, 0));
-    l.obj.localToWorld(mouthAt);
-    const reachIt = 0.85 * catchHand.reach();
+    // (where its mouth will be once it lies alongside, head to the left: it is still turning now)
+    const mouthAhead = ((l.obj.userData.mouth as THREE.Vector3 | undefined)?.x ?? 0.5 * l.model) * (L / l.model);
+    mouthAt.set(l.at.x - mouthAhead, world.waterHeight(l.at.x - mouthAhead, l.at.z) - 0.04, l.at.z);
+    const reachIt = 0.95 * catchHand.reach();
     const size = catchHand.reach() / ARM_LENGTH;
     bodyAt(leftArm(LEFT_SHOULDER, size), Math.min(1.1, mostLean(size)), leanAxisTo(mouthAt, tmp), shoulderAt);
     const excess = shoulderAt.distanceTo(mouthAt) - reachIt;
@@ -863,8 +885,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   headward.copy(l.obj.position).lerp(mouthAt, closeCam.aspect < 0.8 ? 0.6 : 0.3);
   lookAt.lerp(headward, t < 0.1 ? 1 : Math.min(1, 6 * dt));
   // his view rides on his body: leaned as far as last frame, until his hand says how far now
-  bodyAt(EYES, l.lean, l.leanAxis, closeCam.position);
-  closeCam.lookAt(lookAt);
+  placeHead(l, lookAt);
   // the left hand: out to the fish, the thumb into its mouth, and on it as it is lifted (src/props/catchHand.ts)
   l.obj.updateMatrixWorld(true);
   catchHand.update({ fish: l.obj, reach: l.gripped ? Math.min(1, Math.max(0, (t - REACH_AT) / (GRAB_AT - REACH_AT))) : 0, grab: Math.min(1, Math.max(0, (t - GRAB_AT) / (THRASH - GRAB_AT))), eye: closeCam, from: bodyAt(leftArm(HAND_DOWN, catchHand.reach() / ARM_LENGTH), l.lean, l.leanAxis, handFrom) });
@@ -881,14 +902,14 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     needs = Math.max(needs, ahead, leanFor(wristAt, catchHand.reach() * 0.97, l.leanAxis, armSize));
   }
   l.lean = Math.max(needs, l.lean - dt * (0.5 + 0.6 * l.lean));
-  bodyAt(EYES, l.lean, l.leanAxis, closeCam.position);
-  closeCam.lookAt(lookAt);
+  placeHead(l, lookAt);
   catchHand.arm(bodyAt(leftArm(LEFT_SHOULDER, armSize), l.lean, l.leanAxis, shoulderAt), bodyAt(leftArm(LEFT_ELBOW, armSize), l.lean, l.leanAxis, poleAt));
   const cam = closeCam.position;
   // the rod in his right hand, bent toward the fish (swung off to the right as the other hand goes down), and the line to its mouth
   if (handRod) {
     const strain = (0.75 + 0.2 * Math.sin(t * 11)) * calm * (1 - 0.4 * reach) + 0.3 * up;
-    rodX.set(-0.1 + 0.5 * reach, 0.42 + 0.3 * reach, -1 + 0.25 * reach).normalize();
+    // (held up: out to his right, clear of the fish in front of him)
+    rodX.set(-0.1 + 0.5 * reach + 0.5 * up, 0.42 + 0.3 * reach, -1 + 0.25 * reach + 0.2 * up).normalize();
     rodY.copy(l.obj.position).sub(cam).normalize().negate();
     rodY.addScaledVector(rodX, -rodY.dot(rodX)).normalize();
     rodZ.crossVectors(rodX, rodY).normalize();
@@ -899,7 +920,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     rodBasis.makeBasis(rodX, rodY, rodZ);
     handRod.group.quaternion.setFromRotationMatrix(rodBasis);
     // (brought up and forward as the fish is lifted, so it stays in sight at the lower right, as in the video)
-    bodyAt(tmp.set(0.3 + 0.08 * reach - 0.04 * up, -0.44 + 0.13 * up, -0.34 - 0.14 * up), l.lean, l.leanAxis, handAt);
+    bodyAt(tmp.set(0.3 + 0.08 * reach + 0.1 * up, -0.44 + 0.08 * up, -0.34 - 0.02 * up), l.lean, l.leanAxis, handAt);
     handRod.group.position.copy(handAt).addScaledVector(rodX, -handRod.gripX);
     handRod.setBend(strain);
     handRod.group.updateWorldMatrix(true, false);
@@ -930,7 +951,8 @@ function fit(): void {
   world.resize(w, h, pr);
   camera.aspect = closeCam.aspect = w / h;
   // a tall phone screen looks down wider, so the fish to either side still fit
-  closeCam.fov = w / h < 0.8 ? 74 : 60;
+  // (wide, as a camera worn on the head is: the fish held close in front still fits)
+  closeCam.fov = w / h < 0.8 ? 84 : 70;
   camera.updateProjectionMatrix();
   closeCam.updateProjectionMatrix();
 }
@@ -1238,6 +1260,8 @@ requestAnimationFrame(loop);
   session, save, world, camera, card, frame,
   landing: () => !!landing,
   landingTime: () => landing?.t ?? 0,
+  /** How his body and the fish stand in the catch (for checking): lean, the fish brought in, its head lifted. */
+  landingBody: () => landing && { lean: landing.lean, bring: landing.bring.toArray(), headUp: landing.headUp, fish: landing.obj.position.toArray(), eye: closeCam.position.toArray() },
   handReady: () => catchHand.ready() && rodHand.ready(),
   /** Stop (true) or restart (false) the game's own clock, so a script can step it with `frame`. */
   drive: (on: boolean) => { driven = on; },

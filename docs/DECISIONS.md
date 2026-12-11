@@ -111,7 +111,15 @@
     - For a big fish held further out than an arm reaches, the arm is still drawn larger than life (decision 34), but now the whole arm, shoulder included, is made larger outward from his eyes, so from where he looks it is an arm of the right size. For a giant (a big marlin) he leans less, and the fish is brought in closer instead.
     - The arm's shading is made ready when the catch starts, so there is no stall when his hand first reaches out.
     - In code: `src/props/arm.ts` (the arm), `bodyAt`, `leanFor` and the `lean`, `bring` and `headUp` parts of `Landing` in `src/main.ts`, `arm`, `wrist` and `reach` in `src/props/catchHand.ts`.
-    - Known: on a fish whose mouth points up (the tarpon), the grip settles with the hand on top of the head rather than under the chin. That was so before this change too.
+    - Known: on a fish whose mouth points up (the tarpon), the grip settled with the hand on top of the head rather than under the chin. With decision 38 it is held under the chin.
+38. **A camera on his forehead, and the fish held close with a bent arm** (owner, 2026-12-11: "maybe a forehead mounted character so the arms can bend normally"). Changes decision 37's camera and the hold of decisions 34 and 35. What I chose, all open to change:
+    - The camera is on his forehead: his head turns about his neck to look at the fish, so as he looks down the camera comes forward and down with it. It is wider than before (70 degrees tall on a laptop, 84 on a phone), as a camera worn on the head is.
+    - He holds the fish's mouth close in front of him, to the left and below his eyes, the fish lying across in front of him, his arm bent at the elbow and his forearm coming up under its chin, as in the video. Held from his body, so as he straightens up after the lift it comes up with him.
+    - To take it he kneels at the side and leans right over (down to about 60 cm lower), so his hand reaches the fish at the surface with a bent arm; its head is lifted a little on the line to meet it.
+    - The arm is life size for a fish up to about 1.2 m. A bigger fish is held further out (in proportion to its length; half as far again on a phone, so his hand and its head both show), and his arm drawn larger outward from his eyes to reach it (decision 37), so it still looks an arm of the right size.
+    - The rod goes out to his right as the fish is lifted, clear of it.
+    - In code: `placeHead`, `HOLD_AT`, `NECK`, `CROUCH` and the hold in `landingFrame`, `src/main.ts`. `window.__game.landingBody()` reports his lean and the fish's place for checking.
+    - Known: a giant marlin still fills the view; on the yacht the rod can cross in front of it.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
