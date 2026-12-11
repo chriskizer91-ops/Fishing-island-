@@ -484,7 +484,7 @@ const gx = new THREE.Vector3(), gy = new THREE.Vector3(), gz = new THREE.Vector3
 export function placeLipGrip(hand: ModelHand, mouth: THREE.Vector3, ahead: THREE.Vector3, up: THREE.Vector3, toward: THREE.Vector3, inside = 0.022): void {
   // the thumb side toward the fish's head, the palm up under it, the wrist toward him; then the forearm swung a little
   // toward the head (`yaw`) and dropped a little (`drop`), so it comes up from below his side as in the video
-  const yaw = 0.5, drop = 0.12;
+  const yaw = 0.2, drop = 0.12;
   gz.copy(toward).multiplyScalar(Math.cos(yaw)).addScaledVector(ahead, Math.sin(yaw));
   gx.copy(ahead).multiplyScalar(Math.cos(yaw)).addScaledVector(toward, -Math.sin(yaw));
   gy.copy(up).multiplyScalar(-Math.cos(drop)).addScaledVector(gz, -Math.sin(drop));
@@ -492,6 +492,7 @@ export function placeLipGrip(hand: ModelHand, mouth: THREE.Vector3, ahead: THREE
   gm.makeBasis(gx, gy, gz);
   hand.group.quaternion.setFromRotationMatrix(gm);
   // the thumb tip in the mouth, just over the lower jaw
+  hand.pose(HAND_POSES.lipGrip);
   hand.group.position.set(0, 0, 0);
   hand.group.updateMatrixWorld(true);
   hand.mesh.skeleton.bones[15].localToWorld(tipAt.set(0, 0, -0.024));

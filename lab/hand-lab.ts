@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { createHand } from '../src/props/closeup';
 import { createModelHand, HAND_POSES, placeLipGrip } from '../src/props/hand';
+import { fitGrip, handDepths, measureHead } from '../src/props/handFit';
 import { fishModel, prepareFish } from '../src/fish/kit';
 import '../src/fish/species/index';
 
@@ -144,12 +145,18 @@ if (mode === 'grip') {
     const mouth = (fish.userData.mouth as THREE.Vector3).clone().applyMatrix4(fish.matrixWorld);
     placeLipGrip(hand, mouth, V(-1, 0, 0), V(0, 1, 0), V(0, 0, 1));
     hand.group.updateMatrixWorld(true);
+    const head = measureHead(fish);
+    const before = handDepths(hand, head);
+    if (!new URLSearchParams(location.search).has('nofit')) fitGrip(hand, head, HAND_POSES[poseName]);
+    const after = handDepths(hand, head);
+    const fmt = (o: Record<string, number>): string => Object.entries(o).map(([k, d]) => `${k} ${d}`).join(', ');
+    console.log(`mm into the fish, before: ${fmt(before)}\nafter: ${fmt(after)}`);
     // where each fingertip ends up, in mm from the mouth (x toward the tail, y up, z toward the angler)
     const names = ['index', 'middle', 'ring', 'little', 'thumb'], last = [0.019, 0.02, 0.02, 0.017, 0.024];
     (window as unknown as { __built?: string }).__built = names.map((n, i) => {
       const p = hand.mesh.skeleton.bones[3 * i + 3].localToWorld(V(0, 0, -last[i])).sub(mouth).multiplyScalar(1000);
       return `${n} ${p.x.toFixed(0)},${p.y.toFixed(0)},${p.z.toFixed(0)}`;
-    }).join('; ');
+    }).join('; ') + `\n  sunk in (mm), before fitting: ${fmt(before)}\n  after: ${fmt(after)}`;
     const L = fish.userData.length as number;
     const mid = mouth.clone().add(V(0.06, -0.04, 0));
     const shots: [string, THREE.Vector3, THREE.Vector3][] = [

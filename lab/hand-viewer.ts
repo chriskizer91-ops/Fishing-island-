@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createModelHand, HAND_POSES, placeLipGrip, type HandPose } from '../src/props/hand';
 import { fishModel, prepareFish } from '../src/fish/kit';
+import { fitGrip, measureHead } from '../src/props/handFit';
 import '../src/fish/species/index';
 
 const stage = document.getElementById('stage') as HTMLDivElement;
@@ -58,7 +59,17 @@ const fishReady = prepareFish('dorado', 'adult', 'hero').then(() => {
   fish.visible = false;
   fish.updateMatrixWorld(true);
   scene.add(fish);
+  // work out the grip once: put the thumb in the mouth, then settle the palm and fingers on the fish's skin
+  const mouth = (fish.userData.mouth as THREE.Vector3).clone().applyMatrix4(fish.matrixWorld);
+  placeLipGrip(hand, mouth, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1));
+  gripPose = fitGrip(hand, measureHead(fish), HAND_POSES.lipGrip);
+  gripAt.copy(hand.group.position);
+  gripTurn.copy(hand.group.quaternion);
+  hand.pose(shown);
+  if (!holding) standAlone();
 });
+let gripPose: HandPose = HAND_POSES.lipGrip;
+const gripAt = new THREE.Vector3(), gripTurn = new THREE.Quaternion();
 
 /** The hand alone stands upright, fingers up, palm toward the camera, as he would look at his own hand. */
 function standAlone(): void {
@@ -93,7 +104,7 @@ function setHolding(on: boolean): void {
   holdBtn.setAttribute('aria-pressed', String(on));
   if (fish) fish.visible = on;
   if (on) {
-    choose('lipGrip');
+    target = gripPose;
     for (const b of buttons) b.setAttribute('aria-pressed', 'false');
   } else standAlone();
 }
@@ -116,9 +127,8 @@ function ease(dt: number): void {
   for (let j = 0; j < 5; j++) shown.thumb[j] += (target.thumb[j] - shown.thumb[j]) * k;
   hand.pose(shown);
   if (holding && fish) {
-    fish.updateMatrixWorld(true);
-    const mouth = (fish.userData.mouth as THREE.Vector3).clone().applyMatrix4(fish.matrixWorld);
-    placeLipGrip(hand, mouth, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1));
+    hand.group.position.copy(gripAt);
+    hand.group.quaternion.copy(gripTurn);
   }
 }
 renderer.setAnimationLoop(() => {
