@@ -116,7 +116,9 @@ function onSurface(geo: THREE.BufferGeometry, x: number, z: number, alpha: numbe
   return mesh;
 }
 function splash(x: number, z: number, size = 1): void {
-  splashes.push({ mesh: onSurface(splashGeo, x, z, 0.8, 0.3 * size), age: 0, life: 1.1, from: 0.3 * size, to: 2.5 * size, alpha: 0.8 });
+  // (fainter in the close view, where a hard white ring looks drawn on)
+  const a = landing ? 0.25 : 0.8;
+  splashes.push({ mesh: onSurface(splashGeo, x, z, a, 0.3 * size), age: 0, life: 1.1, from: 0.3 * size, to: 2.5 * size, alpha: a });
 }
 /** A thin ring that spreads wide and slowly: the rings round a fish thrashing at the surface. */
 function ripple(x: number, z: number, size: number): void {
@@ -411,6 +413,18 @@ interface Landing {
   out: boolean;
   /** Whether the hand's grip on this fish has been worked out. */
   gripped: boolean;
+  /**
+   * Held up, it hangs from his hand by the jaw and swings: tail up and down (pitch), out and back (yaw) and
+   * rolled about its length (roll), each a stiff, damped spring, in radians and radians a second.
+   */
+  swing: { p: number; pv: number; y: number; yv: number; r: number; rv: number };
+  /** Where his hand is (the mouth), last frame and how fast it moved: its pull is what sets the fish swinging. */
+  pivotWas: THREE.Vector3;
+  pivotVel: THREE.Vector3;
+  /** When it next kicks in his hand, and how much of the kick is left (1 at its start). */
+  nextKick: number;
+  kick: number;
+  nextDrip: number;
 }
 let landing: Landing | null = null;
 let eyeZ = 0.5;
@@ -468,13 +482,13 @@ drops.frustumCulled = false;
 drops.visible = false;
 world.scene.add(drops);
 let dropNext = 0;
-function spray(x: number, y: number, z: number, n: number, power: number): void {
+function spray(x: number, y: number, z: number, n: number, power: number, spread = 0.15): void {
   for (let i = 0; i < n; i++) {
     const k = dropNext++ % DROPS;
     const a = Math.random() * Math.PI * 2, r = Math.random();
-    dropPos[k * 3] = x + Math.cos(a) * r * 0.15;
+    dropPos[k * 3] = x + Math.cos(a) * r * spread;
     dropPos[k * 3 + 1] = y + 0.02;
-    dropPos[k * 3 + 2] = z + Math.sin(a) * r * 0.15;
+    dropPos[k * 3 + 2] = z + Math.sin(a) * r * spread;
     dropVel[k * 3] = Math.cos(a) * (0.4 + r) * power;
     dropVel[k * 3 + 1] = (1.6 + Math.random() * 2.2) * power;
     dropVel[k * 3 + 2] = Math.sin(a) * (0.4 + r) * power;
@@ -502,6 +516,8 @@ function startLanding(landed: Landed, feet: number): void {
     t: 0, landed, obj, length, model: fishLength(fish.species, cls),
     at: new THREE.Vector3(0.15, 0, -out), far: new THREE.Vector3(1.0, 0, -(out + 2.1 + length * 0.7)),
     nextSplash: 0, nextRipple: 0, out: false, gripped: false,
+    swing: { p: 0, pv: 0, y: 0, yv: 0, r: 0, rv: 0 }, pivotWas: new THREE.Vector3(), pivotVel: new THREE.Vector3(),
+    nextKick: THRASH + LIFT + 0.2, kick: 0, nextDrip: 0,
   };
   world.scene.add(obj);
   // the close-up model, as soon as its skin is painted
@@ -556,6 +572,32 @@ const smooth = (a: number, b: number, x: number): number => {
 };
 const fishTurn = new THREE.Euler(), fishHeld = new THREE.Quaternion();
 const lookAt = new THREE.Vector3(), headward = new THREE.Vector3(), rodX = new THREE.Vector3(), rodY = new THREE.Vector3(), rodZ = new THREE.Vector3(), rodBasis = new THREE.Matrix4();
+const pivot = new THREE.Vector3(), pivotVel = new THREE.Vector3(), swung = new THREE.Quaternion(), swingQ = new THREE.Quaternion(), dripAt = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+/** The underside of a fish in its own frame, measured once per model: where water runs off it. */
+function bellyOf(obj: THREE.Object3D): THREE.Box3 {
+  let b = obj.userData.belly as THREE.Box3 | undefined;
+  if (!b) {
+    b = new THREE.Box3();
+    obj.traverse((o) => {
+      const g = (o as THREE.Mesh).geometry;
+      if (!g) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      b!.union(g.boundingBox!);
+    });
+    obj.userData.belly = b;
+  }
+  return b;
+}
+/** A fish out of the water looks wet: glossier skin, more so just after it comes out. */
+function wetSkin(obj: THREE.Object3D, wet: number): void {
+  obj.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!m || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+    const dry = (m.userData.dry ??= m.roughness) as number;
+    m.roughness = dry * (1 - 0.45 * wet);
+  });
+}
 const handAt = new THREE.Vector3(), handAxis = new THREE.Vector3(), elbow = new THREE.Vector3(), mouthAt = new THREE.Vector3(), fishUp = new THREE.Vector3();
 function landingFrame(l: Landing, dt: number, feet: number): void {
   l.t += dt;
@@ -584,6 +626,9 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const hy = Math.max(eye.y - 0.22 - span * 0.18, wy + 0.3 + 0.14 * L);
   const hz = eye.z - Math.max(span * 0.8, Math.sqrt(Math.max(0, span * span - (eye.y - hy) * (eye.y - hy))));
   const hx = -0.04 - 0.08 * span;
+  // (held still, his head still drifts a little, as a hand-held camera does: breathing, and the boat under him)
+  eye.x += (Math.sin(t * 0.83) * 0.006 + Math.sin(t * 1.9 + 2) * 0.0025) * up;
+  eye.y += (Math.sin(t * 1.17 + 0.5) * 0.005 + Math.sin(t * 2.6) * 0.002) * up;
   l.obj.position.set(wx + (hx - wx) * up, wy - (0.03 + 0.07 * L) * calm * (1 - 0.45 * grab) + Math.sin(t * 7) * 0.03 * wild + (hy - wy) * up, wz + (hz - wz) * up);
   l.obj.quaternion.setFromEuler(fishTurn.set(roll, heading, 0, 'YXZ'));
   if (up > 0) {
@@ -595,13 +640,69 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     l.obj.quaternion.slerp(fishHeld.setFromRotationMatrix(rodBasis), up);
   }
   l.obj.scale.setScalar(L / l.model);
+  // Held, it hangs from his hand by the jaw: the hand's pull as it lifts makes the tail drag behind and swing, and
+  // now and then it kicks. The swing turns it about his hand (the mouth), so the grip stays where it is.
+  let kick = 0;
+  if (up > 0) {
+    l.obj.updateWorldMatrix(false, false);
+    pivot.copy((l.obj.userData.mouth as THREE.Vector3 | undefined) ?? pivot.set(0, 0, 0));
+    l.obj.localToWorld(pivot);
+    const sw = l.swing;
+    const step = Math.max(1e-4, dt);
+    pivotVel.copy(pivot).sub(l.pivotWas).divideScalar(step);
+    if (!l.out) pivotVel.set(0, 0, 0);
+    // (its acceleration, which the body lags behind: up pulls the tail down, toward him swings it back)
+    const ay = (pivotVel.y - l.pivotVel.y) / step, az = (pivotVel.z - l.pivotVel.z) / step;
+    l.pivotWas.copy(pivot);
+    l.pivotVel.copy(pivotVel);
+    // (a longer fish swings slower: like a pendulum of half its length, stiffened by the hand under its chin)
+    const w = 1.6 * Math.sqrt(9.8 / Math.max(0.15, 0.5 * L)), damp = 2 * 0.22 * w;
+    const lag = Math.min(1, dt * 60) * 1.5 / Math.max(0.3, L);
+    if (t > l.nextKick && up > 0.85) {
+      // a kick: the body bends hard, the tail slaps out and round, and it rolls in his hand
+      l.nextKick = t + 0.55 + Math.random() * 0.8;
+      l.kick = 1;
+      // (a big, heavy fish can barely swing itself about in his hand: it shudders more than it swings)
+      const side = Math.random() < 0.5 ? -1 : 1, heavy = Math.min(1.2, 0.9 / Math.max(0.4, L));
+      sw.yv += side * (2.2 + Math.random() * 1.4) * heavy;
+      sw.pv -= (1.2 + Math.random()) * heavy;
+      sw.rv += -side * (1.5 + Math.random()) * heavy;
+      if (Math.random() < 0.6) sounds.splash(0.15 + 0.15 * Math.random());
+    }
+    const most = Math.min(1, 1.1 / Math.max(0.4, L));
+    for (let left = dt; left > 1e-6; ) {
+      const h = Math.min(left, 1 / 120);
+      left -= h;
+      sw.pv += (-w * w * sw.p - damp * sw.pv + Math.max(-40, Math.min(40, ay)) * lag * (h / Math.max(1e-4, dt))) * h;
+      sw.yv += (-w * w * sw.y - damp * sw.yv + Math.max(-40, Math.min(40, az)) * lag * (h / Math.max(1e-4, dt))) * h;
+      sw.rv += (-w * w * 0.8 * sw.r - damp * 1.4 * sw.rv) * h;
+      sw.p = Math.max(-0.5 * most, Math.min(0.55 * most, sw.p + sw.pv * h));
+      sw.y = Math.max(-0.6 * most, Math.min(0.6 * most, sw.y + sw.yv * h));
+      sw.r = Math.max(-0.5 * most, Math.min(0.5 * most, sw.r + sw.rv * h));
+    }
+    l.kick = Math.max(0, l.kick - dt / 0.45);
+    kick = l.kick * l.kick;
+    // (turned about his hand: pitch about the line from him through it, yaw about straight up, roll about its length)
+    tmp.set(1, 0, 0).applyQuaternion(l.obj.quaternion); // its length, head to tail is -x
+    swung.setFromAxisAngle(UP, sw.y * up);
+    swingQ.setFromAxisAngle(rodZ, sw.p * up);
+    swung.multiply(swingQ);
+    swingQ.setFromAxisAngle(tmp, sw.r * up);
+    swung.multiply(swingQ);
+    // (and his hand gives a little as it kicks)
+    pivotVel.set(Math.sin(t * 19) * 0.012, Math.sin(t * 23 + 1) * 0.01, 0).multiplyScalar(kick);
+    l.obj.position.sub(pivot).applyQuaternion(swung).add(pivot).add(pivotVel);
+    l.obj.quaternion.premultiply(swung);
+    l.obj.updateWorldMatrix(false, false);
+  }
+  wetSkin(l.obj, up * (1 - 0.4 * smooth(THRASH + LIFT, THRASH + LIFT + HOLD, t)));
   // the hand's grip on it, worked out once, as the hand sets off (in the fish's own frame, so it goes where the fish goes)
   if (!l.gripped && t >= REACH_AT && catchHand.ready()) {
     // (drawn as large as a hand at arm's length would look where the fish is held up)
     catchHand.gripOn(l.obj, Math.min(2.6, Math.max(1.2, Math.hypot(hx - eye.x, hy - eye.y, hz - eye.z) / 0.6)));
     l.gripped = true;
   }
-  wiggle(l.obj, time, (0.5 + 0.7 * wild) * (1 - 0.5 * up));
+  wiggle(l.obj, time, (0.5 + 0.7 * wild) * (1 - 0.5 * up) + 0.95 * kick);
   // water thrown about: rings spreading from it all the while, white water and spray off the tail
   const size = 0.5 + Math.min(2.2, L * 0.9);
   if (up <= 0 && t > l.nextRipple) {
@@ -623,12 +724,24 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     spray(wx, wy, wz, 60, 1 + Math.min(0.8, L * 0.3));
     sounds.splash(1.2);
   }
-  if (up > 0.3 && t > l.nextSplash) {
-    // water running off it
-    l.nextSplash = t + 0.07;
-    const p = l.obj.position;
-    spray(p.x + (Math.random() - 0.5) * L * 0.7, p.y - 0.1 * L, p.z, 2, 0.04);
-    if (Math.random() < 0.3) ripple(p.x + (Math.random() - 0.5) * L * 0.6, p.z, 0.12 + Math.random() * 0.12);
+  if (up > 0.3 && t > l.nextDrip) {
+    // water running off it: off its belly, fins and tail, streaming at first and slowing to drips
+    const dry = smooth(THRASH + LIFT, THRASH + LIFT + HOLD, t);
+    l.nextDrip = t + 0.025 + 0.11 * dry;
+    const b = bellyOf(l.obj);
+    const u = Math.random();
+    // (more of it off the tail end, which hangs lowest)
+    dripAt.set(b.max.x - (b.max.x - b.min.x) * (0.2 + 0.8 * Math.sqrt(u)), b.min.y * (0.55 + 0.4 * Math.random()), (Math.random() - 0.5) * 0.3 * (b.max.z - b.min.z));
+    l.obj.localToWorld(dripAt);
+    spray(dripAt.x, dripAt.y - 0.02, dripAt.z, 1 + (dry < 0.3 ? 1 : 0), 0.025, 0.015);
+    if (Math.random() < 0.12) ripple(dripAt.x, dripAt.z, 0.06 + Math.random() * 0.08);
+  }
+  if (kick > 0.6 && t > l.nextSplash) {
+    // a kick throws water off its tail
+    l.nextSplash = t + 0.05;
+    dripAt.set(bellyOf(l.obj).min.x * 0.9, 0, 0);
+    l.obj.localToWorld(dripAt);
+    spray(dripAt.x, dripAt.y - 0.02, dripAt.z, 4, 0.35 + 0.2 * L, 0.05);
   }
   for (let i = 0; i < DROPS; i++) {
     if (dropPos[i * 3 + 1] < -900) continue;
@@ -991,10 +1104,12 @@ if (!chosen) hud.choose();
 fit();
 hud.loaded();
 let last = performance.now();
+/** True while a test script steps the frames itself (to film the catch at an even pace). */
+let driven = false;
 function loop(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  frame(dt);
+  if (!driven) frame(dt);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
@@ -1005,6 +1120,8 @@ requestAnimationFrame(loop);
   landing: () => !!landing,
   landingTime: () => landing?.t ?? 0,
   handReady: () => catchHand.ready() && rodHand.ready(),
+  /** Stop (true) or restart (false) the game's own clock, so a script can step it with `frame`. */
+  drive: (on: boolean) => { driven = on; },
   /** Where a place of the rules is on the screen, in CSS pixels (for a scripted pointer). */
   screen: (x: number, y: number) => {
     const v = new THREE.Vector3(sx(x), 0, sz(y)).project(camera);

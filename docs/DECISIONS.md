@@ -96,6 +96,13 @@
     - Gentler water round the fish: fainter ripple rings, finer drops, and no white foam rim where the fish breaks the surface.
     - His eyes lean toward the fish's head (decision 34).
     - In code: `src/props/closeup.ts` (`createCatchRail`, `createShoal`, `createBoulder`), `createRodHand` and `fitRodGrip` in `src/props/catchHand.ts`, `wrapOn` in `src/props/handFit.ts`, `createRod(id, true)` in `src/props/rod.ts`, `setEdgeFoam` on the world; the framing in `landingFrame` in `src/main.ts`. `node tools/hand-look.mjs rodgrip` shows the hand on the rod alone.
+36. **The held fish moves like a live one** (owner, 2026-12-11: "I want to keep improving it… realistic looking and moving"). What I chose, all open to change:
+    - Held up, the fish hangs from his hand by the jaw and swings about it: the tail drags down as it is lifted, then swings and settles. Each way it can turn (tail up and down, out and back, rolled along its length) is a stiff damped spring; a longer fish swings slower, like a pendulum.
+    - Now and then (every half second to a second and a half) it kicks: the body bends hard, the tail slaps round, it rolls in his hand, his hand gives a little, water flies off the tail and there is a small splash sound. A big heavy fish (a marlin) shudders more than it swings.
+    - Water runs off its belly, fins and tail, streaming at first and slowing to drips, each drop making a tiny ring where it lands. Its skin is glossier just out of the water and dries a little.
+    - His view drifts slightly while he holds it, as a hand-held camera does.
+    - The white ring where the fish leaves the water is fainter in the close view.
+    - In code: `landingFrame` in `src/main.ts` (the `swing`, `kick` and drip parts of `Landing`). `node tools/catch-film.mjs <spot> [species]` films the whole catch at 25 frames a second into `lab/output/catch-<spot>.mp4`, to judge motion rather than still pictures.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
