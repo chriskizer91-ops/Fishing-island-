@@ -370,12 +370,12 @@ export function createCatchRail(): THREE.Group {
   const group = new THREE.Group();
   group.name = 'catch:rail';
   const L = 9;
-  const varnish = woodTexture(3, 0xc0803e, 0x7a4a22, 0xb9ad98, 1);
-  const inner = woodTexture(5, 0xa86e36, 0x66401e, 0xa89a80, 0.4);
-  const hull = woodTexture(8, 0x7a4c2a, 0x4a2c16, 0x8a7a64, 0.2);
+  const varnish = woodTexture(3, 0xc39a68, 0x93693f, 0xc9c4b6, 2.0);
+  const inner = woodTexture(5, 0xae8152, 0x76532f, 0xb8ae9a, 0.9);
+  const hull = woodTexture(8, 0x96704a, 0x5e4228, 0xa89c86, 0.6);
   const deck = woodTexture(13, 0xb48a5a, 0x7a5634, 0xc8b496, 0.3, 6);
   // the cap rail, and the inner rail a step lower and further in
-  group.add(board(L, 0.045, 0.15, 0, -0.022, 0.075, varnish, 0.45));
+  group.add(board(L, 0.045, 0.15, 0, -0.022, 0.075, varnish, 0.62));
   group.add(board(L, 0.05, 0.1, 0, -0.06, 0.19, inner, 0.55));
   // an outer rubbing strake, and the hull falling away outside
   group.add(board(L, 0.07, 0.035, 0, -0.085, -0.012, hull, 0.7));
@@ -407,7 +407,7 @@ export function createShoal(depth = 3.6, reach = 60): THREE.Mesh {
     const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
     return (hash(xi, zi) * (1 - u) + hash(xi + 1, zi) * u) * (1 - v) + (hash(xi, zi + 1) * (1 - u) + hash(xi + 1, zi + 1) * u) * v;
   };
-  const sand = new THREE.Color(0xc9d0bf), patch = new THREE.Color(0x4e5c44), c = new THREE.Color();
+  const sand = new THREE.Color(0xbcc6c2), patch = new THREE.Color(0x40524a), c = new THREE.Color();
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
   const put = (x: number, z: number, rad: number): void => {
     const n = noise(x * 0.3 + 9, z * 0.3 + 4) * 0.6 + noise(x * 1.1, z * 1.1) * 0.4;
@@ -475,4 +475,94 @@ export function createBoulder(seed: number, size = 1.4): THREE.Mesh {
   mesh.name = 'catch:boulder';
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/**
+ * The bottom under the catch: many rocks, most small, a few big, each a dark clump furred with weed and paler
+ * where the light falls on top, as the bottom of the clear water in his video. Six shapes, each drawn in one go
+ * however many times it is used. `place` sets them down: `bottom(x, z)` gives the floor's height there.
+ */
+export interface RockField {
+  group: THREE.Group;
+  place(centreX: number, centreZ: number, scale: number, bottom: (x: number, z: number) => number): void;
+}
+export function createRockField(count = 56): RockField {
+  const group = new THREE.Group();
+  group.name = 'catch:rocks';
+  let seed = 913;
+  const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const shapes = [11, 23, 37, 53, 71, 89].map((k) => rockShape(k));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0 });
+  // where each goes, round the middle (x across, z out from him), how big, how turned
+  const spots: { x: number; z: number; size: number; turn: number; shape: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const big = rnd() < 0.18;
+    spots.push({
+      x: (rnd() - 0.5) * 16,
+      z: 3 - rnd() * 14,
+      size: big ? 0.9 + rnd() * 0.9 : 0.25 + Math.pow(rnd(), 1.6) * 0.6,
+      turn: rnd() * Math.PI * 2,
+      shape: Math.floor(rnd() * shapes.length),
+    });
+  }
+  const meshes = shapes.map((geo, k) => {
+    const n = spots.filter((p) => p.shape === k).length;
+    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
+    m.count = n;
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    group.add(m);
+    return m;
+  });
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), at = new THREE.Vector3(), sc = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+  return {
+    group,
+    place(cx, cz, scale, bottom) {
+      const used = shapes.map(() => 0);
+      for (const p of spots) {
+        const x = cx + p.x, z = cz + p.z, s = p.size * scale;
+        // (settled into the sand a little)
+        at.set(x, bottom(x, z) - 0.08 * s, z);
+        q.setFromAxisAngle(Y, p.turn);
+        sc.set(s, s, s);
+        meshes[p.shape].setMatrixAt(used[p.shape]++, m4.compose(at, q, sc));
+      }
+      for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+    },
+  };
+}
+
+/** One rock, a metre across: a squat lumpy clump, its surface broken into knobs of weed, dark below and pale on top. */
+function rockShape(seed: number): THREE.BufferGeometry {
+  const raw = new THREE.IcosahedronGeometry(0.5, 4);
+  raw.deleteAttribute('normal');
+  raw.deleteAttribute('uv');
+  const geo = mergeVertices(raw);
+  const p = geo.getAttribute('position') as THREE.BufferAttribute;
+  const wave = (x: number, y: number, z: number, f: number, o: number): number => Math.sin(x * f + o) * Math.sin(y * f * 0.9 + o * 1.7) * Math.sin(z * f * 1.1 - o * 0.6);
+  const col: number[] = [];
+  const dark = new THREE.Color(0x26363c), weed = new THREE.Color(0x3a4e4c), crust = new THREE.Color(0x66766e), silt = new THREE.Color(0x9eaaa6), c = new THREE.Color();
+  const v = new THREE.Vector3();
+  const stretch = 0.8 + 0.5 * ((seed * 0.37) % 1);
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize();
+    // big lumps, then knobs, then a fine fur of weed
+    const lump = wave(v.x, v.y, v.z, 3.1, seed) * 0.5 + wave(v.x, v.y, v.z, 7.3, seed * 0.4) * 0.2;
+    const knob = wave(v.x, v.y, v.z, 17, seed * 1.3) * 0.07 + wave(v.x, v.y, v.z, 31, seed * 2.1) * 0.035;
+    const r = 0.5 * (1 + 0.32 * lump + knob);
+    const y = v.y < -0.15 ? -0.15 + (v.y + 0.15) * 0.2 : v.y;
+    p.setXYZ(i, v.x * r * stretch, y * r, v.z * r);
+    // dark in its hollows and underneath, weed green on its sides, a pale crust where the light falls on top
+    const top = Math.max(0, Math.min(1, v.y * 1.1 + 0.25 + 0.3 * lump));
+    c.copy(dark).lerp(weed, Math.max(0, Math.min(1, 0.4 + knob * 6 + 0.3 * lump)));
+    c.lerp(crust, top * top * 0.85);
+    // (its foot dusted with sand, so it rises softly out of the bottom rather than sitting on it like a cut-out)
+    c.lerp(silt, Math.max(0, Math.min(1, (0.05 - v.y) * 2.5)) * 0.75);
+    // (and a speckle, so it never reads as one flat colour)
+    const speck = 0.85 + 0.3 * Math.abs(wave(v.x, v.y, v.z, 53, seed * 3.3));
+    col.push(c.r * speck, c.g * speck, c.b * speck);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  return geo;
 }

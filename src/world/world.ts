@@ -39,6 +39,8 @@ export interface World {
   setTimeOfDay(hours: number): void;
   /** How much white foam rims whatever breaks the surface (1 = as usual; less close up, where it looks drawn on). */
   setEdgeFoam(amount: number): void;
+  /** 0 to 1: the water as seen up close in the catch (bluer, light rippling over the bottom, no broad glare). */
+  setCloseWater(amount: number): void;
   /** Advance waves, sky and anything alive. */
   update(dt: number): void;
   /** Height of the water surface at (x, z) right now, so floats and boats can ride it. */
@@ -220,6 +222,9 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
     setPlace,
     setEdgeFoam(amount: number) {
       ocean.uniforms.uEdgeFoam.value = amount;
+    },
+    setCloseWater(amount: number) {
+      ocean.uniforms.uClose.value = amount;
     },
     setTimeOfDay(hours: number) {
       hour = ((hours % 24) + 24) % 24;

@@ -17,7 +17,7 @@ import { place } from './game/places';
 import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
 import { trip, type TripId } from './game/trips';
 import { createAngler, createFloat, createLine, createRowBoat, createSailboat, createYacht, type Boat } from './props';
-import { createBoulder, createCatchRail, createHand, createShoal } from './props/closeup';
+import { createCatchRail, createHand, createRockField, createShoal } from './props/closeup';
 import { ARM_LENGTH, createCatchHand, createRodHand } from './props/catchHand';
 import { createRod, type RodModel } from './props/rod';
 import { Hud, type Tone } from './ui/hud';
@@ -105,10 +105,78 @@ interface Splash { mesh: THREE.Mesh; age: number; life: number; from: number; to
 const splashes: Splash[] = [];
 const splashGeo = new THREE.RingGeometry(0.82, 1, 32);
 const rippleGeo = new THREE.RingGeometry(0.955, 1, 48);
-const foamGeo = new THREE.CircleGeometry(1, 9);
+const foamGeo = new THREE.CircleGeometry(1, 24);
+/**
+ * White water as it really is: not a white disc but a lace of bubbles, thick in the middle and breaking up into
+ * scattered bubbles and holes toward its edge.
+ */
+const foamMap = ((): THREE.Texture | null => {
+  if (typeof document === 'undefined') return null;
+  const n = 256, c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  let seed = 4242;
+  const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.clearRect(0, 0, n, n);
+  for (let i = 0; i < 900; i++) {
+    // (more and bigger bubbles toward the middle)
+    const a = rnd() * Math.PI * 2, d = Math.pow(rnd(), 0.7) * 0.48;
+    const x = n / 2 + Math.cos(a) * d * n, y = n / 2 + Math.sin(a) * d * n;
+    const r = (1.5 + rnd() * 7) * (1.1 - d * 1.4);
+    if (r <= 0.4) continue;
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = `rgba(255,255,255,${(0.25 + rnd() * 0.5) * (1 - d * 1.5)})`;
+    g.fill();
+    // (a bubble is a ring: brighter at its rim)
+    g.lineWidth = 0.8;
+    g.strokeStyle = `rgba(255,255,255,${0.6 * (1 - d * 1.6)})`;
+    g.stroke();
+  }
+  // holes punched through it, so it is a lace and not a patch
+  g.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 140; i++) {
+    g.beginPath();
+    g.arc(rnd() * n, rnd() * n, 2 + rnd() * 9, 0, Math.PI * 2);
+    g.fillStyle = `rgba(0,0,0,${0.4 + rnd() * 0.5})`;
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+/**
+ * Close up a ring of water is not a drawn white line: it is a soft swell, lit along its crest and fading out to
+ * either side. `inner` is where the band starts, as a share of its radius.
+ */
+function softRing(inner: number): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const n = 256, c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  const mid = (inner + 1) / 2;
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(Math.max(0, inner - 0.04), 'rgba(255,255,255,0)');
+  grad.addColorStop(mid, 'rgba(255,255,255,1)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, n, n);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const discGeo = new THREE.CircleGeometry(1, 64);
+const splashSoft = softRing(0.72), rippleSoft = softRing(0.9);
 world.scene.add(ring, aimLine);
 function onSurface(geo: THREE.BufferGeometry, x: number, z: number, alpha: number, size: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: alpha, depthWrite: false, side: THREE.DoubleSide }));
+  // (in the close view the rings are soft swells on a disc rather than hard-edged bands)
+  let map: THREE.Texture | null = geo === foamGeo ? foamMap : null;
+  if (landing && geo === splashGeo && splashSoft) { geo = discGeo; map = splashSoft; }
+  if (landing && geo === rippleGeo && rippleSoft) { geo = discGeo; map = rippleSoft; }
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: alpha, depthWrite: false, side: THREE.DoubleSide, map }));
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, world.waterHeight(x, z) + 0.03, z);
   mesh.scale.setScalar(size); // (its size from the first frame it is drawn)
@@ -117,13 +185,13 @@ function onSurface(geo: THREE.BufferGeometry, x: number, z: number, alpha: numbe
 }
 function splash(x: number, z: number, size = 1): void {
   // (fainter in the close view, where a hard white ring looks drawn on)
-  const a = landing ? 0.25 : 0.8;
+  const a = landing ? 0.2 : 0.8;
   splashes.push({ mesh: onSurface(splashGeo, x, z, a, 0.3 * size), age: 0, life: 1.1, from: 0.3 * size, to: 2.5 * size, alpha: a });
 }
 /** A thin ring that spreads wide and slowly: the rings round a fish thrashing at the surface. */
 function ripple(x: number, z: number, size: number): void {
   // (fainter in the close view, where a hard white ring looks drawn on)
-  const a = landing ? 0.12 : 0.34;
+  const a = landing ? 0.09 : 0.34;
   splashes.push({ mesh: onSurface(rippleGeo, x, z, a, 0.25 * size), age: 0, life: 2.6, from: 0.25 * size, to: 3.4 * size, alpha: a });
 }
 /** A patch of white water that melts away. */
@@ -460,9 +528,8 @@ const catchRail = createCatchRail();
 catchRail.rotation.y = 0.22;
 const shoal = createShoal();
 // (rounded boulders on the floor, a few big and more small, as under the clear water in his video)
-const catchRocks = [31, 47, 59, 83, 97, 113, 127, 139, 151, 163].map((seed, i) => ({ group: new THREE.Group().add(createBoulder(seed, 1.0 + (i % 4) * 0.55)) }));
-const ROCKS_AT = [[-2.1, -0.5], [2.4, -1.9], [-0.4, -3.6], [-4.4, -3.0], [4.6, -5.4], [-2.6, -7.2], [1.2, 0.6], [-3.6, 1.4], [3.4, 1.0], [0.6, -6.0]];
-const dressing = [rightHand.group, catchHand.group, rodHand.group, catchRail, shoal, ...catchRocks.map((r) => r.group)];
+const catchRocks = createRockField();
+const dressing = [rightHand.group, catchHand.group, rodHand.group, catchRail, shoal, catchRocks.group];
 for (const o of dressing) {
   o.visible = false;
   world.scene.add(o);
@@ -551,13 +618,12 @@ function startLanding(landed: Landed, feet: number): void {
     boat.group.visible = false;
     shoal.position.set(0, 0, -out - 1.5);
   }
-  catchRocks.forEach((r, i) => {
-    const x = ROCKS_AT[i][0], z = -out + ROCKS_AT[i][1];
-    r.group.scale.setScalar(boat ? 1 : 0.5);
-    r.group.position.set(x, boat ? -3.5 : (world.bottomHeight(x, z) ?? -1.5) - 0.05, z);
-  });
+  // (on a boat on the shoal's sand; off the beach, smaller, on the real bottom)
+  catchRocks.place(0, -out - 1.5, boat ? 1 : 0.5, (x, z) => (boat ? -3.6 : (world.bottomHeight(x, z) ?? -1.5)));
   drops.visible = true;
   world.setEdgeFoam(0.2);
+  world.setCloseWater(1);
+  leanLimit = boat ? 0.7 : MAX_LEAN;
   // (his arms' sleeves are drawn for the first time later in the catch: their shading is made ready now, while
   // the fish is still far out, so there is no stall when his hand reaches out)
   if (catchHand.ready()) {
@@ -578,6 +644,7 @@ function endLanding(): void {
   if (boat) boat.group.visible = true;
   drops.visible = false;
   world.setEdgeFoam(1);
+  world.setCloseWater(0);
   dropPos.fill(-999);
   sounds.chime(done.landed.card.newSpecies || done.landed.card.newClass);
   hud.card(done.landed);
@@ -622,8 +689,13 @@ function placeHead(l: Landing, at: THREE.Vector3): void {
 /** His left hand at rest, down by his side, where it sets off from. */
 const HAND_DOWN = new THREE.Vector3(-0.3, -0.62, -0.12), handFrom = new THREE.Vector3();
 const MAX_LEAN = 1.3;
-/** How far he sinks at the knees when leaning right over (down on one knee at the side), in metres. */
-const CROUCH = 0.62;
+/**
+ * On a boat he leans no further than his head stays behind its side, as in the video, where the rail is always
+ * in the bottom of the view; he kneels instead, and the fish is brought up to the rail to meet his hand.
+ */
+let leanLimit = MAX_LEAN;
+/** How far he sinks as he bends to reach (down on his knees at the side), in metres. */
+const CROUCH = 0.5;
 const upright = new THREE.Vector3(), bodyQ = new THREE.Quaternion(), leanTo = new THREE.Vector3(), wristAt = new THREE.Vector3();
 const shoulderAt = new THREE.Vector3(), poleAt = new THREE.Vector3();
 /** A point on his body (`offset` from his upright eyes), leaned `lean` about `axis` at the hips. */
@@ -631,7 +703,7 @@ function bodyAt(offset: THREE.Vector3, lean: number, axis: THREE.Vector3, out: T
   bodyQ.setFromAxisAngle(axis, lean);
   out.copy(offset).sub(HIP).applyQuaternion(bodyQ).add(HIP).add(upright);
   // (and the further he leans, the more he crouches, to get down to the water)
-  out.y -= CROUCH * smooth(0.2, MAX_LEAN, lean);
+  out.y -= CROUCH * smooth(0.04, 0.6, lean);
   return out;
 }
 /** The level axis he leans about to bend toward `p`. */
@@ -669,7 +741,7 @@ function leanFor(p: THREE.Vector3, reach: number, axis: THREE.Vector3, size: num
  * How far over he may lean for a fish whose arm is drawn `size` times life: less for a giant, or his view would
  * be pressed up against its head; that fish is brought further in to him instead.
  */
-const mostLean = (size: number): number => MAX_LEAN * Math.min(1, 1.4 / size);
+const mostLean = (size: number): number => leanLimit * Math.min(1, 1.4 / size);
 /** The underside of a fish in its own frame, measured once per model: where water runs off it. */
 function bellyOf(obj: THREE.Object3D): THREE.Box3 {
   let b = obj.userData.belly as THREE.Box3 | undefined;

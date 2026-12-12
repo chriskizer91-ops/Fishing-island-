@@ -205,7 +205,7 @@ void main() {
 
 const FRAG = /* glsl */ `
 #include <packing>
-uniform float uTime, uNear, uFar, uFogDensity, uRefract, uGlow, uDay, uWind, uRipple, uGlare, uOpenSwell, uEdgeFoam;
+uniform float uTime, uNear, uFar, uFogDensity, uRefract, uGlow, uDay, uWind, uRipple, uGlare, uOpenSwell, uEdgeFoam, uClose;
 uniform vec2 uScreen;
 uniform vec3 uSunDir, uSunColor, uDeep, uShallow, uFogColor, uAbsorb, uBankColor;
 uniform vec4 uBank; // kind (0 none, 1 ring, 2 both sides), distance, tree height, unused
@@ -310,10 +310,26 @@ void main() {
   vec2 off = N.xz * uRefract / max(1.0, dist * 0.15);
   float behindZ = sceneViewZ(suv + off);
   if (behindZ < vViewZ) { off = vec2(0.0); behindZ = sceneViewZ(suv); }
+  vec3 behind = texture2D(tScene, suv + off).rgb;
+  // Close up, the picture under the water is drawn at a little over half the screen's sharpness, and its edges show
+  // as steps round every rock; there the depth and the picture are softened over a few pixels, as the ripples soften
+  // everything seen through clear water.
+  if (uClose > 0.5 && behindZ > vViewZ) {
+    vec2 px = 2.2 / uScreen;
+    float zs = min(behindZ, 1.0e3);
+    vec3 cs = behind;
+    for (int i = 0; i < 4; i++) {
+      vec2 o = vec2(i == 0 ? 1.0 : i == 1 ? -1.0 : 0.0, i == 2 ? 1.0 : i == 3 ? -1.0 : 0.0) * px;
+      float z = sceneViewZ(suv + off + o);
+      if (z > vViewZ) { zs += min(z, 1.0e3); cs += texture2D(tScene, suv + off + o).rgb; }
+      else { zs += min(behindZ, 1.0e3); cs += behind; }
+    }
+    behindZ = zs / 5.0;
+    behind = cs / 5.0;
+  }
   float thick = behindZ - vViewZ;
   bool inFront = thick < -0.05;
   thick = inFront ? 60.0 : max(thick, 0.0);
-  vec3 behind = texture2D(tScene, suv + off).rgb;
 
   // How far below the surface the thing behind it lies (not how far along the
   // line of sight), and how far light travels through water to reach the eye
@@ -323,15 +339,18 @@ void main() {
   float sinIn = sqrt(max(0.0, 1.0 - V.y * V.y));
   float cosUnder = sqrt(1.0 - sinIn * sinIn * 0.5625);
   float path = below / cosUnder;
-  vec3 absorb = exp(-uAbsorb * path);
-  float shallows = 1.0 - smoothstep(0.2, 3.5, below);
+  // (in the catch close-up, the clear turquoise-blue of his video: green soaks up a little faster than blue)
+  vec3 absorb = exp(-mix(uAbsorb, vec3(0.62, 0.21, 0.075), uClose) * path);
+  float shallows = 1.0 - smoothstep(0.2, 3.5 + 3.0 * uClose, below);
 
   // Sunlight focused by the ripples dances on whatever is close under the surface.
   if (shallows > 0.0) {
     float ca = texture2D(tDetail, vWorld.xz * 0.55 + vec2(uTime * 0.045, uTime * 0.03)).a;
     float cb = texture2D(tDetail, vWorld.xz * 0.83 - vec2(uTime * 0.036, -uTime * 0.041)).a;
     float caustic = pow(clamp(1.0 - abs(ca - cb) * 3.2, 0.0, 1.0), 6.0);
-    behind *= 1.0 + caustic * shallows * smoothstep(0.03, 0.5, below) * 0.7 * uDay * uRipple;
+    // (stronger close up, where the rippling net of light over the sand is what the bottom of clear water looks like)
+    float cc = mix(caustic, pow(clamp(1.0 - abs(ca - cb) * 2.4, 0.0, 1.0), 4.0), uClose);
+    behind *= 1.0 + cc * shallows * smoothstep(0.03, 0.5, below) * (0.7 + 0.9 * uClose) * uDay * uRipple;
   }
 
   float lowSun = 1.0 - smoothstep(0.08, 0.5, uSunDir.y);
@@ -347,7 +366,13 @@ void main() {
   vec3 Hh = normalize(V + uSunDir);
   float NdH = max(dot(N, Hh), 0.0);
   // The sun's glitter: pin-sharp sparkles, and at a low sun a broad burning road to the horizon.
-  col += uSunColor * (pow(NdH, 1600.0) * 26.0 + pow(NdH, 200.0) * (0.3 + 0.9 * lowSun) + pow(NdH, 40.0) * 0.16 * lowSun) * smoothstep(0.0, 0.1, uSunDir.y);
+  // (close up, only the sparkles: the broad glare would burn a white patch right beside the fish)
+  // Close up the ripples are so broad that any glare spreads into blotches of white, so there the sun only
+  // pricks out scattered points of light where a fine speckle allows it.
+  float pricks = smoothstep(0.78, 0.9, texture2D(tDetail, vWorld.xz * 7.0 + uTime * 0.05).a);
+  float far = pow(NdH, 1600.0) * 26.0 + pow(NdH, 200.0) * (0.3 + 0.9 * lowSun) + pow(NdH, 40.0) * 0.16 * lowSun;
+  float near = pow(NdH, 2500.0) * 6.0 * pricks;
+  col += uSunColor * mix(far, near, uClose) * smoothstep(0.0, 0.1, uSunDir.y);
 
   // Foam where things break the surface (the beach, a hull, a fish's back), and on the tallest crests.
   float fn = dA.a * 0.6 + texture2D(tDetail, vWorld.xz * 0.9 + uTime * 0.03).a * 0.4;
@@ -371,7 +396,8 @@ void main() {
     wash += (1.0 - smoothstep(0.0, 0.55, below)) * smoothstep(0.62, 0.86, fn) * 0.5;
     wash *= 1.0 - smoothstep(22.0, 85.0, dist);
   }
-  float foam = clamp(edge + crest * 0.45 + whitecap * 0.75 + wash * 0.65, 0.0, 1.0);
+  // (close up there are no breaking crests or beach lace: calm clear water, as in his video)
+  float foam = clamp(edge + (crest * 0.45 + whitecap * 0.75 + wash * 0.65) * (1.0 - uClose), 0.0, 1.0);
   vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.55 + 0.45 * sunUp) * lightLvl + uSunColor * 0.08;
   // At night anything that disturbs the water lights it up.
   foamCol = mix(foamCol, vec3(0.2, 1.5, 1.7), uGlow);
@@ -449,6 +475,7 @@ export class Ocean {
       uRipple: { value: 1 },
       uGlare: { value: 0.45 },
       uEdgeFoam: { value: 1 },
+      uClose: { value: 0 },
       uGlow: { value: 0 },
       uDay: { value: 1 },
       uNear: { value: 0.1 },

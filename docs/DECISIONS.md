@@ -120,6 +120,14 @@
     - The rod goes out to his right as the fish is lifted, clear of it.
     - In code: `placeHead`, `HOLD_AT`, `NECK`, `CROUCH` and the hold in `landingFrame`, `src/main.ts`. `window.__game.landingBody()` reports his lean and the fish's place for checking.
     - Known: a giant marlin still fills the view; on the yacht the rod can cross in front of it.
+39. **The water, floor, rail and reel of the close-up brought nearer his video** (owner, 2026-12-12: "I want you to continue improving"). Builds on decision 35. What I chose, all open to change:
+    - The water in the close-up is the clear turquoise-blue of the video, with a broader net of sunlight on the bottom. Close up the sun only pricks out scattered points of light; the broad glare, which spread into blotches of white beside the fish, is gone, and so are breaking crests and beach lace.
+    - The bottom is sand strewn with about fifty rounded rocks, a few big, most small, grey-blue with weed on their sides and a paler crust on top, their feet dusted with sand. What is seen through the water is softened over a few pixels close up, so the rocks have soft edges rather than steps.
+    - Rings round the fish are soft swells, lit along their crest and fading to either side, not drawn white lines; foam is a lace of bubbles.
+    - The boat's rail is honey-coloured teak worn back to silver-grey in patches, less glossy.
+    - He kneels at the side behind the rail, which stays in view at the bottom as in the video.
+    - The reel in his hand is modelled on its own: a dark metal body with gold rings, a silver spool wound with pale line, the rotor cup and arms, a chrome bail, a ridged drag knob, and the handle with a rubber knob. Real metal, so it catches the sky.
+    - In code: `uClose` in `src/world/ocean.ts` (`world.setCloseWater`), `createRockField` and `createCatchRail` in `src/props/closeup.ts`, `src/props/reel.ts` (hung on the life-size rod in `src/props/rod.ts`), `softRing` in `src/main.ts`.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.

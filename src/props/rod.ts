@@ -27,6 +27,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { RodId } from '../game/tackle';
+import { FOOT as REEL_FOOT, createReel } from './reel';
 import { TAU, clamp, grid, lin, mix, mixC, smooth, steps, triangles, tube, type C3, type V3 } from './build';
 
 /** The numbers that make one rod. */
@@ -201,9 +202,13 @@ interface Built {
   bendFrom: number;
   tipY: number;
   reelHandle: THREE.Vector3 | null;
+  /** With a separate modelled reel: where its foot goes, and how much it is grown. */
+  reelFoot?: THREE.Vector3;
+  reelSize?: number;
 }
 
-function buildReelRod(s: RodSpec): Built {
+/** `modelled`: leave the reel out of the rod's one shape, for the detailed reel of the close view (`reel.ts`) to hang there. */
+function buildReelRod(s: RodSpec, modelled = false): Built {
   const T = s.thick;
   const L = s.length;
   // the handle grows a little with the thickness; the blank takes up the rest of the length
@@ -318,10 +323,17 @@ function buildReelRod(s: RodSpec): Built {
     const k = s.reel;
     const F0 = new THREE.Vector3(0.265, -0.0108, 0);
     const F1 = new THREE.Vector3(f(0.265), -0.0104 * T - 0.0008 * k, 0);
-    const reel = buildReel(lin(s.reelBody), trim);
-    reel.translate(-F0.x, -F0.y, -F0.z).scale(k, k, k).translate(F1.x, F1.y, F1.z);
-    parts.push(reel);
+    if (!modelled) {
+      const reel = buildReel(lin(s.reelBody), trim);
+      reel.translate(-F0.x, -F0.y, -F0.z).scale(k, k, k).translate(F1.x, F1.y, F1.z);
+      parts.push(reel);
+    }
     reelHandle = new THREE.Vector3(REEL_X, REEL_Y - 0.044, -0.045).sub(F0).multiplyScalar(k).add(F1);
+    if (modelled) {
+      const geo = mergeGeometries(parts);
+      if (!geo) throw new Error('rod: could not join the parts');
+      return { geo, gripX: f(0.345), buttX: f(0.1), bendFrom: f(0.47), tipY: -tipBelow, reelHandle, reelFoot: F1, reelSize: k };
+    }
   }
   const geo = mergeGeometries(parts);
   if (!geo) throw new Error('rod: could not join the parts');
@@ -503,7 +515,7 @@ export function createRod(id: RodId, life = false): RodModel {
   let b = cache.get(key);
   if (!b) {
     ROUNDER = life ? 3 : 1;
-    b = spec.kind === 'cane' ? buildCanePole(spec) : buildReelRod(spec);
+    b = spec.kind === 'cane' ? buildCanePole(spec) : buildReelRod(spec, life);
     ROUNDER = 1;
     cache.set(key, b);
   }
@@ -516,6 +528,13 @@ export function createRod(id: RodId, life = false): RodModel {
   const group = new THREE.Group();
   group.name = `rod:${id}`;
   group.add(mesh);
+  if (built.reelFoot && built.reelSize) {
+    // (the close view's reel is modelled on its own: it hangs from the handle, which never bends)
+    const reel = createReel(spec.reelBody);
+    reel.scale.setScalar(built.reelSize);
+    reel.position.copy(built.reelFoot).addScaledVector(REEL_FOOT, -built.reelSize);
+    group.add(reel);
+  }
   const tmp = new THREE.Vector2();
   return {
     id,
