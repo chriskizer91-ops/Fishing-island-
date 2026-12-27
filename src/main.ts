@@ -850,7 +850,7 @@ requestAnimationFrame(loop);
 
 // for the checks: lets a script read the game and drive it
 (window as unknown as { __game: unknown }).__game = {
-  session, save, world, camera, card, frame,
+  session, save, world, camera, card, frame, stage,
   /** The fisherman of the landing has unpacked. */
   ready: () => stage.ready,
   landing: () => !!landing,

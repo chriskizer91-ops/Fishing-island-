@@ -120,15 +120,16 @@ export class Fisherman {
 
   /**
    * How he stands. `bow` leans his back forward, `side` to his left, `twist` turns his shoulders to his left (radians);
-   * `sink` bends his knees (metres); `look` is where his face points (his own space).
+   * `sink` bends his knees (metres); `forward` pushes his hips out over his toes (metres), to lean over something; `look` is where his face points (his own space).
    */
-  stand(o: { bow?: number; side?: number; twist?: number; sink?: number; look?: THREE.Vector3 } = {}): void {
-    const { bow = 0, side = 0, twist = 0, sink = 0, look } = o;
+  stand(o: { bow?: number; side?: number; twist?: number; sink?: number; forward?: number; look?: THREE.Vector3 } = {}): void {
+    const { bow = 0, side = 0, twist = 0, sink = 0, forward = 0, look } = o;
     for (const n in this.turned) this.turned[n].identity();
     const root = this.bones['root'];
     root.position.copy(this.rest['root']);
     root.position.y -= sink;
     root.position.z -= 0.16 * Math.sin(Math.max(0, bow)) + sink * 0.25;
+    root.position.z += forward;
     const w = q(), eu = new THREE.Euler();
     this.set('root', w.setFromEuler(eu.set(bow * 0.35, twist * 0.2, -side * 0.25)));
     const back = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
