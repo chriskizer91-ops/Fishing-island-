@@ -601,7 +601,7 @@ function wakeFrame(on: boolean, at: THREE.Vector3, dt: number): void {
 
 function words(): [string, Tone] {
   const s = session, f = s.fight;
-  if (landing) return stage.heaving ? ['Heave!', 'warn'] : stage.t < 3 ? ['Got it!', 'safe'] : ['', ''];
+  if (landing) return stage.heaving ? ['Heave!', 'warn'] : stage.hanging ? ['Hang on!', 'warn'] : stage.t < 3 ? ['Got it!', 'safe'] : ['', ''];
   switch (s.phase) {
     case 'aim':
       if (pull) return pull.power > 0 ? ['Let go to cast', 'warn'] : ['Pull back', ''];

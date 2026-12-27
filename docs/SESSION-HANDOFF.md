@@ -1,6 +1,6 @@
 # Handoff for the next session
 
-**Update, 2026-12-27: the landing was rebuilt twice; decision 34 is how it is now** (a whole fisherman, two shots), on branch `claude/wizardly-cerf-3p2a0q`. Ten species are built in code. Where the notes below disagree with decisions 32 to 34, those are right. Known weak spots: the boats seen from above are plain and do not match the wooden boat side of the landing; every boat shows that same side; his face is a stock face; the straps of his overalls crumple a little when he lifts; speed on a real phone was not tested.
+**Update, 2026-12-27: the landing was rebuilt twice; decisions 34 to 37 are how it is now** (a whole fisherman in sun gear, two shots, big fish stay in the water), on branch `claude/wizardly-cerf-3p2a0q`. Ten species are built in code. Where the notes below disagree with decisions 32 to 37, those are right. Known weak spots: the boats seen from above are plain and do not match the wooden boat side of the landing; every boat shows that same side; the straps of his overalls crumple a little when he lifts; speed on a real phone was not tested.
 
 Written 2026-12-10 at the end of a long session. Read `CLAUDE.md` first (who the owner is, the standing rules, the layout), then this. The decisions are in `docs/DECISIONS.md` (numbered 1 to 31, newest last) and the rules in `docs/GAME-RULES.md`; this note only says where things stand and what to do next.
 

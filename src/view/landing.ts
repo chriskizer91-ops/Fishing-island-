@@ -2,8 +2,9 @@
  * The landing of a beaten fish, in two shots (docs/DECISIONS.md 34):
  *
  *  1. Through his own eyes: it thrashes in the clear water while he winds it in, then he bends down and reaches for it.
- *  2. From just off the boat, looking back at him: he hauls it over the side and holds it up in his arms. A giant is
- *     a struggle: two heaves slip back before the third.
+ *  2. From just off the boat, looking back at him: he hauls it over the side and holds it up in his arms (a heavy one
+ *     is a struggle: two heaves slip back before the third). A fish bigger than he is stays in the water: he leans over
+ *     the side, gets its head up by the bill or the jaw, and hangs on.
  *
  * He is a whole man (`props/fisherman.ts`) whose arms never stretch, so everything here is placed in HIS space (feet
  * at 0, facing +z, his left at +x) within his reach, and only then turned to the world: he looks out to sea (-z).
@@ -40,7 +41,14 @@ export interface Catch {
   afloat: boolean;
 }
 
-/** Pounds from which a fish is a giant. */
+/** A fish about as long as he is tall, or heavier than he is, is not lifted: it stays in the water (metres, pounds). */
+const HIS_HEIGHT = 1.6;
+const HIS_WEIGHT = 200;
+/** Fish with a bill to hold on to. */
+const BILLED = new Set<string>(['marlin', 'sailfish']);
+/** Getting a big one's head up: [how far through it, how far up]. */
+const HEAD_UP: [number, number][] = [[0, 0], [0.22, 0.55], [0.36, 0.15], [0.62, 0.85], [0.74, 0.5], [1, 1]];
+/** Pounds from which a fish is a struggle to lift. */
 const GIANT = 110;
 /** Seconds of the first shot, and of the reach at the end of it. */
 const SHOT1 = 3.1;
@@ -65,7 +73,7 @@ function along(keys: [number, number][], k: number): number {
 }
 
 /** The shape of a fish's middle, measured once from its mesh (its own units): half its width, and its belly line. */
-interface Girth { half: number; belly(s: number): number; /** The top of its back there, and at its deepest, fins left out. */ top(s: number): number; back: number; /** Half its width there. */ wide(s: number): number }
+interface Girth { half: number; belly(s: number): number; /** The top of its back there, and at its deepest, fins left out. */ top(s: number): number; back: number; /** Half its width there. */ wide(s: number): number; /** The middle of it there, top to bottom, thin parts and all. */ mid(s: number): number }
 function girthOf(fish: THREE.Group): Girth | null {
   const len = fish.userData.length as number;
   const mesh = fish.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
@@ -75,11 +83,13 @@ function girthOf(fish: THREE.Group): Girth | null {
   const BINS = 40;
   const list = (): number[] => new Array<number>(BINS).fill(0);
   const low = list(), wide = list(), high = list(), low2 = list(), high2 = list();
+  const lo = new Array<number>(BINS).fill(Infinity), hi = new Array<number>(BINS).fill(-Infinity);
   const v = V();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrix);
     const s = 0.5 - v.x / len, z = Math.abs(v.z), y = v.y;
     const b = Math.floor(s * BINS);
+    if (b >= 0 && b < BINS) { lo[b] = Math.min(lo[b], y); hi[b] = Math.max(hi[b], y); }
     // (thin fins hanging below are no wider than a hand's edge; fins sticking out sideways are low down)
     if (b < 0 || b >= BINS || z < 0.014 * len) continue;
     if (z < 0.05 * len) { low[b] = Math.min(low[b], y); high[b] = Math.max(high[b], y); }
@@ -98,6 +108,10 @@ function girthOf(fish: THREE.Group): Girth | null {
   };
   return {
     half,
+    mid: (s) => {
+      const b = Math.max(0, Math.min(BINS - 1, Math.floor(s * BINS)));
+      return hi[b] >= lo[b] ? (hi[b] + lo[b]) / 2 : 0;
+    },
     wide: (s) => Math.max(0.012 * len, Math.min(half, at(wide, s))),
     top: (s) => Math.max(0.02 * len, Math.min(0.24 * len, at(high, s))),
     back: Math.min(0.24 * len, [...high].sort((x, y) => y - x)[4]),
@@ -116,15 +130,15 @@ export class LandingScene {
   private readonly sunWas = { x: V(), t: V(), span: 0 };
   private man: Fisherman | null = null;
   private c: Catch | null = null;
-  private girth: Girth = { half: 0, belly: () => 0, top: () => 0, back: 0, wide: () => 0 };
+  private girth: Girth = { half: 0, belly: () => 0, top: () => 0, back: 0, wide: () => 0, mid: () => 0 };
   /** Seconds since it began. */
   t = 0;
   private clock = 0;
   private lift = 1;
   private hold = 1;
   private giant = false;
-  /** Too big for any arms: it is dragged out and across the side of the boat, and he hangs on to it. */
-  private monster = false;
+  /** Bigger than he is: it stays in the water alongside. */
+  private stays = false;
   private base = 0;
   private manZ = 0;
   private edgeZ = 0;
@@ -135,8 +149,8 @@ export class LandingScene {
   private kicks: number[] = [];
   private readonly look = V();
   private measured = false;
-  /** How he has hold of a monster: how much further he bends, and how far round its back each hand is. It changes smoothly. */
-  private hold1: { bend: number; R: number; L: number } | null = null;
+  /** How much further than usual he is bending to reach a fish in the water. It changes smoothly. */
+  private bend = 0.3;
   private dt = 0;
   private shoreY = 0;
   private shoreZ = 0;
@@ -159,7 +173,9 @@ export class LandingScene {
   get ready(): boolean { return !!this.man; }
   get on(): boolean { return !!this.c; }
   /** Heaving a giant (for the words on the screen). */
-  get heaving(): boolean { return this.giant && this.t > SHOT1 && this.t < SHOT1 + this.lift * 0.85; }
+  get heaving(): boolean { return this.giant && !this.stays && this.t > SHOT1 && this.t < SHOT1 + this.lift * 0.85; }
+  /** Hanging on to one that stays in the water. */
+  get hanging(): boolean { return this.stays && this.t > SHOT1 && this.t < SHOT1 + this.lift; }
   /** Winding the reel (for its sound). */
   get winding(): boolean { return this.on && this.t < SHOT1 - REACH; }
   get done(): boolean { return this.t >= SHOT1 + this.lift + this.hold; }
@@ -189,21 +205,21 @@ export class LandingScene {
     this.nextRing = this.nextSplash = 0;
     this.burst = 0;
     this.giant = c.pounds >= GIANT;
-    this.lift = this.giant ? 3.4 : 1.25;
-    this.hold = this.giant ? 2.6 : 2.2;
+    this.stays = c.afloat && !c.fish.userData.flat && (c.length > HIS_HEIGHT || c.pounds > HIS_WEIGHT);
+    this.lift = this.stays ? 3.0 : this.giant ? 3.4 : 1.25;
+    this.hold = this.stays ? 3.2 : this.giant ? 2.6 : 2.2;
     this.measured = false;
     const len = c.fish.userData.length as number;
-    this.girth = { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len };
-    this.monster = false;
-    this.hold1 = null;
+    this.girth = { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len, mid: () => 0 };
+    this.bend = 0.3;
     this.measure();
     const up = SHOT1 + this.lift;
-    this.kicks = this.giant ? [SHOT1 + this.lift * 0.22, SHOT1 + this.lift * 0.53, up + 0.3, up + 1.0, up + 1.7] : [up + 0.15, up + 0.95];
+    this.kicks = this.stays ? [SHOT1 + 0.35, SHOT1 + 0.95, SHOT1 + 1.45, SHOT1 + 2.1, up + 0.9, up + 2.1] : this.giant ? [SHOT1 + this.lift * 0.22, SHOT1 + this.lift * 0.53, up + 0.3, up + 1.0, up + 1.7] : [up + 0.15, up + 0.95];
     // where he stands: on the deck by the rail, or at the water's edge on the sand
     const s = this.s;
     if (c.afloat) {
       this.edgeZ = -0.6;
-      this.manZ = this.edgeZ + STAND;
+      this.manZ = this.edgeZ + (this.stays ? 0.33 : STAND); // (right up against the side to lean over it)
       this.base = s.waterHeight(0, 0) - 0.02;
     } else {
       // he has waded in, shin deep, so the fish has water to swim in; the rod waits on the dry sand behind him
@@ -225,6 +241,8 @@ export class LandingScene {
     this.rail.position.set(RODX + 0.12, this.base + RAIL, this.edgeZ);
     this.far.position.set(0, this.base + RAIL, this.edgeZ + 2.75);
     this.far.rotation.y = Math.PI;
+    // (long enough for the widest picture)
+    this.rail.scale.x = this.far.scale.x = this.stays ? 2 : 1;
     this.shoal.position.set(0, 0, this.edgeZ - 1.5);
     ROCKS_AT.forEach(([x, dz], i) => {
       const z = this.edgeZ - 0.6 + dz;
@@ -268,10 +286,6 @@ export class LandingScene {
     if (!g) return;
     this.measured = true;
     this.girth = g;
-    const k = c.length / c.model;
-    this.monster = this.giant && c.afloat && !c.fish.userData.flat && (g.half * k > 0.17 || (g.back - g.belly(0.42)) * k > 0.52);
-    // (long enough for the widest picture)
-    this.rail.scale.x = this.far.scale.x = this.monster ? 1.6 : 1;
   }
   private span(k: number): void {
     const cam = this.sun.shadow.camera;
@@ -306,6 +320,7 @@ export class LandingScene {
     c.fish.scale.setScalar(c.length / c.model);
     man.bones['head'].scale.setScalar(this.t < SHOT1 ? 0.001 : 1); // (his own head is not in his way)
     if (this.t < SHOT1) this.eyes(c, man, aspect);
+    else if (this.stays) this.beside(c, man, aspect);
     else this.outside(c, man, aspect);
     this.water.update(dt);
     const cam = this.s.camera;
@@ -332,7 +347,7 @@ export class LandingScene {
     const half = this.halfHeight(c);
     // (never into the bottom, where it is shallow)
     const floor = c.afloat ? -9 : (s.bottom(x, z) ?? -9) + half * 1.05;
-    c.fish.position.set(x, Math.max(floor, y - half * ((this.monster ? 1.2 : 0.95) + 0.45 * (1 - come)) + Math.sin(t * 7) * 0.45 * half * wild), z);
+    c.fish.position.set(x, Math.max(floor, y - half * ((this.stays ? 1.15 : 0.95) + 0.45 * (1 - come)) + Math.sin(t * 7) * 0.45 * half * wild), z);
     c.fish.rotation.set((Math.sin(t * 2.6 + 1) * wild + 0.4 * turn) * (flat ? 0.15 : 0.9), heading, 0);
     this.fx(c, 0, 0);
     wiggle(c.fish, this.clock, 0.5 + 0.7 * wild);
@@ -388,60 +403,36 @@ export class LandingScene {
     const breath = 0.012 * Math.sin(this.t * 2.1);
     // the fish: from the water in front of the rail, up over it, and in against his chest
     const half = this.girth.half * k, under = -this.girth.belly(0.42) * k;
-    const big = this.monster;
-    // (he steps back to make room for a monster as it comes over the side)
-    const back0 = big ? (half + 0.02) * ease(0.4, 0.95, r) : 0;
-    man.group.position.z = this.manZ + back0;
-    const railOut = this.manZ - this.edgeZ + back0;
+    const railOut = this.manZ - this.edgeZ;
     // (a deep fish is held lower, so his face shows over its back; never lower than just clear of the rail)
     const deep = under + this.girth.back * k;
-    const holdAt = big ? RAIL + 0.015 : Math.max(0.58, Math.min(this.giant ? 0.86 : mix(1.02, 0.95, weight), 1.3 - deep));
-    const squat = this.giant && !big ? ease(0.9, 0.56, holdAt) : 0;
-    const stand = (more: number): void => man.stand({ bow: more + (big ? mix(0.95, 0.42, r) : mix(c.afloat ? 1.3 : 1.15, upright + 0.3 * squat, r)) + breath, side: sway, twist: 0.05 * Math.sin(this.t * 1.3) * strain, sink: more * 0.3 + (big ? mix(0.36, 0.06, r) + 0.05 * strain * Math.max(0, Math.sin(this.t * 2.6)) : mix(c.afloat ? 0.6 : 0.5, this.giant ? 0.1 + 0.1 * squat : 0.02, r)), look: V(0.15, 1.5, 3).lerp(V(0, 0.9, 0.9), this.giant ? 1 - 0.7 * ease(0.95, 1.25, u) : 1 - ease(0.8, 1.15, u)) });
-    if (big && !this.hold1) this.hold1 = { bend: 0.4, R: -0.4, L: -0.4 };
-    stand(big ? this.hold1!.bend : 0);
+    const holdAt = Math.max(0.58, Math.min(this.giant ? 0.86 : mix(1.02, 0.95, weight), 1.3 - deep));
+    const squat = this.giant ? ease(0.9, 0.56, holdAt) : 0;
+    man.stand({ bow: mix(c.afloat ? 1.3 : 1.15, upright + 0.3 * squat, r) + breath, side: sway, twist: 0.05 * Math.sin(this.t * 1.3) * strain, sink: mix(c.afloat ? 0.6 : 0.5, this.giant ? 0.1 + 0.1 * squat : 0.02, r), look: V(0.15, 1.5, 3).lerp(V(0, 0.9, 0.9), this.giant ? 1 - 0.7 * ease(0.95, 1.25, u) : 1 - ease(0.8, 1.15, u)) });
     const chest = man.at('spine02');
-    const inZ = big ? railOut - 0.08 : Math.max(chest.z, 0) + 0.17 + half * 0.92;
-    const outZ = railOut + half + (big ? 0.03 : 0.1);
+    const inZ = Math.max(chest.z, 0) + 0.17 + half * 0.92;
+    const outZ = railOut + half + 0.1;
     const water = s.waterHeight(0, this.edgeZ - 0.4) - this.base;
-    const belly = mix(water - (big ? 0.75 : 0.35) * under, holdAt, rise) + tremble.y + 0.008 * Math.sin(this.t * 2.1 - 0.6);
+    const belly = mix(water - 0.35 * under, holdAt, rise) + tremble.y + 0.008 * Math.sin(this.t * 2.1 - 0.6);
     // (balanced on its heavier front half)
-    // (a monster is held where its back is low enough for him to be seen over it: the bulkier it is, the nearer its tail)
-    let place = 0.52;
-    if (big) while (place < 0.8 && under + this.girth.top(place) * k > 0.74) place += 0.02;
-    // (and the deepest hang tail down over the side, or that end would still be at the height of his face)
-    const tip = big && place > 0.54 ? Math.max(0, Math.min(0.36, (RAIL + under + this.girth.top(place) * k - 1.08) / ((place - 0.5) * L))) * ease(0.4, 0.95, r) : 0;
-    const shift = big ? (place - 0.5) * L : this.giant ? 0.02 * L : -0.07 * L;
+    const shift = this.giant ? 0.02 * L : -0.07 * L;
     // (once it is up he holds it out a little, to show it)
-    const show = big || this.giant ? 0 : 0.07 * ease(1.15, 1.7, u);
+    const show = this.giant ? 0 : 0.07 * ease(1.15, 1.7, u);
     const pos = V(-shift + tremble.x + sway * 0.6, belly + under + show * 0.5, mix(outZ, inZ, ease(0.45, 0.95, r)) + show);
-    const nose = V(-1, 0.09 + tip + (big ? 0.05 : this.giant ? 0.24 : 0.5) * (1 - ease(0, 0.9, r)) + 0.04 * Math.sin(this.t * 2.7) * strain, (big ? Math.min(-0.2 * (1 - ease(0.5, 0.95, r)), -0.75 * tip) : 0) + 0.05 * Math.sin(this.t * 3.1) * strain).normalize();
+    const nose = V(-1, 0.09 + (this.giant ? 0.24 : 0.5) * (1 - ease(0, 0.9, r)) + 0.04 * Math.sin(this.t * 2.7) * strain, 0.05 * Math.sin(this.t * 3.1) * strain).normalize();
     const back = V(0, 1, 0).addScaledVector(nose, -nose.y).normalize();
     const basis = new THREE.Matrix4().makeBasis(nose, back, V().crossVectors(nose, back));
     const sag = (0.05 + 0.05 * Math.min(1, L / 2) - 0.08 * kick) * ease(0.1, 0.6, r) * (c.fish.userData.flat ? 0.3 : 1);
     this.fx(c, sag, 1);
     const fight = this.giant ? 1 - 0.7 * ease(0.85, 1.1, u) : 0.5 * (1 - ease(0.5, 1, u));
-    // (a monster's tail has the boat's side right behind it)
-    wiggle(c.fish, this.clock, (0.12 + 0.55 * fight + 0.9 * kick) * (big ? 0.45 : 1));
+    wiggle(c.fish, this.clock, 0.12 + 0.55 * fight + 0.9 * kick);
     // his hands: one under its throat, one under its belly, palms up, the fingers coming up the near side to us.
     // Where an arm cannot reach, the fish comes to the hand, never the hand to the fish
     const gap = Math.min(0.4, L * 0.27), cm = 0.5 + shift / L;
     man.group.updateWorldMatrix(true, false);
     c.fish.quaternion.setFromRotationMatrix(basis).premultiply(man.group.quaternion);
     if (c.fish.userData.flat) this.wings(c, man, pos, r);
-    else if (big) {
-      // his arms thrown over its back, hanging on
-      c.fish.position.copy(man.group.localToWorld(pos.clone()));
-      c.fish.updateWorldMatrix(true, false);
-      // (bending as far down as it takes while the fish is still low. He moves toward the hold he wants at a man's
-      // speed; only at the cut to this shot does he start in it)
-      const first = u * this.lift <= this.dt * 1.5;
-      for (let i = first ? 24 : 1; i > 0; i--) {
-        if (first) stand(this.hold1!.bend);
-        this.grab(c, man, cm, sag, first ? 0.05 : this.dt);
-      }
-      for (const side of ['R', 'L'] as const) this.hug(c, man, side, cm, sag, this.hold1![side], true);
-    } else for (let i = 0; i < 5; i++) {
+    else for (let i = 0; i < 5; i++) {
       c.fish.position.copy(man.group.localToWorld(pos.clone()));
       c.fish.updateWorldMatrix(true, false);
       const short = Math.max(this.cradle(c, man, 'R', cm - gap / L, half, sag), this.cradle(c, man, 'L', cm + gap / L, half, sag));
@@ -449,15 +440,7 @@ export class LandingScene {
       pos.y += short * 0.9;
       pos.z -= Math.min(short * 0.5, Math.max(0, pos.z - (r < 0.5 ? railOut + half * 0.6 : inZ)));
     }
-    // the rod, stood in its holder
-    c.rod.setBend(0.02);
-    if (c.afloat) {
-      c.rod.group.position.set(RODX, this.base + RAIL - 0.2, this.edgeZ + 2.62);
-      c.rod.group.quaternion.setFromUnitVectors(V(1, 0, 0), V(0.12, 1, 0.2).normalize());
-    } else {
-      c.rod.group.position.set(RODX, this.shoreY - 0.06, this.shoreZ);
-      c.rod.group.quaternion.setFromUnitVectors(V(1, 0, 0), V(0.12, 1, 0.1).normalize());
-    }
+    this.restRod(c);
     s.line.setVisible(false);
     this.spill(c, u, r, kick);
     // the view: from the water, the whole man and the whole fish in it, drifting in a little
@@ -466,10 +449,8 @@ export class LandingScene {
     const wide = Math.max(1.15, L * 1.16), tall = mix(1.5, 2.2, ease(0.9, 2.4, L));
     const D = Math.max(wide / (2 * tan * aspect), tall / (2 * tan)) + 0.35;
     const pushed = 1 - 0.05 * ease(0.6, 1.8, u);
-    const eye = V((big ? -shift * 0.8 : 0) + mix(0.5, 0.22, ease(0, 1.5, u)) * D * 0.35, mix(0.85, big ? 2.05 : this.giant ? 1.5 : 1.25, r), railOut + D * pushed);
-    // (a fish held off to one side is still kept in the middle of the picture)
-    const over = -shift * (big ? 0.8 : 0.3);
-    const mid = V(over, mix(0.7, mix(1.3, big ? 1.32 : 1.18, ease(0.9, 2.4, L)), ease(0, 1, r)), 0.3);
+    const eye = V(mix(0.5, 0.22, ease(0, 1.5, u)) * D * 0.35, mix(0.85, this.giant ? 1.5 : 1.25, r), railOut + D * pushed);
+    const mid = V(-shift * 0.3, mix(0.7, mix(1.3, 1.18, ease(0.9, 2.4, L)), ease(0, 1, r)), 0.3);
     man.group.localToWorld(eye);
     man.group.localToWorld(mid);
     eye.y = Math.max(eye.y, s.waterHeight(eye.x, eye.z) + 0.4);
@@ -480,6 +461,102 @@ export class LandingScene {
     cam.lookAt(this.look);
     cam.rotateZ(0.01 * Math.sin(this.t * 0.9));
     this.water.light(cam.position, mid, 1.5);
+    this.fov = vf;
+  }
+
+  // ---- the second shot for a fish bigger than he is: it stays in the water ----------------------------------------
+  private beside(c: Catch, man: Fisherman, aspect: number): void {
+    const s = this.s, cam = s.camera, L = c.length, k = L / c.model, len = c.fish.userData.length as number;
+    const t = this.t - SHOT1, u = t / this.lift;
+    const up = along(HEAD_UP, u), calm = ease(0.8, 1.15, u);
+    let kick = 0;
+    for (const at of this.kicks) kick += Math.exp(-((this.t - at) ** 2) / 0.022) * (at > SHOT1 + this.lift ? 0.55 : 1);
+    kick = Math.min(1, kick);
+    const pull = 1 - 0.7 * calm; // (how hard it is pulling him about)
+    const shakeX = (Math.sin(this.t * 37) + 0.6 * Math.sin(this.t * 53)) * 0.004 * pull, shakeY = (Math.sin(this.t * 43) + 0.6 * Math.sin(this.t * 61)) * 0.005 * pull;
+    // the fish: along the side of the boat, its back out of the water, its head held up beside him, its tail working
+    const half = this.girth.half * k, under = -this.girth.belly(0.42) * k, back = this.girth.back * k;
+    const railOut = this.manZ - this.edgeZ;
+    const roll = 0.1 * Math.sin(this.t * 2.3) * pull + 0.16 * kick * Math.sin(this.t * 17);
+    const tilt = mix(0.02, 0.05 + 0.32 / L, up) + 0.02 * Math.sin(this.t * 1.7) - 0.03 * kick;
+    const place = 0.15; // (he is level with the back of its head)
+    const x = (0.5 - place) * L;
+    const pos = V(x + 0.05 * Math.sin(this.t * 1.3) * pull + shakeX, 0, railOut + half + 0.1 + 0.05 * kick);
+    const seaAt = man.group.localToWorld(pos.clone());
+    const sea = s.waterHeight(seaAt.x, seaAt.z) - this.base;
+    pos.y = sea + 0.36 * (under + back) - back + 0.03 * Math.sin(this.t * 1.9) + shakeY;
+    const nose = V(-1, tilt, -0.05 - 0.07 * kick * Math.sin(this.t * 13)).normalize();
+    const ridge = V(0, 1, roll).addScaledVector(nose, -(nose.y + nose.z * roll)).normalize();
+    c.fish.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(nose, ridge, V().crossVectors(nose, ridge))).premultiply(man.group.quaternion);
+    c.fish.position.copy(man.group.localToWorld(pos));
+    this.fx(c, 0.02, 1);
+    // (its tail has the boat's side right behind it)
+    wiggle(c.fish, this.clock, mix(0.5, 0.16, calm) + 0.4 * kick);
+    c.fish.updateWorldMatrix(true, false);
+    // his hands: the right has it by the bill or the lower jaw, the left is spread on its back behind the head
+    const mouth = (c.fish.userData.mouth as THREE.Vector3 | undefined)?.clone() ?? V(len / 2, 0, 0);
+    const bill = BILLED.has((c.fish.userData.kind as string) ?? '');
+    const his = (q: THREE.Vector3): THREE.Vector3 => man.group.worldToLocal(c.fish.localToWorld(q));
+    const gripR = bill ? his(V(0.44 * len, this.girth.mid(0.06), 0)) : his(mouth.clone().add(V(-0.02 * len, -0.012 * len, 0)));
+    const fR = bill ? V(0.1, -0.35, 1) : V(0.75, -0.3, 0.6), pR = bill ? V(-0.05, -1, -0.3) : V(0.5, 0.75, 0.1);
+    const sL = Math.min(0.3, place + 0.34 / L), a = -0.35;
+    const gripL = his(V((0.5 - sL) * len, 0, 0)).add(V(0, this.girth.top(sL) * k * Math.cos(a) + 0.004, this.girth.wide(sL) * k * Math.sin(a)));
+    const fL = V(0.12, -Math.sin(a) - 0.25, Math.cos(a)), pL = V(0, -Math.cos(a), -Math.sin(a));
+    // him: bent over the side as far as it takes to keep hold, and never faster than a man moves
+    const stand = (): void => man.stand({
+      bow: 0.72 + this.bend + 0.04 * Math.sin(this.t * 2.6) * pull + 0.05 * kick, sink: 0.02 + 0.22 * this.bend,
+      side: -0.1 + 0.05 * Math.sin(this.t * 1.9) * pull, twist: -0.12, look: V(-0.3, 0.3, 1.1).lerp(V(0.7, 1.35, 4), ease(1.02, 1.4, u)),
+    });
+    const first = t <= this.dt * 1.5;
+    for (let i = first ? 24 : 1; i > 0; i--) {
+      stand();
+      const worst = Math.max(man.beyond('R', gripR, fR, pR), man.beyond('L', gripL, fL, pL));
+      const to = worst > 0 ? Math.min(1.05, this.bend + worst * 2.5) : worst < -0.05 ? Math.max(0, this.bend + (worst + 0.05) * 2.5) : this.bend;
+      this.bend += (to - this.bend) * (1 - Math.exp(-(worst > 0 ? 9 : 4) * (first ? 0.05 : this.dt)));
+    }
+    man.hand('R', gripR, fR, pR, V(-0.9, 0.15, -0.3), bill ? GRIPS.rod : GRIPS.lip);
+    man.hand('L', gripL, fL, pL, V(0.9, 0.15, -0.3), GRIPS.over);
+    this.restRod(c);
+    s.line.setVisible(false);
+    // the water: white where it beats its tail, rings from its head, and washing along its side
+    const w = this.water;
+    w.dome(0, 0, 1, 0);
+    w.shade(0, 0, 0, 0, 1, 0);
+    if (this.t > this.nextRing) {
+      this.nextRing = this.t + 0.2 + 0.22 * calm;
+      const end = Math.random() < 0.6 ? -0.4 : 0.32;
+      const q = c.fish.localToWorld(V(end * len, 0, 0));
+      w.addRing(q.x, q.z, 0.6 + 0.6 * pull * Math.random() + 0.5 * kick);
+      if (kick > 0.25 || Math.random() < 0.55 * pull) w.addFoam(q.x + (Math.random() - 0.5) * 0.4, q.z - Math.random() * 0.3, 0.25 + 0.3 * kick + 0.15 * Math.random());
+    }
+    if (this.t > this.nextSplash) {
+      this.nextSplash = this.t + 0.06;
+      const q = c.fish.localToWorld(V(-0.43 * len, 0, 0)), y = s.waterHeight(q.x, q.z);
+      if (kick > 0.3) {
+        w.spray(q.x, y, q.z, Math.round(26 + 50 * kick), 0.8 + 0.9 * kick, 0.3);
+        if (Math.random() < 0.35) s.splash(0.7 + 0.6 * kick);
+      }
+      const h = c.fish.localToWorld(V((0.5 - 0.2 * Math.random()) * len, this.girth.belly(0.15) * 0.8, 0));
+      if (h.y > s.waterHeight(h.x, h.z)) w.drop(h.x, h.y, h.z, 0, -0.1 - Math.random() * 0.3, 0, 0.0015 + Math.random() * 0.003, 0.7, Math.random() < 0.3);
+    }
+    // the view: low over the water, the man at the fish's head and all of the fish stretching away from him. A tall
+    // screen cannot hold that, so there the view travels from its tail up to him
+    const tall = aspect < 0.8, vf = tall ? 46 : 36, tan = Math.tan((vf * Math.PI) / 360);
+    const wide = tall ? 2.1 : Math.max(2.6, L * 1.2);
+    const D = Math.max(wide / (2 * tan * aspect), 2.1 / (2 * tan)) + half;
+    const middle = tall ? mix(0.78 * L, 0.12 * L, ease(0, 0.95, u)) : 0.33 * L;
+    const eye = V(middle + mix(0.35, 0.1, ease(0, 1.6, u)) * D * 0.3, sea + mix(1.0, 1.35, ease(0, 1.4, u)), railOut + D * (1 - 0.06 * ease(0.5, 2, u)));
+    const mid = V(middle, sea + (tall ? 0.55 : 0.5), railOut);
+    man.group.localToWorld(eye);
+    man.group.localToWorld(mid);
+    eye.y = Math.max(eye.y, s.waterHeight(eye.x, eye.z) + 0.45);
+    if (!this.cut) { this.cut = true; this.look.copy(mid); }
+    this.look.lerp(mid, 1 - Math.exp(-12 * this.dt));
+    cam.position.copy(eye).add(V(0.004 * Math.sin(this.t * 1.7) + shakeX, 0.012 * Math.sin(this.t * 1.1) + 0.01 * kick * Math.sin(this.t * 31), 0));
+    cam.up.set(0, 1, 0);
+    cam.lookAt(this.look);
+    cam.rotateZ(0.012 * Math.sin(this.t * 0.9) + 0.006 * kick * Math.sin(this.t * 23));
+    w.light(cam.position, mid, 1.5);
     this.fov = vf;
   }
 
@@ -519,30 +596,16 @@ export class LandingScene {
     }
   }
 
-  /** Work his hold on a monster toward the best he can reach: arms as far round its back as they go, bending no more than he must. */
-  private grab(c: Catch, man: Fisherman, middle: number, sag: number, dt: number): void {
-    const h = this.hold1!;
-    let worst = -1;
-    for (const side of ['R', 'L'] as const) {
-      let want = -1.2;
-      for (let a = 1; a >= -1.2; a -= 0.05) if (this.hug(c, man, side, middle, sag, a, false) <= 0) { want = a; break; }
-      h[side] += (want - h[side]) * (1 - Math.exp(-7 * dt));
-      worst = Math.max(worst, this.hug(c, man, side, middle, sag, -0.75, false));
+  /** Out of his hands: the rod stood in its holder, or in the sand. */
+  private restRod(c: Catch): void {
+    c.rod.setBend(0.02);
+    if (c.afloat) {
+      c.rod.group.position.set(RODX, this.base + RAIL - 0.2, this.edgeZ + 2.62);
+      c.rod.group.quaternion.setFromUnitVectors(V(1, 0, 0), V(0.12, 1, 0.2).normalize());
+    } else {
+      c.rod.group.position.set(RODX, this.shoreY - 0.06, this.shoreZ);
+      c.rod.group.quaternion.setFromUnitVectors(V(1, 0, 0), V(0.12, 1, 0.1).normalize());
     }
-    // (too far to get a proper hold: down he goes; reach to spare: up he comes, slower)
-    const to = worst > 0 ? Math.min(0.8, h.bend + worst * 2.5) : worst < -0.05 ? Math.max(0, h.bend + (worst + 0.05) * 2.5) : h.bend;
-    h.bend += (to - h.bend) * (1 - Math.exp(-(worst > 0 ? 9 : 4) * dt));
-  }
-  /** A hand over a monster's back, `a` round it (0 = the ridge, more = down the far side). Puts it there, or only says how far out of reach it is. */
-  private hug(c: Catch, man: Fisherman, side: Side, middle: number, sag: number, a: number, go: boolean): number {
-    const len = c.fish.userData.length as number, L = c.length, k = L / c.model;
-    const out = side === 'L' ? 1 : -1;
-    const s = middle + (out * 0.3) / L, top = this.girth.top(s) * k, half = this.girth.wide(s) * k;
-    const at = man.group.worldToLocal(c.fish.localToWorld(V((0.5 - s) * len, -sag * len * s * s, 0)));
-    at.y += top * Math.cos(a) + 0.004;
-    at.z += half * Math.sin(a);
-    const palm = V(0, -Math.cos(a), -Math.sin(a)), f = V(0.12 * out, -Math.sin(a) - 0.1, Math.cos(a));
-    return go ? man.hand(side, at, f, palm, V(0.9 * out, 0.1, -0.3), GRIPS.over) : man.beyond(side, at, f, palm);
   }
 
   /** Stand the rod in his grip, its reel hanging where he can wind it, bent toward the fish. */

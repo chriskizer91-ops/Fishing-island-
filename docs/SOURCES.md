@@ -41,4 +41,4 @@ The catamaran (the game shows the small sailboat in its place for now), the ding
 ## From outside
 | What | Where from | Licence |
 |---|---|---|
-| The fisherman's body, clothes, hat, hair and skin (`models/angler/angler.glb`) | MakeHuman, by way of the npm package `ara3d-data` 1.4.0. Shaped, dyed, given a sun hat, sunglasses and stubble by `tools/angler_bake/bake.py`; only this finished file is in the repo | CC0 1.0 (public domain): free to use, sell and change, no credit needed |
+| The fisherman's body, clothes, hat, hair and skin (`models/angler/angler.glb`) | MakeHuman, by way of the npm package `ara3d-data` 1.4.0. Shaped, dyed, given a sun hat, sunglasses and a face gaiter by `tools/angler_bake/bake.py`; only this finished file is in the repo | CC0 1.0 (public domain): free to use, sell and change, no credit needed |

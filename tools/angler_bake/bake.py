@@ -196,14 +196,29 @@ def sunhat():
         lab = new
     size = np.bincount(lab, minlength=len(pos))
     print('hat pieces', sorted(size[size > 0].tolist(), reverse=True))
-    c = pos[lab == size.argmax()].mean(0)
-    rad = np.hypot(pos[:, 0] - c[0], pos[:, 2] - c[2])
+    # the brim let out to an even width all round, whatever the old one was
     lowest = np.percentile(pos[:, 1], 40)
-    crown = np.percentile(rad[pos[:, 1] > lowest], 97)
-    out = np.clip((rad - crown) / (rad.max() - crown), 0, 1) * (pos[:, 1] < lowest + 0.25)
-    pos[:, 0] += (pos[:, 0] - c[0]) * out * 0.42
-    pos[:, 2] += (pos[:, 2] - c[2]) * out * 0.32
-    pos[:, 1] -= 0.10 * out * abs(pos[:, 0] - c[0])  # the sides droop
+    high = pos[pos[:, 1] > lowest + 0.25]
+    c = np.array([0, 0, (high[:, 2].max() + high[:, 2].min()) / 2])
+    x, z = pos[:, 0] - c[0], pos[:, 2] - c[2]
+    rad, ang = np.hypot(x, z), np.arctan2(x, z)
+    bins = ((ang + np.pi) / (2 * np.pi) * 24).astype(int) % 24
+    edge = np.array([rad[bins == b].max() if (bins == b).any() else 0 for b in range(24)])
+    inner = np.array([rad[(bins == b) & (pos[:, 1] > lowest + 0.12)].max() if ((bins == b) & (pos[:, 1] > lowest + 0.12)).any() else 0 for b in range(24)])
+    smoothen = lambda a: (np.roll(a, 1) + 2 * a + np.roll(a, -1)) / 4
+    edge, inner = smoothen(edge), smoothen(smoothen(inner))
+    at = lambda a: np.interp(ang, -np.pi + (np.arange(24) + 0.5) * 2 * np.pi / 24, a, period=2 * np.pi)
+    t = np.clip((rad - at(inner)) / np.maximum(0.05, at(edge) - at(inner)), 0, 1) * (pos[:, 1] < lowest + 0.3)
+    want = at(inner) + 0.86 + 0.10 * np.cos(ang) ** 2
+    new = np.where(t > 0, at(inner) + t * (want - at(inner)), rad)
+    pos[:, 0], pos[:, 2] = c[0] + np.sin(ang) * new, c[2] + np.cos(ang) * new
+    flat = np.median(pos[t > 0.3, 1])
+    # (the straw has an upper and an under side: they are kept apart)
+    n = np.zeros_like(pos)
+    fn = np.cross(pos[f[:, 2]] - pos[f[:, 0]], pos[f[:, 3]] - pos[f[:, 1]])
+    for k in range(4): np.add.at(n, f[:, k], fn)
+    side = np.clip(n[:, 1] / np.maximum(1e-9, np.linalg.norm(n, axis=1)) * 3, -1, 1)
+    pos[:, 1] = np.where(t > 0, pos[:, 1] * (1 - t) + t * (flat - 0.05 - 0.13 * t ** 2 + 0.028 * side), pos[:, 1])
     gw = np.maximum(0, (W[r] * w[:, :, None]).sum(1))
     return mesh(pos, gw, p['faceVerts'], p['faceUVs'], p['uvs'], keepface=lambda q: size[lab[q[:, 0]]] > 40)
 
@@ -213,19 +228,106 @@ hat = sunhat()
 hatlow = np.percentile(hat['pos'][:, 1], 45)
 hm, hp = load('proxies/hair_short01')
 under = fit(hp, hm)[0]
-hair, _ = garment('hair_short01', drop=None, keepface=lambda q: (place(under)[q][:, :, 1].max(1) < hatlow - 0.012))
+hair, _ = garment('hair_short01', drop=None, keepface=lambda q: (place(under)[q][:, :, 1].max(1) < hatlow - 0.04))
 brows, _ = garment('eyebrows_eyebrow001')
 eyes, _ = garment('eyes_low-poly')
-# a day's stubble on the jaw and lip, and lips that have seen the sun: painted point by point over the photograph
-eyeY = V[np.array(meta['joints']['eye.L____head'])].mean(0)[1]
-B = V[:BODY]
-chinY = B[(abs(B[:, 0]) < 0.1) & (B[:, 1] < eyeY) & (B[:, 1] > eyeY - 1.6)][:, 1]
-h = (eyeY - B[:, 1]) / 1.0
-front = np.clip((B[:, 2] - B[(abs(B[:, 1] - eyeY) < 0.2)][:, 2].mean() + 0.15) / 0.5, 0, 1)
-step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-beard = step(0.5, 0.72, h + 0.25 * np.clip(abs(B[:, 0]) - 0.35, 0, 1)) * (1 - step(1.25, 1.55, h)) * front * W[:BODY, slot['head']]
-paint = 1 - beard[:, None] * np.array([0.40, 0.36, 0.30])
-skin = mesh(B, W[:BODY], base['faceVerts'], base['faceUVs'], base['uvs'], drop=drop, colour=(np.clip(paint, 0, 1) * 255).astype('u1'))
+
+
+def gaiter():
+    """A sun gaiter: a tube of thin cloth from the collar up over his chin, mouth and nose, tucked under his sunglasses.
+    It is laid round the outside of his neck and face, so no features show but the shape of them."""
+    B = V[:BODY]
+    own = W[:BODY, slot['head']] + W[:BODY, slot['neck01']] + W[:BODY, slot['neck02']]
+    el = V[np.array(meta['joints']['eye.L____head'])].mean(0)
+    neck, hd = head[slot['neck01']], head[slot['head']]
+    lo, hi = neck[1] - 0.28, el[1] - 0.02
+    NA, NY = 56, 30
+    ys = np.linspace(lo, hi, NY)
+    P = B[(own > 0.3) & (B[:, 1] > lo - 0.3) & (B[:, 1] < hi + 0.3)]
+    # (and his collar: the foot of the gaiter lies over it)
+    sm, sp0 = load('proxies/outfit_male_worksuit01')
+    shirt = fit(sp0, sm)[0]
+    shirt = shirt[(np.hypot(shirt[:, 0], shirt[:, 2] - neck[2]) < 1.0) & (shirt[:, 1] > lo - 0.1) & (shirt[:, 1] < neck[1] + 0.9)]
+    P = np.vstack([P, shirt])
+    # the line down the middle of neck and head
+    cz = np.interp(ys, [neck[1], hd[1], el[1]], [neck[2] + 0.05, hd[2] + 0.12, hd[2] + 0.35])
+    ang = np.arange(NA) / NA * 2 * np.pi
+    R = np.zeros((NY, NA))
+    for i, y in enumerate(ys):
+        q = P[abs(P[:, 1] - y) < 0.13]
+        a, r = np.arctan2(q[:, 0], q[:, 2] - cz[i]), np.hypot(q[:, 0], q[:, 2] - cz[i])
+        for t in range(NA):
+            d = np.abs((a - ang[t] + np.pi) % (2 * np.pi) - np.pi)
+            near = d < 0.14
+            R[i, t] = (r[near] * np.cos(d[near])).max() if near.any() else 0
+    for i in range(NY):  # (a gap in the points is filled from its neighbours)
+        z = R[i] == 0
+        if z.any() and (~z).any(): R[i, z] = np.interp(np.flatnonzero(z), np.flatnonzero(~z), R[i, ~z], period=NA)
+
+    def soft(a, n):
+        for _ in range(n):
+            a = a * 0.5 + (np.roll(a, 1, 1) + np.roll(a, -1, 1)) * 0.25
+            b = np.vstack([a[:1], a, a[-1:]])
+            a = b[1:-1] * 0.5 + (b[:-2] + b[2:]) * 0.25
+        return a
+    # cloth stretched over him: it bridges the hollows and never cuts into him
+    C = soft(np.maximum(R, soft(R, 6)), 2)
+    C = np.maximum(C, R) + 0.045
+    C = soft(C, 1)
+    # bunched in soft rings round the neck, smooth over the face
+    v = np.linspace(0, 1, NY)[:, None]
+    ring = np.clip((0.5 - v) / 0.4, 0, 1)
+    C += ring * (0.05 + 0.045 * np.sin(v * 46 + 1.3 * np.sin(ang[None] * 2 + 0.6) + 0.7 * np.sin(ang[None] * 3)))
+    C += np.clip((0.3 - v) / 0.3, 0, 1) * 0.05
+    # the top edge: high on the nose, dipping under the glasses, over the tops of the ears behind
+    top = np.zeros(NA)
+    f = np.abs((ang + np.pi) % (2 * np.pi) - np.pi)
+    top = -0.03 - 0.13 * np.exp(-((f - 0.62) / 0.34) ** 2) - 0.02 * (f > 1.2)
+    pos = np.zeros((NY + 1, NA, 3))
+    for i in range(NY):
+        pos[i, :, 0], pos[i, :, 2] = np.sin(ang) * C[i], cz[i] + np.cos(ang) * C[i]
+        pos[i, :, 1] = ys[i] + top * (i / (NY - 1)) ** 2
+    pos[NY] = pos[NY - 1]  # a turned-in hem
+    pos[NY, :, 0] *= 0.95
+    pos[NY, :, 2] = cz[-1] + (pos[NY - 1, :, 2] - cz[-1]) * 0.95
+    p3 = pos.reshape(-1, 3)
+    # it moves with the skin under it
+    w = np.stack([W[:BODY][((B - x) ** 2).sum(1).argsort()[:6]].mean(0) for x in p3])
+    w[:, [i for i in range(len(keep)) if keep[i] not in ('head', 'neck01', 'neck02', 'spine01')]] = 0
+    quads, uvs, uvq = [], [], []
+    for i in range(NY + 1):
+        for t in range(NA + 1): uvs.append((t / NA, 0.02 + 0.96 * i / NY))
+    for i in range(NY):
+        for t in range(NA):
+            n = (t + 1) % NA
+            quads.append((i * NA + t, i * NA + n, (i + 1) * NA + n, (i + 1) * NA + t))
+            uvq.append((i * (NA + 1) + t, i * (NA + 1) + t + 1, (i + 1) * (NA + 1) + t + 1, (i + 1) * (NA + 1) + t))
+    # the face under it is left out
+    inner = np.interp(B[:, 1], ys, cz)
+    a = np.arctan2(B[:, 0], B[:, 2] - inner)
+    edge = hi + np.interp(np.abs(a), np.linspace(0, np.pi, 40), np.interp(np.linspace(0, np.pi, 40), f[:NA // 2 + 1], top[:NA // 2 + 1]))
+    drop[:BODY] |= (own > 0.3) & (B[:, 1] < edge - 0.1) & (B[:, 1] > lo + 0.3)
+    return mesh(p3, w, np.array(quads), np.array(uvq), np.array(uvs))
+
+
+def cloth(size=512):
+    """The gaiter's cloth: sea blue fading to pale, printed with faint fish scales, finely knitted."""
+    y, x = np.mgrid[0:size, 0:size] / size
+    n = 26
+    r = np.floor(y * n)
+    cx = (x * n * 1.7 + 0.5 * (r % 2)) % 1 - 0.5
+    cy = (y * n) % 1
+    d = np.hypot(cx, cy * 0.9)
+    rim = np.exp(-((d - 0.52) / 0.05) ** 2)
+    t = np.clip(1 - y, 0, 1)[..., None]
+    col = np.array([0.17, 0.42, 0.52]) * (1 - t) + np.array([0.52, 0.70, 0.74]) * t
+    knit = 1 + 0.035 * np.sin(x * size * 1.6) * np.sin(y * size * 1.6)
+    col = col * (1 - 0.22 * rim[..., None]) * knit[..., None]
+    return jpg(Image.fromarray((np.clip(col, 0, 1) * 255).astype('u1')), 84)
+
+
+wrap = gaiter()
+skin = mesh(V[:BODY], W[:BODY], base['faceVerts'], base['faceUVs'], base['uvs'], drop=drop)
 
 
 def glasses():
@@ -351,6 +453,7 @@ mats = [
     ('eyes', eyes, None, None, 0.15, 'OPAQUE', False),
     ('shades', shades, None, None, 0.08, 'OPAQUE', True),
     ('rims', rims, None, None, 0.45, 'OPAQUE', True),
+    ('gaiter', wrap, cloth(), None, 0.82, 'OPAQUE', True),
     ('boots', boots, tex('outfit_shoes01.jpg', 512, q=78), None, 0.6, 'OPAQUE', True),
 ]
 PLAIN = {'eyes': [0.75, 0.72, 0.68], 'shades': [0.02, 0.025, 0.03], 'rims': [0.03, 0.03, 0.035]}
