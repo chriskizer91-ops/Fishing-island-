@@ -90,6 +90,7 @@
     - Shark: never near its mouth; one hand flat behind its head, the other round the front of its back fin.
     - Tarpon, grouper, catfish, mahi and the rest: by the lower jaw, the other hand on the nape.
     - Deck gloves (grey knit, orange rubber fingers) for every fish that is a struggle or stays in the water; bare hands for the rest.
+    - Lifting: he leans right out with his chest over the side and his arms hanging outside it, until the fish clears the rail. `tools/hold-check.mjs` measures that nothing passes through the wood.
     - `tools/hold-look.mjs` photographs his hands close up for this comparison.
 
 ## Open

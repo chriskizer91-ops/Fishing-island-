@@ -200,6 +200,7 @@ def sunhat():
     lowest = np.percentile(pos[:, 1], 40)
     high = pos[pos[:, 1] > lowest + 0.25]
     c = np.array([0, 0, (high[:, 2].max() + high[:, 2].min()) / 2])
+    oldx, oldy, oldz = pos.copy().T
     x, z = pos[:, 0] - c[0], pos[:, 2] - c[2]
     rad, ang = np.hypot(x, z), np.arctan2(x, z)
     bins = ((ang + np.pi) / (2 * np.pi) * 24).astype(int) % 24
@@ -207,20 +208,56 @@ def sunhat():
     inner = np.array([rad[(bins == b) & (pos[:, 1] > lowest + 0.12)].max() if ((bins == b) & (pos[:, 1] > lowest + 0.12)).any() else 0 for b in range(24)])
     smoothen = lambda a: (np.roll(a, 1) + 2 * a + np.roll(a, -1)) / 4
     edge, inner = smoothen(edge), smoothen(smoothen(inner))
+    # (never inside his head)
+    hb = V[:BODY]; hr, ha = np.hypot(hb[:, 0] - c[0], hb[:, 2] - c[2]), np.arctan2(hb[:, 0] - c[0], hb[:, 2] - c[2])
+    hh = np.abs(hb[:, 1] - lowest - 0.15) < 0.35
+    hbin = ((ha + np.pi) / (2 * np.pi) * 24).astype(int) % 24
+    skull = np.array([hr[hh & (hbin == b)].max() if (hh & (hbin == b)).any() else 0 for b in range(24)])
+    wide = np.maximum(inner, skull + 0.05)
+    wide = np.maximum(wide, smoothen(np.maximum(wide, np.maximum(np.roll(wide, 1), np.roll(wide, -1)))))
+    print('hat: crown', inner.round(2).tolist(), 'skull', skull.round(2).tolist())
     at = lambda a: np.interp(ang, -np.pi + (np.arange(24) + 0.5) * 2 * np.pi / 24, a, period=2 * np.pi)
     t = np.clip((rad - at(inner)) / np.maximum(0.05, at(edge) - at(inner)), 0, 1) * (pos[:, 1] < lowest + 0.3)
     want = at(inner) + 0.86 + 0.10 * np.cos(ang) ** 2
     new = np.where(t > 0, at(inner) + t * (want - at(inner)), rad)
     pos[:, 0], pos[:, 2] = c[0] + np.sin(ang) * new, c[2] + np.cos(ang) * new
+    # the old brim is folded over on itself: it is cut away, and a clean one put in its place, an upper and an under side
     flat = np.median(pos[t > 0.3, 1])
-    # (the straw has an upper and an under side: they are kept apart)
-    n = np.zeros_like(pos)
-    fn = np.cross(pos[f[:, 2]] - pos[f[:, 0]], pos[f[:, 3]] - pos[f[:, 1]])
-    for k in range(4): np.add.at(n, f[:, k], fn)
-    side = np.clip(n[:, 1] / np.maximum(1e-9, np.linalg.norm(n, axis=1)) * 3, -1, 1)
-    pos[:, 1] = np.where(t > 0, pos[:, 1] * (1 - t) + t * (flat - 0.05 - 0.13 * t ** 2 + 0.028 * side), pos[:, 1])
+    near = (t < 0.12) & (pos[:, 1] < lowest + 0.3)
+    AN, RN = 48, 6
+    a = np.arange(AN) * 2 * np.pi / AN
+    ring = lambda v: np.interp(a, -np.pi + (np.arange(24) + 0.5) * 2 * np.pi / 24, v, period=2 * np.pi)
+    seat = np.array([np.median(pos[near & (bins == b), 1]) if (near & (bins == b)).any() else flat for b in range(24)])
+    seat = ring(smoothen(smoothen(seat)))
+    # (the crown's lowest points are drawn in and down to where the brim leaves it)
+    high_ = oldy > lowest + 0.12
+    low = (t >= 0.12) & ~high_
+    pos[high_, 0], pos[high_, 2], pos[high_, 1] = oldx[high_], oldz[high_], oldy[high_]
+    pos[low, 0], pos[low, 2] = (c[0] + np.sin(ang) * (at(wide) + 0.02))[low], (c[2] + np.cos(ang) * (at(wide) + 0.02))[low]
+    pos[low, 1] = np.interp(ang, a, seat, period=2 * np.pi)[low] - 0.06
+    r0, r1 = ring(wide) - 0.10, ring(inner) + 0.86 + 0.10 * np.cos(a) ** 2
+    bp, bf = [], []
+    for under in (0, 1):
+        for q in range(RN + 1):
+            k = q / RN
+            y = seat * (1 - k) ** 2 + (1 - (1 - k) ** 2) * (flat - 0.02) - 0.16 * k ** 2 + 0.03 * k * np.cos(2 * a) - under * 0.05 * (1 - 0.6 * k)
+            rr = r0 + k * (r1 - r0)
+            bp.append(np.stack([c[0] + np.sin(a) * rr, y, c[2] + np.cos(a) * rr], 1))
+    at_ = lambda under, q, i: (under * (RN + 1) + q) * AN + i % AN
+    for i in range(AN):
+        for q in range(RN):
+            bf.append([at_(0, q, i), at_(0, q + 1, i), at_(0, q + 1, i + 1), at_(0, q, i + 1)])
+            bf.append([at_(1, q, i), at_(1, q, i + 1), at_(1, q + 1, i + 1), at_(1, q + 1, i)])
+        bf.append([at_(0, RN, i), at_(1, RN, i), at_(1, RN, i + 1), at_(0, RN, i + 1)])
+    bp = np.concatenate(bp)
+    buv = np.stack([0.34 + 0.07 * (bp[:, 0] - c[0]) / r1.max(), 0.5 + 0.13 * (bp[:, 2] - c[2]) / r1.max()], 1)
     gw = np.maximum(0, (W[r] * w[:, :, None]).sum(1))
-    return mesh(pos, gw, p['faceVerts'], p['faceUVs'], p['uvs'], keepface=lambda q: size[lab[q[:, 0]]] > 40)
+    n0, u0 = len(pos), len(p['uvs']) // 2 if np.ndim(p['uvs']) == 1 else len(p['uvs'])
+    bf = np.array(bf)
+    keep_ = np.concatenate([(size[lab[f[:, 0]]] > 40) & ((t[f] < 0.12) | high_[f]).any(1), np.ones(len(bf), bool)])
+    faces, fuv = np.concatenate([f, bf + n0])[keep_], np.concatenate([p['faceUVs'].reshape(-1, 4).astype(int), bf + u0])[keep_]
+    gw = np.concatenate([gw, np.repeat(gw[[np.argmax(pos[:, 1])]], len(bp), 0)])
+    return mesh(np.concatenate([pos, bp]), gw, faces, fuv, np.concatenate([np.reshape(p['uvs'], (-1, 2)), buv]))
 
 
 hat = sunhat()

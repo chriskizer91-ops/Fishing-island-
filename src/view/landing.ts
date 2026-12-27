@@ -59,7 +59,7 @@ const REACH = 0.75;
 const HEAVES: [number, number][] = [[0, 0], [0.16, 0.36], [0.28, 0.12], [0.46, 0.66], [0.6, 0.38], [0.85, 1.05], [0.93, 0.98], [1, 1]];
 const LIFTS: [number, number][] = [[0, 0], [0.75, 1.05], [0.88, 0.98], [1, 1]];
 /** How far in from the rail's outer edge he stands (his feet), and how high the rail is above the deck. */
-const STAND = 0.44;
+const STAND = 0.51;
 const RAIL = 0.54;
 
 const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z);
@@ -161,6 +161,8 @@ export class LandingScene {
   /** Bigger than he is: it stays in the water alongside. */
   private stays = false;
   private base = 0;
+  /** How far his arms are out over the side (1: hanging outside the boat). */
+  private over = 0;
   private manZ = 0;
   private edgeZ = 0;
   private nextRing = 0;
@@ -245,7 +247,7 @@ export class LandingScene {
     const s = this.s;
     if (c.afloat) {
       this.edgeZ = -0.6;
-      this.manZ = this.edgeZ + (this.stays ? 0.51 : STAND); // (his feet well back, to lean over the side)
+      this.manZ = this.edgeZ + (this.stays ? STAND : STAND + 0.06); // (his feet well back, to lean over the side)
       this.base = s.waterHeight(0, 0) - 0.02;
     } else {
       // he has waded in, shin deep, so the fish has water to swim in; the rod waits on the dry sand behind him
@@ -435,10 +437,13 @@ export class LandingScene {
     const deep = under + this.girth.back * k;
     const holdAt = Math.max(0.58, Math.min(this.giant ? 0.9 : mix(1.08, 1.0, weight), 1.36 - deep));
     const squat = this.giant ? ease(0.9, 0.56, holdAt) : 0;
-    man.stand({ bow: mix(c.afloat ? 1.3 : 1.15, upright + 0.3 * squat, r) + breath, side: sway, twist: 0.05 * Math.sin(this.t * 1.3) * strain, sink: mix(c.afloat ? 0.6 : 0.5, this.giant ? 0.1 + 0.1 * squat : 0.02, r), look: V(0.15, 1.5, 3).lerp(V(0, 0.9, 0.9), this.giant ? 1 - 0.7 * ease(0.95, 1.25, u) : 1 - ease(0.8, 1.15, u)) });
+    // (until the fish is over the side he leans right out, hips against the rail, his arms hanging outside it)
+    const over = c.afloat ? 1 - ease(0.45, 0.95, r) : 0;
+    this.over = over;
+    man.stand({ bow: mix(c.afloat ? 1.72 : 1.15, upright + 0.3 * squat, r) + breath, side: sway, twist: 0.05 * Math.sin(this.t * 1.3) * strain, forward: 0.48 * over, sink: mix(c.afloat ? 0.22 : 0.5, this.giant ? 0.1 + 0.1 * squat : 0.02, r), look: V(0.15, 1.5, 3).lerp(V(0, mix(0.9, 0.35, over), mix(0.9, 1.9, over)), this.giant ? 1 - 0.7 * ease(0.95, 1.25, u) : 1 - ease(0.8, 1.15, u)) });
     const chest = man.at('spine02');
     const inZ = Math.max(chest.z, 0) + 0.17 + half * 0.92;
-    const outZ = railOut + half + 0.1;
+    const outZ = railOut + half + (c.afloat ? 0.19 : 0.1);
     const water = s.waterHeight(0, this.edgeZ - 0.4) - this.base;
     const belly = mix(water - 0.35 * under, holdAt, rise) + tremble.y + 0.008 * Math.sin(this.t * 2.1 - 0.6);
     // (balanced on its heavier front half)
@@ -618,7 +623,7 @@ export class LandingScene {
       const q = at.clone();
       q.z -= half * inward;
       q.y += half * 0.4 * Math.max(0, inward - 0.2) ** 2 + 0.012; // (following the curve of its side up)
-      short = man.hand(side, q, f, palm, V(0.55 * out, -0.9, -0.3), grip);
+      short = man.hand(side, q, f, palm, V(0.55 * out, -0.9, -0.3).lerp(V(0.85 * out, 0.1, 0.55), this.over), grip);
       if (short < 0.012) break;
     }
     return short;
@@ -628,7 +633,7 @@ export class LandingScene {
     const len = c.fish.userData.length as number, k = c.length / c.model;
     const at = man.group.worldToLocal(c.fish.localToWorld(V((0.5 - s) * len, this.girth.mid(s) - sag * len * s * s, 0)));
     const palm = V(0.05, -0.55, 0.85).normalize(), r = Math.min(0.05, Math.max(this.girth.wide(s), this.girth.top(s)) * k);
-    return man.hand('L', at.addScaledVector(palm, -r * 0.7), wrap('L', palm, V(-1, 0.1, 0)), palm, V(0.85, -0.5, -0.3), GRIPS.wrist);
+    return man.hand('L', at.addScaledVector(palm, -r * 0.7), wrap('L', palm, V(-1, 0.1, 0)), palm, V(0.85, -0.5, -0.3).lerp(V(0.85, 0.1, 0.55), this.over), GRIPS.wrist);
   }
 
 
