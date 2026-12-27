@@ -63,10 +63,12 @@
 32. **The landing is made to look real** (owner, 2026-12-27: "improve the visual realism of landing the fish... the 3d models for a few of the fish and the fisherman and anything else"). For the landing close-up only, this replaces the plain flat-faced style of decision 28; the view from above keeps it. My choices, all open to change:
     - **The angler**: modelled hands in fingerless gloves, bare forearms, rolled olive sleeves and a watch. The left hand takes the fish by the lower jaw. In code: `src/props/hands.ts`; photographed on their own by `tools/hands-look.mjs`.
     - **Built in code now**: Cobaltback Marlin, Brackwater Bull Shark, Greengold Mahi, Boulderback Grouper (ten species in all; ten are still picture fish). The Tarpon and Dorado have new heads; the Tarpon has its upturned mouth.
-    - **Giants are not lifted**: a fish over about 110 lb has its head heaved up alongside while the rest lies in the water (`heavy` in `startLanding`). Nobody holds up an 800 lb marlin in one hand.
+    - (Giants were at first held alongside in the water. The owner changed that the same day: decision 33.)
     - **The water**: rings that bend the surface, foam that breaks up, fine spray, water running off the fish, and a wet shine on it. In code: `src/view/catchWater.ts`, and the parts of `src/world/ocean.ts` and `src/fish/kit.ts` that are off except in a landing.
     - **The boat side, sand and rocks** are grained wood, rippled sand and natural boulders: `src/props/closeup.ts`.
     - The fine skin of the fish is painted during the fight, so it is there when the landing starts.
+
+33. **Giants are lifted out whole, and it is a struggle** (owner, 2026-12-27: "Lift the giants out whole but make it look like a struggle"). From 110 lb up. My choices for how, all open to change: he lets the rod down and takes the fish in both arms, one under its throat and one under its belly; two heaves slip back before the third brings it clear; its tail beats the water white and it goes on kicking; his arms shake and the view rocks; the view widens so the whole fish fits; the screen says "Heave!". It takes 3.2 seconds to lift and is held for 2.1 (a smaller fish: 1 and 1.3). In code: `GIANT`, `HEAVES` and `landingFrame` in `src/main.ts`.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
