@@ -348,7 +348,58 @@ const CLEAR_FRAG = /* glsl */ `
 }
 `;
 
-function fishMaterial(p: FishParts, uniforms: { uWiggle: { value: THREE.Vector4 } }): THREE.MeshStandardMaterial {
+/**
+ * The landing's extras, every one off (0) unless asked for (`userData.fx`): x the tail sagging under its own weight
+ * when it is held up by the jaw, y wet (a film of water: glossier, a sharp sun highlight, a little sky in it; the sky
+ * picture is `userData.sky`), z marks the fish in the water's under-the-surface picture so the water over its back is
+ * drawn clear rather than as foam. Used by the picture fish too.
+ */
+export interface FishFx {
+  uFishFx: { value: THREE.Vector4 };
+  uFishSky: { value: THREE.Texture | null };
+}
+export function fishFx(): FishFx {
+  return { uFishFx: { value: new THREE.Vector4() }, uFishSky: { value: null } };
+}
+const FX_SAG_VERT = /* glsl */ `
+transformed.y -= uFishFx.x * uWiggle.w * fishXn * fishXn;
+`;
+const FX_WET_FRAG = /* glsl */ `
+if (uFishFx.y > 0.0) {
+  vec3 wetV = normalize(vViewPosition);
+  vec3 wetN = normalize(mix(normal, nonPerturbedNormal, 0.3));
+  float wetF = 0.03 + 0.97 * pow(1.0 - clamp(dot(wetN, wetV), 0.0, 1.0), 5.0);
+  vec3 wetR = inverseTransformDirection(reflect(-wetV, wetN), viewMatrix);
+  vec3 wetSky = textureCube(uFishSky, vec3(wetR.x, abs(wetR.y), wetR.z)).rgb;
+  // (below the horizon it sees the sea: much darker)
+  wetSky *= mix(0.25, 1.0, smoothstep(-0.15, 0.1, wetR.y));
+  vec3 wetSun = vec3(0.0);
+  #if NUM_DIR_LIGHTS > 0
+  {
+    vec3 wetL = directionalLights[0].direction;
+    float nh = max(dot(wetN, normalize(wetL + wetV)), 0.0);
+    wetSun = directionalLights[0].color * (pow(nh, 1200.0) * 9.0 + pow(nh, 160.0) * 0.12) * smoothstep(0.0, 0.2, dot(wetN, wetL));
+  }
+  #endif
+  // the film darkens and deepens the colours under it a little
+  outgoingLight = mix(outgoingLight, outgoingLight * outgoingLight / max(vec3(0.05), vec3(dot(outgoingLight, vec3(0.333)))) * 0.92, 0.25 * uFishFx.y);
+  outgoingLight += uFishFx.y * (wetSky * wetF * 0.6 + wetSun);
+}
+`;
+/** Adds the extras to a fish material's shader (after its own changes). */
+export function addFishFx(shader: THREE.WebGLProgramParametersWithUniforms, fx: FishFx): void {
+  shader.uniforms.uFishFx = fx.uFishFx;
+  shader.uniforms.uFishSky = fx.uFishSky;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform vec4 uFishFx;')
+    .replace('transformed.z += fishA * sin(fishPh);', `transformed.z += fishA * sin(fishPh);\n${FX_SAG_VERT}`)
+    .replace('objectNormal = normalize(objectNormal);', 'objectNormal.x -= 2.0 * uFishFx.x * fishXn * objectNormal.y;\nobjectNormal = normalize(objectNormal);');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec4 uFishFx;\nuniform samplerCube uFishSky;')
+    .replace('#include <opaque_fragment>', `${FX_WET_FRAG}\n#include <opaque_fragment>\nif (uFishFx.z > 0.5) gl_FragColor.a = 0.25;`);
+}
+
+function fishMaterial(p: FishParts, uniforms: { uWiggle: { value: THREE.Vector4 } } & FishFx): THREE.MeshStandardMaterial {
   // The detail texture holds the skin's facing in red and green, its roughness in blue and its metal in alpha.
   const m = new THREE.MeshStandardMaterial({ map: p.map, normalMap: p.detail, roughness: 1, metalness: 1 });
   m.name = 'fish:skin';
@@ -365,7 +416,10 @@ function fishMaterial(p: FishParts, uniforms: { uWiggle: { value: THREE.Vector4 
       .replace(
         '#include <normal_fragment_maps>',
         'vec3 mapN = vec3( ( fishD.xy * 2.0 - 1.0 ) * normalScale, 0.0 );\nmapN.z = sqrt( max( 0.0, 1.0 - dot( mapN.xy, mapN.xy ) ) );\nnormal = normalize( tbn * mapN );',
-      );
+      )
+      // wet: a glossier skin
+      .replace('float roughnessFactor = roughness * fishD.b;', 'float roughnessFactor = roughness * fishD.b * (1.0 - 0.2 * uFishFx.y);');
+    addFishFx(shader, uniforms);
   };
   // Opt-in: see-through fins are drawn by dithering (each pixel either drawn or skipped against a
   // fixed 4 x 4 pattern), so the fish still writes depth and needs no sorting; whiskers sway.
@@ -387,7 +441,7 @@ function fishMaterial(p: FishParts, uniforms: { uWiggle: { value: THREE.Vector4 
       }
     };
   }
-  m.customProgramCacheKey = () => (clear || sway || ripple ? `fish-skin-2${clear ? '-clear' : ''}${sway ? '-sway' : ''}${ripple ? '-ripple' : ''}` : 'fish-skin-2');
+  m.customProgramCacheKey = () => (clear || sway || ripple ? `fish-skin-3${clear ? '-clear' : ''}${sway ? '-sway' : ''}${ripple ? '-ripple' : ''}` : 'fish-skin-3');
   return m;
 }
 
@@ -411,7 +465,7 @@ export function fishModel(kind: FishKind, cls?: FishClass, detail: Detail = 'swi
   const index = classIndex(kind, cls);
   const p = partsFor(kind, index, detail);
   const id = speciesOf(kind).classes[index].id;
-  const uniforms = { uWiggle: { value: new THREE.Vector4(0, 0, p.headX, p.length) } };
+  const uniforms = { uWiggle: { value: new THREE.Vector4(0, 0, p.headX, p.length) }, ...fishFx() };
   const g = new THREE.Group();
   g.name = `fish:${kind}:${id}`;
   const mesh = new THREE.Mesh(p.geo, fishMaterial(p, uniforms));
@@ -419,7 +473,7 @@ export function fishModel(kind: FishKind, cls?: FishClass, detail: Detail = 'swi
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   g.add(mesh);
-  g.userData = { kind, cls: id, detail, length: p.length, mouth: p.mouth.clone(), wiggle: uniforms.uWiggle.value, phase: 0, lastTime: NaN };
+  g.userData = { kind, cls: id, detail, length: p.length, mouth: p.mouth.clone(), wiggle: uniforms.uWiggle.value, fx: uniforms.uFishFx.value, sky: uniforms.uFishSky, phase: 0, lastTime: NaN };
   return g;
 }
 
@@ -469,6 +523,21 @@ export function prepareFish(kind: FishKind, cls?: FishClass, detail: Detail = 's
     setTimeout(step, 0);
   });
   return p.waiting;
+}
+
+/**
+ * Gets a fish ready a little at a time from the game's own frame loop: the first call builds its mesh, later calls
+ * paint for up to `budgetMs` each. True once `fishModel` will return at once.
+ */
+export function paintStep(kind: FishKind, cls: FishClass | undefined, detail: Detail, budgetMs: number): boolean {
+  const index = classIndex(kind, cls);
+  const key = keyOf(kind, index, detail);
+  if (!parts.has(key)) {
+    meshFor(kind, index, detail);
+    return false;
+  }
+  const p = parts.get(key)!;
+  return !p.job || paintSome(key, p, budgetMs);
 }
 
 /** Frees the shared mesh and textures of one build (e.g. a hero once its catch card closes). Fish still using it must be dropped first. */

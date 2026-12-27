@@ -211,6 +211,13 @@ uniform vec3 uSunDir, uSunColor, uDeep, uShallow, uFogColor, uAbsorb, uBankColor
 uniform vec4 uBank; // kind (0 none, 1 ring, 2 both sides), distance, tree height, unused
 uniform sampler2D tDetail, tScene, tDepth;
 uniform samplerCube tSky;
+// The landing's close-up water (view/catchWater.ts): rings, foam, a bulge and a shadow, all off while uFx is 0.
+uniform float uFx;
+uniform vec4 uRings[RINGS]; // x, z, age (s), size
+uniform vec4 uFoams[FOAMS]; // x, z, age (s), size
+uniform vec4 uDome; // x, z, radius, height
+uniform vec4 uShade; // x, z, half length, strength
+uniform vec2 uShadeDir;
 varying vec3 vWorld;
 varying float vH;
 varying float vViewZ;
@@ -227,6 +234,68 @@ vec2 openSlopes(vec2 p, float t) {
   vec2 s = vec2(0.0);
   ${glslSlopes(OPEN_WAVES)}
   return s;
+}
+
+// Rings spreading from where something broke the surface: a short train of
+// small waves that runs out, widens and dies. Returns the surface's slope.
+vec2 ringSlopes(vec2 p) {
+  vec2 g = vec2(0.0);
+  for (int i = 0; i < RINGS; i++) {
+    vec4 r = uRings[i];
+    if (r.w <= 0.0) continue;
+    vec2 d = p - r.xy;
+    float dl = length(d);
+    float front = r.z * (0.32 + 0.34 * r.w);
+    float w = 0.05 + 0.1 * r.w + 0.12 * r.z;
+    float x = dl - front;
+    if (x > w * 2.5 || x < -w * 5.0) continue;
+    float lam = 0.07 + 0.11 * r.w + 0.05 * r.z;
+    float env = exp(-x * x / (w * w * (x < 0.0 ? 5.0 : 1.0)));
+    float a = r.w * 0.005 * exp(-1.1 * r.z) / sqrt(1.0 + front * 2.5) * smoothstep(0.0, 0.08, r.z);
+    float ph = x / lam * 6.2832;
+    float s = a * env * cos(ph) * 6.2832 / lam * (1.0 - smoothstep(0.6, 1.6, fwidth(ph)));
+    g += s * d / max(dl, 1.0e-3);
+  }
+  // a bulge of water lifted round something coming up through the surface
+  if (uDome.w != 0.0) {
+    vec2 d = p - uDome.xy;
+    float h = uDome.w * exp(-dot(d, d) / (uDome.z * uDome.z));
+    g += -2.0 * h * d / (uDome.z * uDome.z);
+  }
+  return g;
+}
+
+// White water left where it was thrashed: a thick patch at first, then torn into a net of lace and loose bubbles
+// that spreads and melts away. (The noise is turned and scaled differently each layer so it never shows as a repeat.)
+float foamAt(vec2 p) {
+  float f = 0.0;
+  for (int i = 0; i < FOAMS; i++) {
+    vec4 q = uFoams[i];
+    if (q.w <= 0.0) continue;
+    vec2 d = p - q.xy;
+    float R = q.w * (0.4 + 0.6 * (1.0 - exp(-q.z * 2.5)));
+    float dl = length(d);
+    if (dl > R * 1.4) continue;
+    vec2 pa = mat2(0.8, -0.6, 0.6, 0.8) * d * 2.9 + q.xy * 0.71;
+    vec2 pb = mat2(-0.5, 0.87, -0.87, -0.5) * d * 6.3 + q.xy * 1.3;
+    float n1 = texture2D(tDetail, pa * 0.4).a;
+    float n2 = texture2D(tDetail, pa).a;
+    float n3 = texture2D(tDetail, pb).a;
+    float life = exp(-q.z * 1.3);
+    // a ragged outline
+    float edge = 1.0 - smoothstep(0.25, 1.0, (dl + (n1 - 0.5) * R * 1.2) / R);
+    if (edge <= 0.0) continue;
+    // the thick middle early on
+    float cells = smoothstep(0.3, 0.7, n3);
+    float thick = smoothstep(0.62 - 0.5 * life * edge, 0.7 - 0.5 * life * edge, n2) * life * (0.5 + 0.5 * cells);
+    // the lace: the ridges of the noise, thinning as it ages
+    float ridge = 1.0 - abs(n3 * 2.0 - 1.0);
+    float lace = smoothstep(0.9 - 0.12 * life, 0.97 - 0.1 * life, ridge) * (0.35 + 0.65 * smoothstep(0.35, 0.6, n2));
+    float bub = smoothstep(0.7, 0.74, n2 * 0.5 + n3 * 0.5) * 0.6;
+    float a = max(thick, max(lace, bub) * (0.85 - 0.3 * life)) * edge;
+    f = max(f, a * smoothstep(0.0, 0.06, q.z) * (1.0 - smoothstep(1.3, 2.6, q.z)));
+  }
+  return f;
 }
 
 float sceneViewZ(vec2 uv) {
@@ -282,6 +351,13 @@ void main() {
   // The tilt of the waves themselves, worked out for this exact spot.
   vec2 slope = waveSlopes(vWorld.xz, uTime) * vAmp;
   if (uOpenSwell > 0.0) slope += openSlopes(vWorld.xz, uTime) * uOpenSwell;
+  vec2 ringG = vec2(0.0);
+  float froth = 0.0;
+  if (uFx > 0.5) {
+    ringG = ringSlopes(vWorld.xz);
+    slope += ringG;
+    froth = foamAt(vWorld.xz);
+  }
   vec3 N = normalize(vec3(bump.x - slope.x, 1.0, bump.y - slope.y));
 
   float NdV = max(dot(N, V), 0.0);
@@ -307,13 +383,16 @@ void main() {
   // What is under the surface: the picture of the scene behind it, bent a
   // little by the ripples.
   vec2 suv = gl_FragCoord.xy / uScreen;
-  vec2 off = N.xz * uRefract / max(1.0, dist * 0.15);
+  vec2 off = N.xz * uRefract / max(1.0, dist * 0.15) - ringG * 0.012 / max(1.0, dist * 0.3);
   float behindZ = sceneViewZ(suv + off);
   if (behindZ < vViewZ) { off = vec2(0.0); behindZ = sceneViewZ(suv); }
   float thick = behindZ - vViewZ;
   bool inFront = thick < -0.05;
   thick = inFront ? 60.0 : max(thick, 0.0);
-  vec3 behind = texture2D(tScene, suv + off).rgb;
+  vec4 behindA = texture2D(tScene, suv + off);
+  vec3 behind = behindA.rgb;
+  // (a fish in the landing marks itself in the picture's alpha: water over its back is clear, not foam)
+  bool marked = uFx > 0.5 && behindA.a < 0.5;
 
   // How far below the surface the thing behind it lies (not how far along the
   // line of sight), and how far light travels through water to reach the eye
@@ -341,6 +420,12 @@ void main() {
   float crestH = vH * 3.0 + vHo * 0.9;
   body += uShallow * clamp(crestH + 0.25, 0.0, 1.3) * (0.35 + back * 0.8) * lightLvl * lightLvl;
   vec3 under = behind * absorb + body * (1.0 - absorb);
+  if (uFx > 0.5 && uShade.w > 0.0) {
+    // the shade of a fish held up over the water
+    vec2 d = vWorld.xz - uShade.xy;
+    vec2 e = vec2(dot(d, uShadeDir), dot(d, vec2(-uShadeDir.y, uShadeDir.x))) / (uShade.z * vec2(1.0, 0.32));
+    under *= 1.0 - uShade.w * (1.0 - smoothstep(0.2, 1.0, length(e)));
+  }
 
   vec3 col = mix(under, refl, fresnel);
 
@@ -353,6 +438,8 @@ void main() {
   float fn = dA.a * 0.6 + texture2D(tDetail, vWorld.xz * 0.9 + uTime * 0.03).a * 0.4;
   float edge = 1.0 - smoothstep(0.0, 0.03 + fn * 0.06, thick);
   edge *= smoothstep(0.3, 0.6, fn + 0.2) * 0.85 * (1.0 - smoothstep(25.0, 60.0, dist));
+  // over a marked fish only a thin bright waterline where its back breaks the surface
+  if (marked) edge = (1.0 - smoothstep(0.0, 0.005 + fn * 0.006, thick)) * 0.7;
   float crest = smoothstep(0.2, 0.34, vH + (fn - 0.5) * 0.12) * smoothstep(0.58, 0.82, fn);
   // Whitecaps: breaking crests scattered over the sea once the wind passes about 15 knots.
   float cover = clamp((uWind - 8.0) / 14.0, 0.0, 0.32);
@@ -371,7 +458,9 @@ void main() {
     wash += (1.0 - smoothstep(0.0, 0.55, below)) * smoothstep(0.62, 0.86, fn) * 0.5;
     wash *= 1.0 - smoothstep(22.0, 85.0, dist);
   }
-  float foam = clamp(edge + crest * 0.45 + whitecap * 0.75 + wash * 0.65, 0.0, 1.0);
+  // (and no wash or crest foam over it: the shallows over its back are only shallow because the fish is there)
+  if (marked) wash = crest = 0.0;
+  float foam = clamp(edge + crest * 0.45 + whitecap * 0.75 + wash * 0.65 + froth, 0.0, 1.0);
   vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.55 + 0.45 * sunUp) * lightLvl + uSunColor * 0.08;
   // At night anything that disturbs the water lights it up.
   foamCol = mix(foamCol, vec3(0.2, 1.5, 1.7), uGlow);
@@ -419,6 +508,10 @@ function oceanGrid(step: number, fine: number, outer: number): THREE.BufferGeome
   geo.computeBoundingSphere();
   return geo;
 }
+
+/** How many rings and patches of foam the close-up of a landing can put on the water at once. */
+export const CLOSE_RINGS = 14;
+export const CLOSE_FOAMS = 8;
 
 /** The finely meshed water reaches this far from its middle (metres). */
 const FINE = 70;
@@ -471,8 +564,14 @@ export class Ocean {
       tSky: { value: null },
       tFloor: { value: this.noFloor },
       uFloorRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uFx: { value: 0 },
+      uRings: { value: Array.from({ length: CLOSE_RINGS }, () => new THREE.Vector4()) },
+      uFoams: { value: Array.from({ length: CLOSE_FOAMS }, () => new THREE.Vector4()) },
+      uDome: { value: new THREE.Vector4(0, 0, 1, 0) },
+      uShade: { value: new THREE.Vector4() },
+      uShadeDir: { value: new THREE.Vector2(1, 0) },
     };
-    const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG });
+    const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { RINGS: CLOSE_RINGS, FOAMS: CLOSE_FOAMS } });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.name = 'water';
     this.mesh.frustumCulled = false;

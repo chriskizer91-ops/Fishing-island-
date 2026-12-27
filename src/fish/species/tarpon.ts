@@ -13,7 +13,11 @@
  * under the eye; a big eye in a silver ring; one sickle-shaped dorsal fin whose last ray trails out as a
  * long thread; a sickle-shaped anal fin with a long low rear lobe; a deeply forked tail; dusky grey fins.
  *
- * The pictures show the mouth open; this model keeps it closed, as a swimming fish holds it.
+ * The pictures show the mouth open, and so does the model: the heavy lower jaw is dropped a little about the
+ * corner of the mouth, so the upturned bucket mouth shows (the kit's `mouth.open`). The head is modelled in
+ * soft relief, plate by plate (lower jaw, upper jaw bone, cheek, the bones of the gill cover), with no lines
+ * drawn on it: the plates are domed and meet in soft creases, and their silver is a crinkled foil of small
+ * flakes of colour.
  *
  * THE THREAD. The kit makes every fin as a filled sheet between the body and the fin's outline, so a free
  * thread from the tip of the dorsal (as in the pictures) would come out as a sail. Here it is a separate,
@@ -23,8 +27,8 @@
  * Laid out like `bass.ts`: classes, what changes with size, the solid, the skin. Places are written as
  * (s, y) measured on the pictures (y = 0 at the tip of the lower jaw) and turned into the kit's (s, up).
  */
-import { cells3, fbm, hash, mix, mixC, mulC, noise, noise3, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
-import { regrown, scar, type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
+import { cells3, fbm, hash, mix, mixC, mulC, noise, noise3, ramp, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
+import { regrown, type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
 import { finPaint } from '../skin';
 
 /** Stations along the body where the outline was measured on the three pictures. */
@@ -151,6 +155,8 @@ export const TARPON: SpeciesDef = {
     const bandUp = g.per(0.6, 0.58, 0.6);
     /** How crinkled and mottled the silver is (the Massive's scales are old and worn). */
     const crinkle = g.per(0.2, 0.35, 0.85);
+    /** How far the lower jaw is dropped, degrees (the bucket mouth a little open, as in the pictures). */
+    const gape = g.per(8, 9, 10);
     /** How much gold and bronze there is in the back (the Massive's back is bronze green). */
     const bronze = g.per(0.35, 0.5, 0.85);
 
@@ -180,9 +186,13 @@ export const TARPON: SpeciesDef = {
 
     /** The mouth line: the lower edge of the long upper jaw bone, from the top of the jutting chin back and
      *  down to the corner of the mouth below and behind the eye. */
+    // (it starts on the very top of the chin, so the whole chin drops with the jaw and the short upper jaw
+    // ends in a wedge set back above it)
     const mouthYs: Pts = [
-      [0.005, 0.011],
-      [0.026, 0.002],
+      [0.002, top(0.002)],
+      [0.013, top(0.013)],
+      [0.019, top(0.019) - 0.008],
+      [0.03, 0.0],
       [0.05, -0.015],
       [0.08, -0.035],
       [mouthEndS, mouthEndY],
@@ -214,8 +224,10 @@ export const TARPON: SpeciesDef = {
     const JAW_FOOT = adultLine([[0.006, -0.006], [0.034, -0.039], [0.078, -0.061], [0.112, -0.071], [0.13, -0.078]]);
     /** The gill membranes: arcs along the throat from under the jaw back to the foot of the gill cover. */
     const BRANCH = [0, 1, 2, 3, 4, 5, 6].map((i) => adultLine([[0.118 + 0.003 * i, -0.079 - 0.0042 * i], [0.16, -0.077 - 0.0048 * i], [0.195, -0.071 - 0.0052 * i], [0.222, -0.061 - 0.0058 * i]]));
-    /** The front edge of the upper jaw, from the snout tip down and back to where it meets the lower jaw. */
-    const UPPER_JAW = adultLine([[0.028, 0.034], [0.034, 0.02], [0.04, 0.006], [0.046, -0.006], [0.052, -0.016]]);
+    /** The rear edge of the preopercle: the band between it and PREOP is the raised bone in front of the gill cover. */
+    const PREOP_B = adultLine([[0.159, 0.043], [0.173, 0.023], [0.179, 0.0], [0.18, -0.035], [0.173, -0.064], [0.154, -0.082], [0.126, -0.086]]);
+    /** The seam across the lower gill cover (the subopercle below it). */
+    const SUBOP = adultLine([[0.174, -0.06], [0.188, -0.069], [0.204, -0.072], [0.217, -0.068], [0.228, -0.057]]);
 
     // ---- fins ----
     const dorsalEdge: Pts = [
@@ -334,6 +346,8 @@ export const TARPON: SpeciesDef = {
     const BELLY = C(g.per(0xece6da, 0xeae2d4, 0xe2d8c6));
     const TINTS = [C(0xe8d0dc), C(0xd8cce8), C(0xc8d8ee), C(0xece0b8), C(0xd6e6e4)]; // pink, lilac, pale blue, pale gold, pale green
     const GLINT = C(0xffffff);
+    /** The drift of colour over the silver: pale blue, lilac, pink, pale gold, pale green and back. */
+    const FLOW = [TINTS[2], TINTS[1], TINTS[0], TINTS[3], TINTS[4], TINTS[2]];
     const RIM = C(g.per(0x9a9080, 0x948a78, 0x8c826e)); // a soft warm grey hairline
     const RIM_GOLD = C(g.per(0xd8c48c, 0xd4bc80, 0xd4b470));
     const FIN_ROOT = C(g.per(0xb0a898, 0xaca494, 0xaca290));
@@ -364,22 +378,23 @@ export const TARPON: SpeciesDef = {
       let col: C3 = mixC(SILVER, SILVER_HI, smooth(-0.1, 0.35, h) * smooth(bandAt, bandAt - 0.35, h));
       col = mixC(col, SILVER_LO, smooth(-0.2, -0.6, h));
       col = mixC(col, BELLY, smooth(-0.6, -0.95, h));
-      // Each scale is one colour decision: a pastel tint of its own, brighter or a little duller.
-      const tint = TINTS[Math.min(4, Math.floor(hash(Math.floor(sc.cs * 300), Math.floor(sc.cup * 40 + 40), 17) * 5))];
-      col = mixC(col, tint, (0.42 + 0.25 * cloud2) * (1 - 0.6 * smooth(-0.6, -0.95, h)));
-      col = mulC(col, 0.93 + 0.12 * id + 0.05 * (cloud - 0.5));
-      // The tint shifts across the plate too, like mother of pearl.
+      // The pastel colour flows over the scales in broad drifts (as light does over polished silver) rather than
+      // jumping from scale to scale; each scale only nudges it a little, and is a little brighter or duller.
+      const flow = fbm(p.x * 7 + 11, (p.y + 0.5 * p.z) * 7, 19, 3) + 0.35 * (cloud2 - 0.5) + 0.06 * (id - 0.5);
+      col = mixC(col, ramp(FLOW, smooth(0.22, 0.78, flow)), (0.34 + 0.16 * cloud2) * (1 - 0.6 * smooth(-0.6, -0.95, h)));
+      col = mulC(col, 0.95 + 0.07 * id + 0.05 * (cloud - 0.5));
+      // The tint shifts a little across the plate too, like mother of pearl.
       const shift = fbm(lx * 1.4 + id * 29, ly * 1.4 + id * 13, 41, 2);
-      col = mixC(col, shift > 0.5 ? TINTS[(Math.floor(id * 5) + 2) % 5] : TINTS[(Math.floor(id * 5) + 4) % 5], 0.3 * smooth(0.05, 0.25, Math.abs(shift - 0.5)));
+      col = mixC(col, shift > 0.5 ? TINTS[(Math.floor(id * 5) + 2) % 5] : TINTS[(Math.floor(id * 5) + 4) % 5], 0.12 * smooth(0.05, 0.25, Math.abs(shift - 0.5)));
       // The mirror: a bright glint across the front middle of each scale, strongest in broad bright bands.
       const gx = (lx + 0.2 + 0.2 * (id - 0.5)) / 0.8;
       const gy = ly / 0.75;
       const gd = Math.hypot(gx, gy);
       const band = 0.55 + 0.45 * smooth(0.35, 0.7, cloud2 + 0.25 * Math.sin(h * 6 + 1));
-      const glint = smooth(1.0, 0.1, gd) * band * (0.5 + 0.6 * id);
+      const glint = smooth(1.0, 0.1, gd) * band * (0.6 + 0.4 * id);
       // a little star of light at its heart
       const star = smooth(0.2, 0.0, Math.min(Math.abs(gx) * 4 + Math.abs(gy) * 0.8, Math.abs(gy) * 4 + Math.abs(gx) * 0.8)) * smooth(0.6, 0.1, gd) * band * fine;
-      col = mixC(col, GLINT, Math.min(1, 0.55 * glint + 0.7 * star));
+      col = mixC(col, GLINT, Math.min(1, 0.5 * glint + 0.45 * star));
       // Fine lines fanning across the plate from its buried front edge.
       const fanA = Math.atan2(ly * 0.9, lx + 1.25);
       const fan = smooth(0.55, 0.95, 0.5 + 0.5 * Math.sin(fanA * 34 + 3 * id)) * smooth(-0.9, -0.2, lx) * smooth(1, 0.7, d) * fine;
@@ -409,8 +424,8 @@ export const TARPON: SpeciesDef = {
       const line = Math.max(0.03, 0.9 * aa);
       const rim = smooth(1 - line - aa, 1 - 0.2 * line, d) * smooth(-0.7, 0.1, lx);
       const hair = smooth(1 - 3.4 * line, 1 - 2.2 * line, d) * smooth(1 - 0.9 * line, 1 - 1.7 * line, d) * smooth(-0.4, 0.3, lx);
-      col = mixC(col, RIM_GOLD, hair * mix(0.25, 0.6, backness) * sharp);
-      col = mixC(col, mixC(mulC(RIM, 0.8 + 0.3 * cloud), mulC(GOLD, 0.8), backness * 0.6), rim * mix(0.15, 0.55, sharp) * (1 - 0.3 * smooth(-0.6, -1, h)));
+      col = mixC(col, RIM_GOLD, hair * mix(0.18, 0.55, backness) * sharp);
+      col = mixC(col, mixC(mulC(RIM, 0.8 + 0.3 * cloud), mulC(GOLD, 0.8), backness * 0.6), rim * mix(0.12, 0.42, sharp) * (1 - 0.3 * smooth(-0.6, -1, h)) * (0.75 + 0.5 * cloud2));
       col = mulC(col, 1 - 0.12 * sc.under);
       // the last scales run onto the root of the tail fin and take on its colour
       const root = smooth(TAIL_BASE - 0.03, TAIL_BASE, s);
@@ -428,18 +443,25 @@ export const TARPON: SpeciesDef = {
     };
 
     // ---- the head ----
+    // Modelled, not drawn: every bone is a plate with a rounded rim, domed a little, and the plates meet in soft
+    // creases that the light finds (a crease is only a little darker, the way a groove in polished metal is).
+    // The silver is a crinkled foil: broad drifts of pastel colour with small flakes in them, each tilted its own way.
     const HEAD_TOP = C(g.per(0x4e4a2c, 0x464424, 0x4a4620));
     const HEAD_GOLD = C(g.per(0xa89254, 0xa88c4a, 0xb08a3c));
-    const PEARL = C(g.per(0xe6e4e2, 0xe2dfdc, 0xdedad2));
-    const COVER = C(g.per(0xdcdee2, 0xd6d8de, 0xd2d4d4));
-    const JAW = C(g.per(0xe2dccf, 0xdcd4c4, 0xd6ccb8));
-    const DUSK = C(g.per(0x8a8a74, 0x82826a, 0x868266));
-    const GROOVE = C(g.per(0x6a6250, 0x645c48, 0x625840));
+    const PEARL = C(g.per(0xdcdcda, 0xd8d6d2, 0xd4d0c8));
+    const COVER = C(g.per(0xccd2da, 0xc6ccd6, 0xc2c8ce)); // the gill cover: a cooler, bluer silver
+    const JAW = C(g.per(0xe0d8c6, 0xdad0bc, 0xd4c8ae)); // the lower jaw and throat: a warmer, creamier pearl
+    const DUSK = C(g.per(0x6c6e56, 0x66684e, 0x68664a)); // the dark skin between the upper jaw bone and the cheek
     const CANAL_PINK = C(g.per(0xc8a4a0, 0xc4948c, 0xc08a84));
-    const RING = C(g.per(0xe8e8e4, 0xe4e4e0, 0xe0e0d8));
-    const MOUTH_IN = C(g.per(0x4a2c28, 0x4a2a26, 0x46281f));
-    const MOUTH_DEEP = C(0x1e1412);
-    const HEAD_TINTS = [TINTS[0], TINTS[1], TINTS[2], TINTS[3]];
+    const SOCKET = C(g.per(0x8e906e, 0x888a66, 0x868460)); // the skin round the eye: olive silver
+    const SCAR_C = C(0xcbb9ae);
+    const TEAL_HEAD = C(g.per(0x3e5a44, 0x3a5840, 0x40563a));
+    const FLAKE = [TINTS[0], TINTS[1], TINTS[2], TINTS[3], TINTS[4], C(0xf4f2ee)];
+    const DRIFT = [TINTS[2], TINTS[1], TINTS[0], TINTS[3], TINTS[4], TINTS[2]];
+    /** The healed hook scar of the Massive, back from the corner of the mouth (0 = none). */
+    const hookScar = g.per(0, 0, 1);
+    const SC_A: [number, number] = [mouthEndS + 0.002, mouthEndY - 0.002];
+    const SC_B: [number, number] = [mouthEndS + 0.021, mouthEndY - 0.022];
 
     /** Distance from (s, y) to a polyline. */
     const polyD = (pts: Pts, s: number, y: number): number => {
@@ -455,152 +477,224 @@ export const TARPON: SpeciesDef = {
       }
       return best;
     };
-    /** Height of a polyline at s (for lines that run along the fish), or NaN outside it. */
+    /** Signed distance from (s, y) to a polyline: positive on its left as it is drawn (for PREOP, behind and below it). */
+    const polySD = (pts: Pts, s: number, y: number): number => {
+      let best = 9;
+      let sg = 1;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [s0, y0] = pts[i];
+        const [s1, y1] = pts[i + 1];
+        const bx = s1 - s0;
+        const by = y1 - y0;
+        const t = Math.max(0, Math.min(1, ((s - s0) * bx + (y - y0) * by) / (bx * bx + by * by)));
+        const dd = Math.hypot(s - s0 - bx * t, y - y0 - by * t);
+        if (dd < best) {
+          best = dd;
+          sg = bx * (y - y0) - by * (s - s0) >= 0 ? 1 : -1;
+        }
+      }
+      return best * sg;
+    };
+    /** Height of a polyline at s (for lines that run along the fish), held at its ends. */
     const polyY = (pts: Pts, s: number): number => {
+      if (s <= pts[0][0]) return pts[0][1];
       for (let i = 0; i + 1 < pts.length; i++) {
         const [s0, y0] = pts[i];
         const [s1, y1] = pts[i + 1];
         if ((s - s0) * (s - s1) <= 0 && s0 !== s1) return mix(y0, y1, (s - s0) / (s1 - s0));
       }
-      return NaN;
+      return pts[pts.length - 1][1];
     };
-    /** Where a line that runs up and down is (its s) at height y, or NaN outside it. */
+    /** Where a line that runs up and down is (its s) at height y, held at its ends. */
     const polyS = (pts: Pts, y: number): number => {
       for (let i = 0; i + 1 < pts.length; i++) {
         const [s0, y0] = pts[i];
         const [s1, y1] = pts[i + 1];
         if ((y - y0) * (y - y1) <= 0 && y0 !== y1) return mix(s0, s1, (y - y0) / (y1 - y0));
       }
-      return NaN;
+      return y > pts[0][1] ? pts[0][0] : pts[pts.length - 1][0];
     };
-    const maxTopY = (s: number): number => {
-      const v = polyY(MAX_TOP, s);
-      return Number.isNaN(v) ? (s < MAX_TOP[0][0] ? MAX_TOP[0][1] : mouthEndY) : v;
-    };
-    const preopS = (y: number): number => {
-      const v = polyS(PREOP.slice(0, 5), y);
-      return Number.isNaN(v) ? (y > PREOP[0][1] ? PREOP[0][0] : PREOP[4][0]) : v;
-    };
+    const maxTopY = (s: number): number => (s > MAX_TOP[MAX_TOP.length - 1][0] ? mouthEndY : polyY(MAX_TOP, s));
+    /** The preopercle's width (the gap between its two edges). */
+    const preW = polyD(PREOP_B, PREOP[2][0], PREOP[2][1]);
     const roof = (s: number): number => mix(0.42, 0.66, smooth(0.02, 0.09 * hk, s)) - 0.18 * smooth(0.13 * hk, gill - 0.02, s);
-    const preTop = PREOP[0];
+    /** A plate's rim: 0 on its edge, rising round to 1 a distance w inside. */
+    const bevel = (d: number, w: number): number => (d <= 0 ? 0 : d >= w ? 1 : Math.sin((0.5 * Math.PI * d) / w));
+    /** A soft crease along a line at distance d. */
+    const crease = (d: number, w: number): number => Math.exp(-((d / w) ** 2));
 
     const head = (p: BodyPoint): Skin => {
       const { s, up: u, y } = p;
       const fine = smooth(0.0014, 0.0005, p.px);
-      const lw = Math.max(0.0011, 1.1 * p.px); // the width of a drawn line
+      const cw = Math.max(0.0016, 1.6 * p.px); // the width of a crease: never narrower than the texture can show softly
       const cloud = fbm(p.x * 30, (p.y + 0.5 * p.z) * 30, 5, 3);
       const cloud2 = fbm(p.x * 80 + 9, (p.y + 0.5 * p.z) * 80, 15, 3);
       const grain = noise3(p.x * G, p.y * G, p.z * G, 3);
       const edge = coverS(u);
 
-      // Which plate a point is on.
-      const yM = mouthY(Math.min(s, mouthEndS));
+      // ---- the plates: where each is, and how far in from its rim ----
+      // the mouth line, carried on back past the corner as the top of the lower jaw's hinge
+      const yM = s <= mouthEndS ? mouthY(s) : mouthEndY - 0.6 * (s - mouthEndS);
       const yMT = maxTopY(s);
-      const onMax = smooth(yMT + 0.002, yMT - 0.002, y) * smooth(yM - 0.002, yM + 0.002, y) * smooth(mouthEndS + 0.004, mouthEndS - 0.001, s);
-      const onJaw = smooth(yM + 0.001, yM - 0.003, y) * smooth(mouthEndS + 0.03 * hk, mouthEndS + 0.005, s);
       const yJF = polyY(JAW_FOOT, s);
-      const throat = Number.isNaN(yJF) ? smooth(-0.6, -0.85, u) * smooth(0.05 * hk, 0.12 * hk, s) : smooth(yJF + 0.002, yJF - 0.002, y);
-      const pS = preopS(y);
-      const onCover = smooth(pS - 0.002, pS + 0.002, s) * smooth(edge + 0.002, edge - 0.002, s) * smooth(-0.82, -0.6, u);
       const orbS = polyS(ORBIT_BACK, y);
-      const behindOrbit = Number.isNaN(orbS) ? (s > 0.1 * hk ? 1 : 0) : smooth(-0.002, 0.002, s - orbS);
-      const onPre = behindOrbit * smooth(pS + 0.002, pS - 0.002, s) * smooth(0.05, 0.03, y - yMT + 0.03) * (1 - throat);
+      // in front of the preopercle (up its upright part, or above its foot), and behind its rear edge
+      const sdP = polySD(PREOP, s, y);
+      const sdPB = polySD(PREOP_B, s, y);
+      const frontPre = -sdP;
+      const dP = Math.abs(sdP);
+      const dPB = Math.abs(sdPB);
+      // (the band fades out at its upper end, under the nape)
+      const inPre = smooth(preW * 1.25, preW * 1.02, dP + dPB) * smooth(PREOP[0][1] + 0.002, PREOP[0][1] - 0.012, y);
+      // the lower jaw: below the mouth line, above its foot, in front of the preopercle
+      const jawIn = Math.min(yM - y, y - yJF, frontPre + 0.004);
+      const onJaw = smooth(-0.0008, 0.0008, jawIn);
+      // the long upper jaw bone, its rear end rounded
+      const maxEnd = mouthEndS + 0.002 - s;
+      const maxIn = Math.min(y - yM, yMT - y, maxEnd);
+      const onMax = smooth(-0.0008, 0.0008, maxIn);
+      // the cheek: behind the bones round the eye, in front of the preopercle, above the jaw
+      const cheekIn = Math.min(s - orbS, frontPre, y - Math.max(yM, yMT));
+      const onCheek = smooth(-0.0008, 0.0008, cheekIn) * smooth(0.75, 0.45, u);
+      // the gill cover: behind the preopercle, in front of its free edge; the subopercle under the seam
+      const subY = polyY(SUBOP, s);
+      const coverIn = Math.min(sdPB, edge - s);
+      const onCover = smooth(-0.0008, 0.0008, coverIn) * smooth(-0.86, -0.62, u) * (1 - inPre);
+      const opIn = Math.min(coverIn, y - subY);
+      const subIn = Math.min(coverIn, subY - y);
+      // the throat under the jaw: the gill membrane folded in overlapping strips
+      const throat = smooth(yJF + 0.001, yJF - 0.001, y) * (1 - onCover);
       const ex = (s - eyeS) / eyeR;
       const ey = (y - eyeY) / eyeR;
       const eyeD = Math.hypot(ex, ey);
-      // The open front of the bucket mouth: between the lower jaw's upper edge, the front of the upper jaw, and the face.
-      const ujS = polyS(UPPER_JAW, y);
-      const gape = Number.isNaN(ujS) ? 0 : smooth(yM + 0.001, yM + 0.003, y) * smooth(ujS - 0.0005, ujS - 0.003, s) * smooth(0.0, 0.004, s);
-      const gapeDeep = gape > 0 ? gape * smooth(0.0, 0.012, Math.min(y - yM, ujS - s)) : 0;
-      const ujRim = Number.isNaN(ujS) ? 0 : smooth(0.003, 0.0006, Math.abs(s - ujS - 0.0012)) * smooth(yM, yM + 0.004, y);
-      const lowLip = smooth(0.0035, 0.0006, Math.abs(y - yM + 0.0015)) * smooth(0.045 * hk, 0.03 * hk, s);
 
-      // Colour: bright pearly plates, warm gold-olive on top, the lower jaw and throat a creamier pearl.
-      let col: C3 = mixC(PEARL, mulC(PEARL, 0.9), smooth(0.4, 0.7, cloud));
-      col = mixC(col, COVER, onCover * 0.6);
+      // ---- relief ----
+      const jawB = bevel(jawIn, 0.006 * hk) * onJaw;
+      const jawT = Math.max(0, Math.min(1, (y - yJF) / Math.max(0.004, yM - yJF)));
+      const maxB = bevel(maxIn, 0.0035 * hk) * onMax;
+      const cheekB = bevel(cheekIn, 0.007 * hk) * onCheek;
+      const preB = bevel(Math.min(dP, dPB), 0.5 * preW) * inPre;
+      const opB = bevel(opIn, 0.012 * hk) * onCover;
+      const subB = bevel(subIn, 0.005 * hk) * onCover;
+      // the strips of the gill membrane: each rises from under the one above to a rounded lower edge
+      const b0 = polyY(BRANCH[0], s);
+      const gap = Math.max(0.002, polyY(BRANCH[1], s) - b0);
+      const k = (b0 - y) / -gap;
+      const strip = throat * smooth(-0.5, 0.2, k) * smooth(7.5, 6.5, k);
+      const fk = k - Math.floor(k);
+      const strips = strip * (smooth(0, 0.85, fk) * smooth(1, 0.86, fk));
+      // the rim of the socket round the eye
+      const rimEye = smooth(1.05, 1.35, eyeD) * smooth(2.1, 1.45, eyeD);
+
+      // the creases between plates (for the darkening deep in them)
+      const cr = Math.max(
+        crease(polyD(MAX_TOP, s, y), cw),
+        0.8 * crease(polyD(ORBIT_BACK, s, y), cw),
+        crease(dP, cw),
+        0.8 * crease(dPB, cw),
+        0.8 * crease(polyD(JAW_FOOT, s, y), cw * 1.2),
+        0.6 * crease(polyD(SUBOP, s, y), cw) * onCover,
+        0.5 * crease(Math.abs(eyeD - 1.06) * eyeR, cw),
+      );
+
+      // ---- colour ----
+      // the pearl, cooler on the gill cover, warmer on the jaw and throat
+      let col: C3 = PEARL;
+      col = mixC(col, COVER, onCover * 0.75);
       col = mixC(col, JAW, Math.max(onJaw, throat) * 0.7);
-      // pastel lights in the pearl, as on the body
-      const tint = HEAD_TINTS[Math.max(0, Math.min(3, Math.floor(cloud2 * 4)))];
-      col = mixC(col, tint, 0.32 * smooth(0.0, 0.25, Math.abs(cloud2 - 0.5)) + 0.12);
+      // broad drifts of pastel colour flowing over the plates
+      const drift = fbm(p.x * 16 + 3, (p.y + 0.5 * p.z) * 16, 27, 3);
+      col = mixC(col, ramp(DRIFT, smooth(0.25, 0.75, drift)), 0.3 + 0.12 * cloud2);
+      // the foil's flakes: each a little tint and brightness of its own (only where the texture can hold them)
+      // (each flake is tilted its own way, so they catch the light one by one)
+      const fo = foil(s * 260, (y + 0.4 * p.z) * 260, 21);
+      const fid = fo.id;
+      const tiltX = hash(Math.floor(fid * 9973), 1, 5) - 0.5;
+      const tiltY = hash(Math.floor(fid * 9973), 2, 5) - 0.5;
+      const flk = (0.35 + 0.65 * fine) * (0.7 + 0.3 * onCover);
+      const flSoft = smooth(0.0, 0.3, fo.edge);
+      col = mixC(col, FLAKE[Math.min(5, Math.floor(fid * 6))], 0.1 * flk * flSoft);
+      col = mulC(col, 1 + flk * 0.08 * (fid - 0.5) * flSoft);
       // warm gold and olive over the top of the head and the snout, a gold patch above the gill cover
       const r = roof(s) + 0.06 * (cloud - 0.5);
-      col = mixC(col, HEAD_GOLD, smooth(r - 0.22, r, u) * 0.65);
-      col = mixC(col, HEAD_TOP, smooth(r, r + 0.22, u) * 0.85);
+      const topK = smooth(r, r + 0.22, u);
+      col = mixC(col, HEAD_GOLD, smooth(r - 0.22, r, u) * 0.6);
+      col = mixC(col, HEAD_TOP, topK * 0.85);
+      // the olive is flecked too: small flakes of gold and green, some darker
+      const flTop = smooth(r - 0.1, r + 0.15, u) * (0.4 + 0.6 * fine);
+      col = mixC(col, fid > 0.5 ? mulC(HEAD_GOLD, 0.9) : TEAL_HEAD, flTop * 0.28 * smooth(0.15, 0.5, Math.abs(fid - 0.5)));
+      col = mulC(col, 1 - flTop * 0.12 * smooth(0.7, 0.95, cloud2));
       const patch = smooth(0.03, 0.012, Math.hypot((s - (gill - 0.035)) * 0.8, (u - 0.62) * hh(s) * 0.7)) * (0.6 + 0.4 * cloud2);
-      col = mixC(col, HEAD_GOLD, patch * 0.55);
-      // the dusky skin behind the upper jaw bone, between it and the bones behind the eye
-      const dusk = smooth(yMT + 0.012, yMT - 0.002, y) * smooth(yM - 0.01, yM + 0.004, y) * smooth(0.075 * hk, 0.09 * hk, s) * (1 - behindOrbit) * (1 - onMax);
-      col = mixC(col, DUSK, dusk * 0.7);
-      // the silver ring round the eye, with a fine dark outer line
-      const ring = smooth(0.95, 1.08, eyeD) * smooth(1.42, 1.3, eyeD);
-      col = mixC(col, mulC(RING, 0.95 + 0.1 * cloud2), ring * 0.85);
-      const ringLine = smooth(0.12, 0.03, Math.abs(eyeD - 1.44)) * fine;
-      // the pearl is crinkled into fine cells (old fish more so)
-      const ck = cells3(p.x * 200, p.y * 200, p.z * 200, 21);
-      const crink = smooth(0.0, 0.4, ck[1] - ck[0]);
-      col = mulC(col, (0.94 + 0.12 * cloud) * (1 + fine * (0.03 + 0.05 * crinkle) * (crink - 0.5)) * (0.97 + 0.06 * grain * fine));
+      col = mixC(col, HEAD_GOLD, patch * 0.5);
+      // the dusky skin behind the upper jaw bone, under the eye
+      const dusk = smooth(yMT + 0.012, yMT - 0.002, y) * smooth(yM - 0.006, yM + 0.004, y) * smooth(0.075 * hk, 0.09 * hk, s) * smooth(0.004, -0.002, s - orbS) * smooth(mouthEndS + 0.002, mouthEndS - 0.006, s) * (1 - onMax);
+      col = mixC(col, DUSK, dusk * 0.75);
+      // the socket: olive silver skin standing a little proud round the eye
+      col = mixC(col, mixC(SOCKET, HEAD_GOLD, 0.3 * smooth(0, 1, ey)), rimEye * 0.55);
+      col = mulC(col, 1 - 0.14 * rimEye);
+      // the fine pink canal in the preopercle
+      const canal = crease(polyD(CANAL, s, y), Math.max(0.0012, 1.2 * p.px)) * fine;
+      col = mixC(col, CANAL_PINK, canal * 0.3);
+      // the grain of old silver, and the creases a little darker
+      col = mulC(col, (0.95 + 0.1 * cloud) * (0.97 + 0.06 * grain * fine) * (1 - 0.16 * cr) * (1 - 0.1 * strip * (1 - fk)));
 
-      // Fine radiating lines: on the gill cover from its upper front corner, on the plates behind the eye from the eye.
-      const coverA = Math.atan2(y - preTop[1], s - preTop[0]);
-      const coverLines = smooth(0.6, 0.95, 0.5 + 0.5 * Math.sin(coverA * 70 + 4 * cloud)) * onCover * smooth(0.004, 0.015, Math.hypot(s - preTop[0], y - preTop[1])) * fine;
-      const eyeA = Math.atan2(ey, ex);
-      const preLines = smooth(0.6, 0.95, 0.5 + 0.5 * Math.sin(eyeA * 40 + 3 * cloud)) * Math.max(onPre, behindOrbit * smooth(1.6, 2.2, eyeD) * smooth(pS, pS - 0.004, s) * smooth(-0.5, -0.1, u + 0.3)) * smooth(1.5, 2.0, eyeD) * fine;
-      // The gill cover's ridged rim: a few ridges running along its free edge.
-      const toEdge = edge - s;
-      const ridges = (0.5 + 0.5 * Math.sin((toEdge / Math.max(0.0012, 0.0016 * hk)) * Math.PI)) * smooth(0.012, 0.007, toEdge) * smooth(-0.001, 0.0015, toEdge) * smooth(-0.85, -0.6, u) * smooth(0.8, 0.5, u) * fine;
-      // The ribbed gill membrane under the jaw: close arcs along the throat.
-      let branch = 0;
-      for (const b of BRANCH) branch = Math.max(branch, smooth(lw * 1.3, lw * 0.3, polyD(b, s, y)));
-      branch *= smooth(edge + 0.002, edge - 0.006, s);
+      // ---- the healed hook scar: a pale, dull, slightly raised seam, its edges soft and wandering ----
+      let scarK = 0;
+      if (hookScar > 0) {
+        const bx = SC_B[0] - SC_A[0];
+        const by = SC_B[1] - SC_A[1];
+        const t = Math.max(0, Math.min(1, ((s - SC_A[0]) * bx + (y - SC_A[1]) * by) / (bx * bx + by * by)));
+        const dd = Math.hypot(s - SC_A[0] - bx * t, y - SC_A[1] - by * t) + 0.0008 * (noise(t * 9, 2, 71) - 0.5);
+        const w = 0.0016 * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.04)) ** 0.5;
+        scarK = smooth(w + Math.max(0.0008, p.px), Math.max(0, w - 0.0012), dd) * (0.75 + 0.25 * noise(t * 30, 5, 73));
+        col = mixC(col, mulC(SCAR_C, 0.95 + 0.1 * cloud2), scarK * 0.5);
+      }
 
-      // Grooves between the plates (dark, with a lit lip on the side the light comes from).
-      const dMax = polyD(MAX_TOP, s, y);
-      const dPre = polyD(PREOP, s, y);
-      const dOrb = polyD(ORBIT_BACK, s, y);
-      const dJaw = polyD(JAW_FOOT, s, y);
-      const groove = Math.max(smooth(lw * 1.6, lw * 0.3, dMax), smooth(lw * 1.5, lw * 0.3, dOrb) * 0.8, smooth(lw * 1.7, lw * 0.3, dPre), smooth(lw * 1.4, lw * 0.3, dJaw) * 0.8, ringLine * 0.6);
-      const lit = Math.max(smooth(0.004, 0.001, Math.abs(dPre - 0.0025)) * smooth(-0.002, 0.002, s - pS), smooth(0.0035, 0.001, Math.abs(dMax - 0.0022)) * smooth(yMT, yMT - 0.004, y), ujRim, lowLip);
-      const canal = smooth(lw * 1.3, lw * 0.35, polyD(CANAL, s, y)) * fine;
-      col = mulC(col, 1 - 0.1 * coverLines - 0.1 * preLines - 0.12 * ridges);
-      col = mixC(col, GROOVE, groove * 0.75);
-      col = mixC(col, mulC(GROOVE, 1.3), branch * 0.5);
-      col = mixC(col, CANAL_PINK, canal * 0.7);
-      col = mulC(col, 1 + 0.15 * lit);
-      // the open mouth: dark red-brown inside, near black deep in
-      col = mixC(col, mixC(MOUTH_IN, MOUTH_DEEP, gapeDeep), gape * 0.95);
-      const edgeBand = smooth(-0.01, -0.003, s - edge) * smooth(-0.85, -0.5, u) * smooth(0.85, 0.5, u);
-
-      // the plates are gently domed
-      const dome = onCover * Math.sin(Math.PI * Math.min(1, Math.max(0, (s - pS) / Math.max(0.01, edge - pS)))) * smooth(-0.8, -0.3, u) * smooth(0.95, 0.5, u);
       return {
         col,
         h:
-          0.0018 * dome + 0.0009 * onMax + 0.0006 * onJaw - 0.0008 * groove - 0.0004 * branch + 0.0004 * lit + 0.0003 * edgeBand + 0.0004 * ring +
-          0.00012 * ridges - 0.00004 * (coverLines + preLines) - 0.0012 * gapeDeep - 0.0004 * gape + 0.00002 * crink * fine + 0.00003 * grain * fine,
-        rough: 0.3 + 0.14 * smooth(r - 0.1, r + 0.1, u) + 0.12 * groove + 0.25 * gape,
-        metal: mix(0.32, 0.08, Math.max(smooth(r - 0.1, r + 0.1, u), groove, gape, dusk)),
+          0.0012 * jawB * (0.75 + 0.25 * Math.sin(Math.PI * jawT)) +
+          0.0009 * maxB +
+          0.0009 * cheekB +
+          0.0012 * preB +
+          0.0016 * opB +
+          0.0007 * subB +
+          0.00035 * strips +
+          0.0003 * rimEye * (eyeR / 0.012) +
+          0.00016 * (tiltX * fo.dx + tiltY * fo.dy) * smooth(0.0, 0.25, fo.edge) * flk * fine +
+          0.00002 * grain * fine +
+          0.00012 * scarK,
+        rough: mix(0.26, 0.42, topK) + 0.1 * cr + 0.08 * dusk + 0.25 * scarK,
+        metal: mix(0.5, 0.12, Math.max(topK, dusk)) * (1 - 0.3 * cr) * (1 - 0.6 * scarK),
       };
     };
-
     return {
       back,
       belly,
       width,
       boxTop: [[0, 2.0], [0.06, 2.2], [0.15, 2.2], [0.3, 2.1], [0.6, 2.0], [TAIL_BASE, 1.9]],
       boxBelly: [[0, 2.2], [0.06, 2.3], [0.15, 2.1], [0.3, 1.9], [0.6, 1.85], [TAIL_BASE, 1.9]],
-      snout: { len: 0.012, round: 0.5 },
+      snout: { len: 0.026, round: 1 },
       tailBase: TAIL_BASE,
 
       head: {
         edge: coverEdge,
         gill: { lift: 0.003, from: -0.82, to: 0.75 },
-        mouth: { line: mouthLine, lip: g.per(0.0022, 0.0026, 0.0028), lipColour: g.per(0xb8b2a8, 0xb2aca0, 0xaca492), cut: 0.002 },
+        mouth: {
+          line: mouthLine,
+          lip: g.per(0.0022, 0.0026, 0.0028),
+          lipColour: g.per(0xb8b2a8, 0xb2aca0, 0xaca492),
+          cut: 0.002,
+          // the lower jaw dropped a little: the bucket mouth open, dark red-brown inside (no teeth to speak of)
+          open: { gape: gape, inside: g.per(0x462824, 0x422620, 0x3e241e), throat: 0x140a08, depth: 0.9 },
+        },
+        // a big dark pupil in a bronze-gold iris; the thin ring round the pupil only a little paler than the iris
         eye: {
           at: [eyeS, upOf(eyeS, eyeY)],
           r: eyeR,
-          pupil: g.per(0.46, 0.44, 0.44),
-          iris: g.per(0xb87a2c, 0xb87428, 0xb06c24),
-          ring: g.per(0xf0c060, 0xeeb850, 0xe8b048),
+          pupil: g.per(0.5, 0.49, 0.48),
+          iris: g.per(0x9c6a26, 0x986422, 0x925e20),
+          ring: g.per(0xc89848, 0xc49040, 0xbe8a3c),
         },
         nostrils: [
           { at: [0.058 * hk, upOf(0.058 * hk, eyeY + 0.008)], r: 0.0018 },
@@ -621,14 +715,20 @@ export const TARPON: SpeciesDef = {
             // low behind the gill cover: a long blade pointing back and a little down, its upper ray the longest
             base: [fromAdultSpot(0.229, -0.067), fromAdultSpot(0.243, -0.087)],
             dir: [1, -0.25, 0.25],
+            // (a long leading edge to a fine point, then a smooth, gently hollow trailing edge round a rounded lower corner)
             edge: [
               [0, -0.008],
-              [0.065 * pect, -0.0125 * pect],
-              [0.128 * pect, 0.0],
-              [0.088 * pect, 0.024 * pect * pectLow],
-              [0.076 * pect, 0.05 * pect * pectLow],
-              [0.043 * pect, 0.035 * pect * pectLow],
-              [0.022 * pect, 0.02 * pect],
+              [0.04 * pect, -0.0118 * pect],
+              [0.085 * pect, -0.0105 * pect],
+              [0.116 * pect, -0.0055 * pect],
+              [0.128 * pect, -0.001 * pect],
+              [0.118 * pect, 0.006 * pect * pectLow],
+              [0.1 * pect, 0.018 * pect * pectLow],
+              [0.084 * pect, 0.031 * pect * pectLow],
+              [0.071 * pect, 0.042 * pect * pectLow],
+              [0.058 * pect, 0.045 * pect * pectLow],
+              [0.044 * pect, 0.038 * pect * pectLow],
+              [0.024 * pect, 0.022 * pect],
               [0, 0.009],
             ],
             rays: 14,
@@ -642,12 +742,15 @@ export const TARPON: SpeciesDef = {
             dir: [1, -1.36, 0.3],
             edge: [
               [0, -0.007],
-              [0.047 * pelv, -0.008 * pelv],
+              [0.047 * pelv, -0.0085 * pelv],
+              [0.09 * pelv, -0.004 * pelv],
               [0.103 * pelv, 0.0],
-              [0.078 * pelv, 0.026 * pelv],
-              [0.052 * pelv, 0.04 * pelv],
-              [0.037 * pelv, 0.041 * pelv],
-              [0.008 * pelv, 0.009 * pelv],
+              [0.094 * pelv, 0.01 * pelv],
+              [0.078 * pelv, 0.024 * pelv],
+              [0.062 * pelv, 0.035 * pelv],
+              [0.047 * pelv, 0.041 * pelv],
+              [0.034 * pelv, 0.038 * pelv],
+              [0.014 * pelv, 0.018 * pelv],
               [0, 0.008],
             ],
             rays: 10,
@@ -670,8 +773,8 @@ export const TARPON: SpeciesDef = {
         [],
         [],
         [
-          regrown([0.665, upOf(0.665, -0.006)], [0.04, 0.32], 0x968680, 'both'),
-          scar([mouthEndS + 0.002, upOf(mouthEndS + 0.002, mouthEndY - 0.001)], [mouthEndS + 0.022, upOf(mouthEndS + 0.022, mouthEndY - 0.024)], 0.0032, 0xc8968c),
+          // (the healed hook scar from the corner of the mouth is painted with the head, soft and pale)
+          regrown([0.665, upOf(0.665, -0.006)], [0.04, 0.32], 0xb2aca4, 'both'),
         ],
       ),
     };
@@ -683,6 +786,36 @@ export const TARPON: SpeciesDef = {
     }
   },
 };
+
+// ---------------------------------------------------------------------------
+// The foil of the head
+// ---------------------------------------------------------------------------
+
+/** One flake of the head's foil: where the point is from the flake's middle (in cells), the flake's own number, and how near its edge the point is (0 on the edge). */
+const FOIL = { dx: 0, dy: 0, id: 0, edge: 1 };
+/** The flakes: an uneven cell pattern on (x, y), one cell per unit. */
+function foil(x: number, y: number, seed: number): typeof FOIL {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  let d1 = 9;
+  let d2 = 9;
+  for (let j = -1; j <= 1; j++) {
+    for (let i = -1; i <= 1; i++) {
+      const cx = xi + i + 0.15 + 0.7 * hash(xi + i, yi + j, seed);
+      const cy = yi + j + 0.15 + 0.7 * hash(xi + i, yi + j, seed + 1);
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < d1) {
+        d2 = d1;
+        d1 = d;
+        FOIL.dx = x - cx;
+        FOIL.dy = y - cy;
+        FOIL.id = hash(xi + i, yi + j, seed + 2);
+      } else if (d < d2) d2 = d;
+    }
+  }
+  FOIL.edge = d2 - d1;
+  return FOIL;
+}
 
 // ---------------------------------------------------------------------------
 // The fins' painters

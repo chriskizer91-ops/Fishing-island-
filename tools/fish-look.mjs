@@ -78,7 +78,7 @@ const built = await esbuild.build({
   logLevel: 'warning',
 });
 const code = built.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const pagePath = join(out, 'fish-lab.html');
+const pagePath = join(out, `fish-lab-${process.pid}.html`);
 writeFileSync(
   pagePath,
   `<!doctype html><html><head><meta charset="utf-8"><title>Fish lab</title>

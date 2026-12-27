@@ -11,6 +11,7 @@
  * `wiggle` and `disposeFish` work on it as they do on a code fish.
  */
 import * as THREE from 'three';
+import { addFishFx, fishFx } from './kit';
 
 export interface PictureSize { id: string; w: number; h: number; grid: [number, number]; thick: number; fills: number; flat: boolean; tex: string; shape: string }
 const DATA: Record<string, PictureSize[]> = (globalThis as { __PICTURE_FISH?: Record<string, PictureSize[]> }).__PICTURE_FISH ?? {};
@@ -130,7 +131,8 @@ export function pictureModel(kind: string, cls: string | undefined, length: numb
   const g = new THREE.Group();
   g.name = `fish:${kind}:${q.id}`;
   const u = { value: new THREE.Vector4(0, 0, length / 2, length) };
-  g.userData = { kind, cls: q.id, detail: 'picture', picture: true, flat: q.flat, length, mouth: new THREE.Vector3(length * 0.47, 0, 0), wiggle: u.value, phase: 0, lastTime: NaN, shadows: true, dead: false };
+  const fx = fishFx();
+  g.userData = { kind, cls: q.id, detail: 'picture', picture: true, flat: q.flat, length, mouth: new THREE.Vector3(length * 0.47, 0, 0), wiggle: u.value, fx: fx.uFishFx.value, sky: fx.uFishSky, phase: 0, lastTime: NaN, shadows: true, dead: false };
   let p = built.get(`${kind}:${q.id}`);
   if (!p) built.set(`${kind}:${q.id}`, (p = build(q, length)));
   void p.then((b) => {
@@ -142,8 +144,10 @@ export function pictureModel(kind: string, cls: string | undefined, length: numb
         .replace('#include <common>', '#include <common>\nuniform vec4 uWiggle;')
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${BEND}\nobjectNormal.x -= fishSlope * objectNormal.z;\nobjectNormal = normalize(objectNormal);`)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z += fishA * sin(fishPh);');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.35 * uFishFx.y;');
+      addFishFx(shader, fx);
     };
-    mat.customProgramCacheKey = () => 'picture-fish-bend';
+    mat.customProgramCacheKey = () => 'picture-fish-bend-2';
     const mesh = new THREE.Mesh(b.geo, mat);
     mesh.name = 'fish:skin';
     mesh.castShadow = g.userData.shadows as boolean;

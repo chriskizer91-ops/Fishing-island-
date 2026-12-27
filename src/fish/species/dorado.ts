@@ -13,11 +13,14 @@
  * left, total length = 1; see the top of `../form.ts`). Where the three
  * classes differ, a number is written `g.per(baby, adult, massive)`.
  *
- * The pictures show the mouth open with small teeth; this model keeps it
- * closed, as a swimming fish holds it.
+ * The pictures show the mouth open with small teeth, and so does the model:
+ * the lower jaw is dropped a little (the kit's `mouth.open`) so the small
+ * sharp teeth of both jaws just show. The head is modelled in soft relief,
+ * plate by plate, with no lines drawn on it; the healed scars of the Massive
+ * are painted into the scales (pale, dull and a little puckered), not laid on.
  */
 import { fbm, hash, mix, mixC, mulC, noise, noise3, ramp, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
-import { scar, type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
+import { type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
 import { finPaint, type FinLook } from '../skin';
 
 export const DORADO: SpeciesDef = {
@@ -190,11 +193,41 @@ export const DORADO: SpeciesDef = {
     const LAP_Y = 0.82;
     const rowOf = (q: number, ly: number): number => Math.round((q + (PINCH * Math.sin(2 * Math.PI * q)) / (2 * Math.PI)) * scaleRows - ly * LAP_Y);
 
+    /** The Massive's healed scars, [from, to, width] with the ends as (s, up): a long slash high behind the head,
+     *  two small nicks in the middle of the side, and one low behind the pelvic fin. */
+    type Slash = [[number, number], [number, number], number];
+    const SCARS: Slash[] = g.per<Slash[]>(
+      [],
+      [],
+      [
+        [[0.312, 0.92], [0.272, 0.5], 0.0052],
+        [[0.394, 0.36], [0.404, 0.12], 0.0034],
+        [[0.358, 0.16], [0.386, -0.02], 0.003],
+        [[0.522, -0.75], [0.585, -0.3], 0.0042],
+      ],
+    ).map(([a, b, w]): Slash => [[a[0], cen(a[0]) + hh(a[0]) * a[1]], [b[0], cen(b[0]) + hh(b[0]) * b[1]], w]);
+    const HEALED = srgb(P(0xd8c8a8, 0xe0bc90, 0xd8aa86));
+    /** How much of a healed scar is at a point (0 = none), and where along it: the scar's own slight ridge. */
+    const scarAt = (s: number, y: number, px: number): number => {
+      let k = 0;
+      for (const [[s0, y0], [s1, y1], w] of SCARS) {
+        const bx = s1 - s0;
+        const by = y1 - y0;
+        const t = Math.max(0, Math.min(1, ((s - s0) * bx + (y - y0) * by) / (bx * bx + by * by)));
+        // the slash wanders a little and tapers to nothing at both ends
+        const dd = Math.hypot(s - s0 - bx * t, y - y0 - by * t) + w * 0.35 * (noise(t * 7, s * 40, 61) - 0.5);
+        const wh = 0.5 * w * Math.sin(Math.PI * Math.min(1, Math.max(0, t * 1.08 - 0.04))) ** 0.7;
+        k = Math.max(k, smooth(wh + Math.max(0.0012, 1.2 * px), wh * 0.3, dd) * (0.7 + 0.3 * noise(t * 25, 3, 63)));
+      }
+      return k;
+    };
+
     const body = (p: BodyPoint): Skin => {
       const sc = p.scale!;
       const { lx, ly, d, aa, id } = sc;
       const h = mix(sc.cup, p.up, 0.4);
       const fine = smooth(0.0016, 0.0006, p.px);
+      const scarK = SCARS.length ? scarAt(p.s, p.y, p.px) : 0;
 
       // Body colour, back to belly, broken by broad glazes of warmer and cooler gold.
       const hv = h + 0.08 * (fbm(p.x * 14, p.y * 30, 3, 2) - 0.5);
@@ -241,7 +274,7 @@ export const DORADO: SpeciesDef = {
         const dy = ly / (0.44 + 0.1 * id);
         const r = Math.pow(Math.pow(Math.abs(dx), 1.3) + Math.pow(Math.abs(dy), 1.3), 1 / 1.3) + 0.25 * (noise(lx * 3 + id * 50, ly * 3, 29) - 0.5);
         const soft = Math.max(0.12, 1.5 * aa);
-        dot = smooth(1 + soft, 1 - soft, r) * inRows * keep * dotInk * (0.75 + 0.3 * id);
+        dot = smooth(1 + soft, 1 - soft, r) * inRows * keep * dotInk * (0.75 + 0.3 * id) * (1 - 0.8 * scarK);
         col = mixC(col, mulC(DOT, 0.85 + 0.4 * blot), dot);
       }
 
@@ -252,102 +285,142 @@ export const DORADO: SpeciesDef = {
       col = mixC(col, mulC(BAND, 0.9 + 0.4 * blot), band * 0.92);
       // the last scales warm into the orange root of the tail fin
       col = mixC(col, TAIL_ROOT, smooth(0.78, 0.84, p.s) * (1 - band) * 0.7);
+      // healed scars: the scales there grew back small and dull, a paler, faintly pink gold, a little puckered
+      const pucker = scarK > 0 ? noise((p.s * 900) | 0, p.y * 900, 67) : 0;
+      if (scarK > 0) col = mixC(col, mulC(HEALED, 0.88 + 0.2 * pucker), scarK * 0.5);
 
       return {
         col,
-        h: sc.h * (1 - 0.3 * smooth(-0.6, -0.95, h)) + 0.00004 * stroke * fine,
-        rough: 0.48 - 0.14 * shine + 0.15 * Math.max(dot, band),
-        metal: mix(0.26, 0.08, Math.max(dot, band, 0.6 * backness)) * (0.8 + 0.4 * id),
+        h: mix(sc.h * (1 - 0.3 * smooth(-0.6, -0.95, h)), 0.00008 + 0.00008 * pucker, scarK * 0.8) + 0.00004 * stroke * fine,
+        rough: 0.48 - 0.14 * shine + 0.15 * Math.max(dot, band) + 0.18 * scarK,
+        metal: mix(0.26, 0.08, Math.max(dot, band, 0.6 * backness)) * (0.8 + 0.4 * id) * (1 - 0.6 * scarK),
       };
     };
 
     // ---- the head ----
-    const HEAD_TOP = srgb(P(0x5e4e34, 0x5e4e32, 0x5e4e3a));
-    const NAPE = srgb(P(0x7e6c48, 0x7c6838, 0x86683a));
-    const CHEEK = srgb(P(0xe8b840, 0xf2b816, 0xe4980c));
+    // Modelled, not drawn: each bone is a plate with a rounded rim, a little domed, and the plates meet in soft
+    // creases the light finds (only a little darker deep in them). The gold has a fine, uneven grain.
+    const HEAD_TOP = srgb(P(0x5a4c30, 0x5a4826, 0x5c4622));
+    const NAPE = srgb(P(0x857448, 0x86702e, 0x8c6a28));
+    const CHEEK = srgb(P(0xe4b848, 0xf0b418, 0xe2960e));
     const CHEEK_HI = srgb(P(0xf6e2a0, 0xfcd858, 0xf8be2c));
-    const COVER = srgb(P(0xc8a446, 0xdcaa30, 0xb67a1e));
-    const SNOUT = srgb(P(0xa08a5a, 0xa47e34, 0x94703c));
-    const JAW = srgb(P(0xc8b090, 0xe6ac48, 0xe0a438));
-    const THROAT = srgb(P(0xd8ccb8, 0xecbc5c, 0xe8b048));
+    const COVER = srgb(P(0xcca648, 0xdeaa2a, 0xc8861a));
+    const COVER_DARK = srgb(P(0x8e7c46, 0x8e6e26, 0x7e5a1a)); // the darker olive gold high on the gill cover
+    const SNOUT = srgb(P(0x9a8452, 0x9c7a32, 0x8e6a30));
+    const JAW = srgb(P(0xd2b888, 0xeab44c, 0xe4a63a));
+    const THROAT = srgb(P(0xdcd0ba, 0xeec060, 0xeab24a));
     const OLIVE = srgb(P(0x8a8050, 0x8a7a3c, 0x7c6a34));
-    const BONE_LINE = srgb(P(0x6a5428, 0x7a5414, 0x6e440e));
+    const CREASE = srgb(P(0x6a5428, 0x7a5414, 0x6e440e));
     const SPECK = srgb(0x2e2416);
+    /** The preopercle: a narrow raised band just in front of the gill cover. */
+    const preW = 0.009 * hk;
+
+    /** A plate's rim: 0 on its edge, rising round to 1 a distance w inside. */
+    const bevel = (d: number, w: number): number => (d <= 0 ? 0 : d >= w ? 1 : Math.sin((0.5 * Math.PI * d) / w));
+    /** A soft crease along a line at distance d. */
+    const crease = (d: number, w: number): number => Math.exp(-((d / w) ** 2));
 
     const head = (p: BodyPoint): Skin => {
       const { s, up: u } = p;
       const H = hh(s);
       const fine = smooth(0.0014, 0.0005, p.px); // 1 where the texture is fine enough to draw small things
-      const lw = Math.max(0.0013, 1.3 * p.px); // the width of a drawn line
+      const cw = Math.max(0.0016, 1.6 * p.px); // the width of a crease: never narrower than the texture shows softly
       const cloud = fbm(p.x * 30, (p.y + p.z) * 30, 5, 3);
       const cloud2 = fbm(p.x * 75 + 9, (p.y + p.z) * 75, 15, 3);
       const grain = noise3(p.x * 300, p.y * 300, p.z * 300, 3);
 
-      // Where things are. All in body lengths: `dPre` across the preopercle's arc, `dEdge` to the cover's edge,
-      // `mu` the mouth line's height here (in up), the maxilla a long bone lying just above the mouth line.
+      // ---- where the plates are (distances in body lengths) ----
       const edge = coverS(u);
       const pre = preS(u);
-      const dPre = s - pre;
       const dEdge = s - edge;
-      const mu = mouthUp(Math.min(s, mouthEnd));
-      const onCover = smooth(-0.002, 0.002, dPre) * smooth(0.003, -0.003, dEdge);
+      const mu = mouthUp(Math.min(s, mouthEnd)) - (s > mouthEnd ? (s - mouthEnd) * 4 : 0);
       const roof = mix(0.42, 0.7, smooth(0.02, gill, s)) + 0.04 * (cloud - 0.5);
       const ex = (s - eyeAt[0]) / eyeR;
       const ey = ((u - eyeAt[1]) * H) / eyeR;
       const eyeD = Math.hypot(ex, ey);
-      // the maxilla: from the snout back along the top of the mouth to a rounded end at the corner
+      // the maxilla: a long bone lying along the top of the mouth, its rear end rounded under the eye
       const maxTop = mu + mix(0.18, 0.32, smooth(0.0, mouthEnd, s));
-      const inMax = smooth(maxTop + 0.04, maxTop - 0.02, u) * smooth(mu - 0.02, mu + 0.04, u) * smooth(mouthEnd + 0.012, mouthEnd - 0.004, s);
-      const maxRim = smooth(lw * 1.6, lw * 0.3, Math.abs(u - maxTop) * H) * smooth(mouthEnd + 0.008, mouthEnd - 0.01, s) * smooth(0.012, 0.03, s);
-      const maxEnd = smooth(lw * 1.6, lw * 0.3, Math.abs(Math.hypot((s - mouthEnd) * 1.0, (u - (mu + maxTop) / 2) * H) - 0.011 * hk)) * smooth(mouthEnd - 0.008, mouthEnd + 0.002, s);
-      // the lower jaw: heavy, its lower edge a fold that runs back and up to below the preopercle
+      const maxIn = Math.min((u - mu) * H, (maxTop - u) * H, mouthEnd + 0.003 - s);
+      const onMax = smooth(-0.0008, 0.0008, maxIn) * smooth(0.004, 0.01, s);
+      // the heavy lower jaw: below the mouth, its lower edge a fold running back and up toward the preopercle
       const jawLine = mu - mix(0.3, 0.42, smooth(0.0, 0.15, s));
-      const jaw = smooth(mu + 0.02, mu - 0.05, u) * smooth(jawLine - 0.25, jawLine + 0.05, u) * smooth(mouthEnd + 0.045 * hk, mouthEnd + 0.01, s);
-      const jawFold = smooth(lw * 1.8, lw * 0.3, Math.abs(u - jawLine) * H) * smooth(0.02, 0.045, s) * smooth(pre - 0.005, pre - 0.03, s);
-      // the bones round the eye: an arc behind and below it
-      const orbit = smooth(lw * 1.8, lw * 0.4, Math.abs(eyeD - 2.15 - 0.15 * (cloud - 0.5)) * eyeR) * smooth(-0.6, 0.3, ex) * smooth(1.2, 0.2, ey);
-      // the cheek bones under the eye (infraorbitals): an outline from behind the eye down to the end of the maxilla
+      const jawIn = Math.min((mu - u) * H, (u - jawLine) * H, pre - preW - s);
+      const onJaw = smooth(-0.0008, 0.0008, jawIn);
+      // the preopercle band, and the gill cover behind it (the subopercle under a curved seam)
+      const dPre = s - pre;
+      const preIn = Math.min(dPre + preW, -dPre) * smooth(-1.02, -0.9, u) * smooth(1.02, 0.8, u);
+      const onPre = smooth(-0.0006, 0.0006, preIn);
+      const subU = mix(-0.5, -0.64, smooth(pre, edge, s));
+      const coverIn = Math.min(dPre, -dEdge);
+      const onCover = smooth(-0.0008, 0.0008, coverIn) * smooth(-0.95, -0.8, u);
+      const opIn = Math.min(coverIn, (u - subU) * H);
+      const subIn = Math.min(coverIn, (subU - u) * H);
+      // the cheek: the bones under and behind the eye, between the upper jaw and the preopercle
       const ioS = mix(eyeAt[0] + 0.03 * hk, mouthEnd + 0.012 * hk, smooth(eyeAt[1], mu + 0.15, u)) + 0.012 * hk * Math.sin(Math.PI * smooth(eyeAt[1] + 0.1, mu + 0.1, u));
-      const io = smooth(lw * 1.8, lw * 0.4, Math.abs(s - ioS)) * smooth(eyeAt[1] + 0.15, eyeAt[1], u) * smooth(mu + 0.05, mu + 0.15, u);
-      // the subopercle: a curved seam across the lower part of the gill cover
-      const subU = mix(-0.5, -0.62, smooth(pre, edge, s));
-      const sub = smooth(lw * 1.6, lw * 0.3, Math.abs(u - subU) * H) * onCover;
+      const cheekIn = Math.min(pre - preW - s, (u - Math.max(maxTop, jawLine + 0.1)) * H, (eyeD - 2.15) * eyeR, (roof - u) * H + 0.01);
+      const onCheek = smooth(-0.0008, 0.0008, cheekIn);
 
-      // Colour: olive-brown skull roof, bright gold cheek and cover, pale gold jaw and throat.
+      // ---- relief ----
+      const maxB = bevel(maxIn, 0.003 * hk) * onMax;
+      const jawB = bevel(jawIn, 0.006 * hk) * onJaw;
+      const preB = bevel(preIn, 0.45 * preW) * onPre;
+      const opB = bevel(opIn, 0.012 * hk) * onCover;
+      const subB = bevel(subIn, 0.005 * hk) * onCover;
+      const cheekB = bevel(cheekIn, 0.008 * hk) * onCheek;
+      const orbitRim = smooth(1.05, 1.4, eyeD) * smooth(2.3, 1.6, eyeD);
+      const cr = Math.max(
+        crease((u - maxTop) * H, cw) * smooth(mouthEnd + 0.006, mouthEnd - 0.004, s) * smooth(0.012, 0.03, s),
+        0.9 * crease(Math.abs(eyeD - 2.15 - 0.15 * (cloud - 0.5)) * eyeR, cw) * smooth(-0.6, 0.3, ex) * smooth(1.2, 0.2, ey),
+        0.8 * crease(s - ioS, cw) * smooth(eyeAt[1] + 0.15, eyeAt[1], u) * smooth(mu + 0.05, mu + 0.15, u),
+        crease(dPre, cw) * smooth(-1.05, -0.85, u) * smooth(1.0, 0.75, u),
+        0.8 * crease(dPre + preW, cw) * smooth(-1.05, -0.85, u) * smooth(1.0, 0.75, u),
+        0.8 * crease((u - jawLine) * H, cw * 1.2) * smooth(0.02, 0.045, s) * smooth(pre - 0.005, pre - 0.03, s),
+        0.6 * crease((u - subU) * H, cw) * onCover,
+      );
+
+      // ---- colour ----
+      // bright gold cheek and cover, olive-brown skull roof, pale gold jaw and throat
       let col: C3 = mixC(CHEEK, CHEEK_HI, smooth(0.5, 0.85, cloud) * 0.45);
-      col = mixC(col, OLIVE, (0.25 + 0.5 * smooth(0.4, 0.7, cloud2)) * P(0.35, 1, 0.9) * smooth(-0.1, 0.45, u) * smooth(0.05, 0.1, s));
+      col = mixC(col, OLIVE, (0.15 + 0.4 * smooth(0.4, 0.7, cloud2)) * P(0.35, 0.8, 0.7) * smooth(0.0, 0.5, u) * smooth(0.05, 0.1, s));
       col = mixC(col, COVER, onCover * (0.6 + 0.4 * smooth(-0.2, 0.5, u)));
+      // the gill cover darker olive gold high up and toward its rim, in a soft cloud
+      col = mixC(col, COVER_DARK, onCover * smooth(-0.1, 0.55, u) * smooth(0.2, 0.9, (s - pre) / Math.max(0.01, edge - pre)) * (0.45 + 0.3 * cloud2));
       col = mixC(col, NAPE, smooth(roof - 0.25, roof, u) * 0.75);
       col = mixC(col, HEAD_TOP, smooth(roof - 0.05, roof + 0.18, u));
-      col = mixC(col, SNOUT, smooth(0.05, 0.02, s) * smooth(mu, mu + 0.2, u) * 0.8);
-      col = mixC(col, JAW, jaw * 0.85);
+      col = mixC(col, SNOUT, smooth(0.05, 0.02, s) * smooth(mu, mu + 0.2, u) * 0.75);
+      col = mixC(col, JAW, onJaw * 0.8);
       col = mixC(col, THROAT, smooth(-0.75, -0.95, u) * 0.8);
-      col = mixC(col, mixC(CHEEK, CHEEK_HI, 0.4), inMax * 0.55);
+      col = mixC(col, mixC(CHEEK, CHEEK_HI, 0.4), onMax * 0.55);
       // fine dark specks on the skull roof and snout
-      const speck = smooth(0.66, 0.78, fbm(p.x * 260, (p.y + p.z) * 260, 41, 2)) * smooth(roof - 0.2, roof + 0.1, u) * fine;
-      col = mixC(col, SPECK, speck * 0.5);
-
-      // Bone: dark grooves along the plates' edges with a lit lip beside each (the light comes from above),
-      // growth lines fanning over the gill cover, small folds on the jaw, and a gentle dome on each plate.
-      const preLine = Math.max(smooth(lw * 1.8, lw * 0.3, Math.abs(dPre)), 0.7 * smooth(lw * 1.6, lw * 0.3, Math.abs(dPre + 0.009 * hk))) * smooth(-1.05, -0.85, u) * smooth(1.0, 0.75, u);
-      const preLit = smooth(0.004, 0.0012, Math.abs(dPre - 0.0025)) * smooth(-0.9, -0.6, u) * smooth(0.9, 0.6, u);
-      const edgeBand = smooth(-0.012, -0.004, dEdge) * smooth(-0.85, -0.6, u) * smooth(0.85, 0.6, u);
-      const groove = Math.max(preLine, maxRim, maxEnd, jawFold * 0.8, orbit, sub * 0.7, io * 0.85);
+      const speck = smooth(0.7, 0.82, noise3(p.x * 420, p.y * 420, p.z * 420, 41)) * smooth(roof - 0.2, roof + 0.1, u) * fine;
+      col = mixC(col, SPECK, speck * 0.3);
+      // the gold's grain: an uneven glitter, and on the gill cover faint growth streaks running out from the front
       const cx = (s - pre) / Math.max(0.01, edge - pre);
-      const rays = smooth(0.55, 0.9, 0.5 + 0.5 * Math.sin(Math.atan2(u - 0.55, cx * 1.4 + 0.05) * 30 + 6 * cloud)) * onCover * smooth(0.15, 0.5, cx) * fine;
-      // the preopercle lies over the gill cover: a soft shadow just behind its edge
-      const preShade = smooth(0.0, 0.0015, dPre) * smooth(0.012, 0.002, dPre) * smooth(-0.9, -0.6, u) * smooth(0.9, 0.6, u);
-      const dome = onCover * Math.sin(Math.PI * Math.min(1, Math.max(0, cx))) * smooth(-0.8, -0.3, u) * smooth(0.95, 0.5, u);
-      col = mixC(col, BONE_LINE, groove * 0.75);
-      col = mulC(col, (0.9 + 0.2 * cloud) * (0.96 + 0.08 * grain * fine) * (1 - 0.12 * rays - 0.22 * preShade) * (1 + 0.2 * preLit + 0.12 * edgeBand));
+      const streak = noise(Math.atan2(u - 0.55, cx * 1.4 + 0.05) * 26 + 4 * cloud, cx * 3, 37);
+      const glitter = smooth(0.62, 0.9, noise3(p.x * 700, p.y * 700, p.z * 700, 11)) * fine;
+      col = mulC(col, (0.9 + 0.2 * cloud) * (0.96 + 0.08 * grain * fine) * (1 + 0.08 * (streak - 0.5) * onCover * fine) * (1 + 0.12 * glitter * (1 - smooth(roof - 0.1, roof + 0.1, u))));
+      // deep in the creases a little darker and warmer
+      col = mixC(col, mulC(CREASE, 0.9 + 0.2 * cloud), cr * 0.28);
+      col = mulC(col, 1 - 0.12 * cr - 0.08 * smooth(0.0, 0.004, dEdge + 0.004) * smooth(-0.002, -0.0, dEdge) * onCover);
+
+      const topK = smooth(roof, roof + 0.2, u);
       return {
         col,
-        h: 0.002 * dome + 0.0009 * inMax + 0.0005 * jaw - 0.0009 * groove + 0.0005 * preLit - 0.0006 * preShade - 0.0002 * rays + 0.0001 * grain * fine + 0.0004 * edgeBand,
-        rough: 0.5 + 0.08 * jaw + 0.12 * smooth(roof, roof + 0.2, u) + 0.1 * groove,
-        metal: mix(0.2, 0.06, Math.max(jaw, groove, smooth(roof, roof + 0.2, u))),
+        h:
+          0.0009 * maxB +
+          0.0013 * jawB +
+          0.0011 * preB +
+          0.0018 * opB +
+          0.0006 * subB +
+          0.0011 * cheekB +
+          0.0004 * orbitRim * (eyeR / 0.0145) +
+          0.00012 * streak * onCover * fine +
+          0.00004 * glitter +
+          0.0001 * grain * fine,
+        rough: 0.36 + 0.1 * onJaw + 0.14 * topK + 0.1 * cr - 0.08 * glitter,
+        metal: mix(0.3, 0.08, Math.max(0.5 * onJaw, topK, cr)) * (0.9 + 0.2 * cloud2),
       };
     };
-
     return {
       back,
       belly,
@@ -359,9 +432,33 @@ export const DORADO: SpeciesDef = {
 
       head: {
         edge: coverEdge,
-        gill: { lift: 0.004, from: -0.88, to: 0.75 },
-        mouth: { line: mouthLine, lip: 0.0042, lipColour: P(0xc8ae84, 0xe2b058, 0xd8a040), cut: 0.002 },
-        eye: { at: eyeAt, r: eyeR, pupil: P(0.5, 0.47, 0.45), iris: P(0xc89028, 0xc87a18, 0xc06a14), ring: P(0xf4d070, 0xf8c850, 0xf4b840) },
+        gill: { lift: 0.003, from: -0.88, to: 0.75 },
+        mouth: {
+          line: mouthLine,
+          lip: 0.0036,
+          lipColour: P(0xc8ae84, 0xe2b058, 0xd8a040),
+          cut: 0.002,
+          // Shut, the small sharp teeth of both jaws standing just outside the lips so they show (as in the
+          // pictures, where the mouth is open). The lining is still built, pink, for the day the jaw is dropped:
+          // `gape` above 0 opens it, but at present the kit's mouth lining leaves one side of a narrow gap see-through.
+          open: {
+            gape: 0,
+            inside: P(0xb86c62, 0xb0625a, 0xa85850),
+            throat: 0x2a1010,
+            depth: 0.8,
+            teeth: [
+              { jaw: 'upper', from: 0.015, to: 0.042, n: 3, len: [0.0034, 0.0024], width: 0.6, curve: 0.35, lean: -10, inset: -0.0009, splay: -18, jitter: 0.4, colour: 0xe2d8c0 },
+              { jaw: 'lower', from: 0.019, to: 0.048, n: 3, len: [0.003, 0.0022], width: 0.6, curve: 0.3, lean: -8, inset: -0.0009, splay: -18, jitter: 0.4, colour: 0xe2d8c0 },
+            ],
+            // a few at the front, a little bigger, that the light build keeps too
+            fangs: [
+              { jaw: 'upper', at: 0.008, len: 0.0044, width: 0.55, curve: 0.35, lean: -6, inset: -0.0009, splay: -16, colour: 0xe2d8c0 },
+              { jaw: 'lower', at: 0.011, len: 0.004, width: 0.55, curve: 0.3, inset: -0.0009, splay: -16, colour: 0xe2d8c0 },
+            ],
+          },
+        },
+        // a big black pupil in a deep amber iris; the ring round the pupil only a little brighter than the iris
+        eye: { at: eyeAt, r: eyeR, pupil: P(0.52, 0.5, 0.5), iris: P(0xa87424, 0xa46618, 0x9c5c14), ring: P(0xd4a24c, 0xd49a3c, 0xce9034) },
         nostrils: [{ at: [0.043 * hk, 0.6], r: P(0.0032, 0.0028, 0.0026) }],
       },
 
@@ -437,7 +534,21 @@ export const DORADO: SpeciesDef = {
             // low behind the gill cover: a long blade pointing back and down, its lower ray the longest
             base: [[gill - 0.004, -0.84], [gill + 0.002, -0.62]],
             dir: [1, -0.33, 0.24],
-            edge: [[0, -0.009], [0.05 * pect, -0.02 * pect], [0.1 * pect, -0.029 * pect], [0.128 * pect, -0.034 * pect], [0.123 * pect, -0.012 * pect], [0.118 * pect, 0.012 * pect], [0.117 * pect, 0.03 * pect], [0.08 * pect, 0.025 * pect], [0.04 * pect, 0.016 * pect], [0, 0.009]],
+            // (a paddle with a gently rounded trailing edge, no corners)
+            edge: [
+              [0, -0.009],
+              [0.05 * pect, -0.02 * pect],
+              [0.1 * pect, -0.029 * pect],
+              [0.122 * pect, -0.032 * pect],
+              [0.13 * pect, -0.026 * pect],
+              [0.128 * pect, -0.012 * pect],
+              [0.123 * pect, 0.006 * pect],
+              [0.115 * pect, 0.022 * pect],
+              [0.104 * pect, 0.029 * pect],
+              [0.08 * pect, 0.026 * pect],
+              [0.04 * pect, 0.016 * pect],
+              [0, 0.009],
+            ],
             rays: 18,
             thick: 0.003,
             paint: orangeFin({ base: FIN_BASE, mid: FIN_MID, edge: FIN_EDGE, seed: 11, flesh: 0.12 }),
@@ -446,7 +557,18 @@ export const DORADO: SpeciesDef = {
             name: 'pelvic',
             base: [[0.447, -0.96], [0.468, -0.84]],
             dir: [1, -0.36, 0.24],
-            edge: [[0, -0.006], [0.05 * pelvic, -0.017 * pelvic], [0.095 * pelvic, -0.028 * pelvic], [0.088 * pelvic, -0.005 * pelvic], [0.075 * pelvic, 0.015 * pelvic], [0.07 * pelvic, 0.026 * pelvic], [0.035 * pelvic, 0.016 * pelvic], [0, 0.006]],
+            edge: [
+              [0, -0.006],
+              [0.05 * pelvic, -0.017 * pelvic],
+              [0.088 * pelvic, -0.026 * pelvic],
+              [0.097 * pelvic, -0.022 * pelvic],
+              [0.093 * pelvic, -0.008 * pelvic],
+              [0.084 * pelvic, 0.008 * pelvic],
+              [0.075 * pelvic, 0.02 * pelvic],
+              [0.064 * pelvic, 0.026 * pelvic],
+              [0.035 * pelvic, 0.016 * pelvic],
+              [0, 0.006],
+            ],
             rays: 14,
             thick: 0.0025,
             paint: orangeFin({ base: FIN_BASE, mid: FIN_MID, edge: FIN_EDGE, seed: 13, flesh: 0.12 }),
@@ -459,20 +581,7 @@ export const DORADO: SpeciesDef = {
       scales: { along: 60, rows: scaleRows, from: gill - 0.02, to: 0.815, shrink: 0.12, pinch: PINCH, lap: [1.05, LAP_Y], relief: 0.02, jitter: 0.12, seed: 21 },
       skin: { head, body },
 
-      // =====================================================================
-      // 4. Trophy marks: the Massive's healed pink scars
-      // =====================================================================
-      marks: g.per(
-        [],
-        [],
-        [
-          // a long slash high behind the head, two small nicks in the middle of the side, and one low behind the pelvic fin
-          scar([0.312, 0.92], [0.272, 0.5], 0.0068, 0xd8a09a),
-          scar([0.394, 0.36], [0.404, 0.12], 0.0046, 0xcf9a92),
-          scar([0.358, 0.16], [0.386, -0.02], 0.004, 0xcf9a92),
-          scar([0.522, -0.75], [0.585, -0.3], 0.0056, 0xd4a098),
-        ],
-      ),
+      // (the Massive's healed scars are painted into the scales by `body`, see SCARS)
     };
   },
 };

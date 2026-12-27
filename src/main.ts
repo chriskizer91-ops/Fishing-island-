@@ -12,15 +12,18 @@
  */
 import * as THREE from 'three';
 import { CAST, castLanding, judgeCast } from './game/cast';
-import { disposeFish, fishLength, fishModel, prepareFish, wiggle } from './view/models';
+import { disposeFish, fishLength, fishModel, isPicture, prepareFish, releaseFish, wiggle } from './view/models';
+import { paintStep } from './fish/kit';
 import { place } from './game/places';
 import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
 import { trip, type TripId } from './game/trips';
 import { createAngler, createFloat, createLine, createRowBoat, createSailboat, createYacht, type Boat } from './props';
-import { createCatchRail, createHand, createShoal } from './props/closeup';
+import { createCatchRail, createCatchRock, createShoal } from './props/closeup';
+import { createHand } from './props/hands';
 import { createRod, type RodModel } from './props/rod';
 import { Hud, type Tone } from './ui/hud';
 import { CardView } from './view/card';
+import { CatchWater } from './view/catchWater';
 import { SwimmerViews, classId, hasModel, realLength, topLength } from './view/swimmers';
 import { buildStructure, type StructureView } from './view/structure';
 import { createWorld } from './world/world';
@@ -103,7 +106,6 @@ aimLine.renderOrder = 9;
 interface Splash { mesh: THREE.Mesh; age: number; life: number; from: number; to: number; alpha: number }
 const splashes: Splash[] = [];
 const splashGeo = new THREE.RingGeometry(0.82, 1, 32);
-const rippleGeo = new THREE.RingGeometry(0.955, 1, 48);
 const foamGeo = new THREE.CircleGeometry(1, 9);
 world.scene.add(ring, aimLine);
 function onSurface(geo: THREE.BufferGeometry, x: number, z: number, alpha: number, size: number): THREE.Mesh {
@@ -116,10 +118,6 @@ function onSurface(geo: THREE.BufferGeometry, x: number, z: number, alpha: numbe
 }
 function splash(x: number, z: number, size = 1): void {
   splashes.push({ mesh: onSurface(splashGeo, x, z, 0.8, 0.3 * size), age: 0, life: 1.1, from: 0.3 * size, to: 2.5 * size, alpha: 0.8 });
-}
-/** A thin ring that spreads wide and slowly: the rings round a fish thrashing at the surface. */
-function ripple(x: number, z: number, size: number): void {
-  splashes.push({ mesh: onSurface(rippleGeo, x, z, 0.34, 0.25 * size), age: 0, life: 2.6, from: 0.25 * size, to: 3.4 * size, alpha: 0.34 });
 }
 /** A patch of white water that melts away. */
 function foam(x: number, z: number, size: number): void {
@@ -405,7 +403,10 @@ interface Landing {
   far: THREE.Vector3;
   nextSplash: number;
   nextRipple: number;
-  out: boolean;
+  /** Where it broke the surface as it was lifted (null until then). */
+  out: THREE.Vector3 | null;
+  /** Its tail kicks while it is held (landing times). */
+  kicks: number[];
 }
 let landing: Landing | null = null;
 let eyeZ = 0.5;
@@ -422,55 +423,43 @@ const rightHand = createHand(1, 0.028, HAND_SIZE), leftHand = createHand(-1, 0.0
 const catchRail = createCatchRail();
 catchRail.rotation.y = 0.22;
 const shoal = createShoal();
-const DARK_ROCK = [0x3a4442, 0x4a524c, 0x2f3a3a, 0x55594e];
-const catchRocks = [31, 47, 59, 83, 97, 113].map((seed, i) => buildStructure('rocks', 1.1 + (i % 3) * 0.35, seed, DARK_ROCK));
+const catchRocks = [31, 47, 59, 83, 97, 113].map((seed, i) => createCatchRock(seed, 0.75 + (i % 3) * 0.25));
 const ROCKS_AT = [[-2.1, -0.5], [2.4, -1.9], [-0.4, -3.6], [-4.4, -3.0], [4.6, -5.4], [-2.6, -7.2]];
-const dressing = [rightHand.group, leftHand.group, catchRail, shoal, ...catchRocks.map((r) => r.group)];
+const dressing = [rightHand.group, leftHand.group, catchRail, shoal, ...catchRocks];
 for (const o of dressing) {
   o.visible = false;
   world.scene.add(o);
 }
 /** On a boat the catch is seen from just above its side, whichever boat it is: where his feet would be for that. */
 const catchFeet = (feet: number): number => (boat ? world.waterHeight(0, 0) + 0.08 : feet);
-// spray: white drops thrown up by the tail
-const DROPS = 280;
-const dropPos = new Float32Array(DROPS * 3).fill(-999);
-const dropVel = new Float32Array(DROPS * 3);
-const dropGeo = new THREE.BufferGeometry();
-dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
-const dropDot = document.createElement('canvas');
-dropDot.width = dropDot.height = 32;
-{
-  const g = dropDot.getContext('2d') as CanvasRenderingContext2D;
-  const fade = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  fade.addColorStop(0, 'rgba(255,255,255,1)');
-  fade.addColorStop(0.55, 'rgba(255,255,255,0.9)');
-  fade.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = fade;
-  g.fillRect(0, 0, 32, 32);
-}
-const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.05, map: new THREE.CanvasTexture(dropDot), transparent: true, opacity: 0.95, depthWrite: false }));
-drops.frustumCulled = false;
-drops.visible = false;
-world.scene.add(drops);
-let dropNext = 0;
-function spray(x: number, y: number, z: number, n: number, power: number): void {
-  for (let i = 0; i < n; i++) {
-    const k = dropNext++ % DROPS;
-    const a = Math.random() * Math.PI * 2, r = Math.random();
-    dropPos[k * 3] = x + Math.cos(a) * r * 0.15;
-    dropPos[k * 3 + 1] = y + 0.02;
-    dropPos[k * 3 + 2] = z + Math.sin(a) * r * 0.15;
-    dropVel[k * 3] = Math.cos(a) * (0.4 + r) * power;
-    dropVel[k * 3 + 1] = (1.6 + Math.random() * 2.2) * power;
-    dropVel[k * 3 + 2] = Math.sin(a) * (0.4 + r) * power;
+// the water close up: rings, foam, spray, the shade of the fish
+const catchWater = new CatchWater(world.scene, renderer, (x, z) => world.waterHeight(x, z));
+const waterMat = (world.scene.getObjectByName('water') as THREE.Mesh).material as THREE.ShaderMaterial;
+const sunLight = world.scene.getObjectByName('sun') as THREE.DirectionalLight;
+
+// The close-up skin of the fish on the line is painted a few milliseconds each frame of the fight, so the landing
+// shows it from the start. It is let go if the fish gets away (once landed, the catch card lets it go).
+let heroFor: { species: string; cls: string } | null = null;
+function heroFrame(s: Session): void {
+  const f = s.phase === 'fight' && s.target ? s.target.fish : null;
+  const want = f && !isPicture(f.species) ? { species: f.species, cls: classId(f) } : null;
+  if (heroFor && (!want || want.species !== heroFor.species || want.cls !== heroFor.cls)) {
+    releaseFish(heroFor.species, heroFor.cls, 'hero');
+    heroFor = null;
+  }
+  if (want) {
+    heroFor = want;
+    paintStep(want.species, want.cls, 'hero', 3);
   }
 }
+
 function startLanding(landed: Landed, feet: number): void {
   const fish = landed.fish;
   const cls = classId(fish);
-  const obj = fishModel(fish.species, cls, 'swim');
-  obj.rotation.order = 'YXZ';
+  // (the close-up skin is the landing's now, and then the card's)
+  const ready = heroFor?.species === fish.species && heroFor.cls === cls && paintStep(fish.species, cls, 'hero', 0);
+  heroFor = null;
+  const obj = fishModel(fish.species, cls, ready || isPicture(fish.species) ? 'hero' : 'swim');
   // (a fish of a few ounces is drawn at least half a metre long here, or it would be a speck in the water)
   const length = Math.max(0.5, realLength(fish));
   const base = catchFeet(feet);
@@ -484,23 +473,27 @@ function startLanding(landed: Landed, feet: number): void {
     while (out < 9 && world.groundHeight(0.2, -out) !== null) out += 0.25;
     out += 0.35 + Math.min(1.6, length * 0.55);
   }
+  const held = THRASH + LIFT;
   landing = {
     t: 0, landed, obj, length, model: fishLength(fish.species, cls),
     at: new THREE.Vector3(0.15, 0, -out), far: new THREE.Vector3(1.0, 0, -(out + 2.1 + length * 0.7)),
-    nextSplash: 0, nextRipple: 0, out: false,
+    nextSplash: 0, nextRipple: 0, out: null, kicks: [held + 0.12 + Math.random() * 0.1, held + 0.7 + Math.random() * 0.2],
   };
+  dressFish(obj);
   world.scene.add(obj);
-  // the close-up model, as soon as its skin is painted
-  const mine = landing;
-  void prepareFish(fish.species, cls, 'hero', 6).then(() => {
-    if (landing !== mine) return;
-    const hero = fishModel(fish.species, cls, 'hero');
-    hero.rotation.order = 'YXZ';
-    world.scene.remove(mine.obj);
-    disposeFish(mine.obj);
-    mine.obj = hero;
-    world.scene.add(hero);
-  });
+  if (!ready && !isPicture(fish.species)) {
+    // not painted in time (a very short fight): the close-up model as soon as its skin is
+    const mine = landing;
+    void prepareFish(fish.species, cls, 'hero', 6).then(() => {
+      if (landing !== mine) return;
+      const hero = fishModel(fish.species, cls, 'hero');
+      world.scene.remove(mine.obj);
+      disposeFish(mine.obj);
+      mine.obj = hero;
+      dressFish(hero);
+      world.scene.add(hero);
+    });
+  }
   handRod = handRods.get(save.rod) ?? createRod(save.rod);
   handRods.set(save.rod, handRod);
   world.scene.add(handRod.group);
@@ -513,10 +506,17 @@ function startLanding(landed: Landed, feet: number): void {
   }
   catchRocks.forEach((r, i) => {
     const x = ROCKS_AT[i][0], z = -out + ROCKS_AT[i][1];
-    r.group.scale.setScalar(boat ? 1 : 0.5);
-    r.group.position.set(x, boat ? -1.78 : (world.bottomHeight(x, z) ?? -1.5) - 0.05, z);
+    r.scale.setScalar(boat ? 1 : 0.5);
+    r.position.set(x, boat ? -1.72 : (world.bottomHeight(x, z) ?? -1.5), z);
   });
-  drops.visible = true;
+  catchWater.begin(closeCam.position);
+}
+/** The landing's fish: wet, marked for the water, and with the sky to shine in it. */
+function dressFish(obj: THREE.Group): void {
+  obj.rotation.order = 'YXZ';
+  (obj.userData.fx as THREE.Vector4 | undefined)?.set(0, 1, 1, 0);
+  const sky = obj.userData.sky as THREE.IUniform | undefined;
+  if (sky) sky.value = waterMat.uniforms.tSky.value;
 }
 function endLanding(): void {
   if (!landing) return;
@@ -527,8 +527,7 @@ function endLanding(): void {
   if (handRod) world.scene.remove(handRod.group);
   for (const o of dressing) o.visible = false;
   if (boat) boat.group.visible = true;
-  drops.visible = false;
-  dropPos.fill(-999);
+  catchWater.end();
   sounds.chime(done.landed.card.newSpecies || done.landed.card.newClass);
   hud.card(done.landed);
   void card.show(done.landed.fish);
@@ -537,20 +536,36 @@ const smooth = (a: number, b: number, x: number): number => {
   const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
+/** How far up it has come, 0 to 1, as it is lifted: slow while the hand takes its weight, then out, a little too far, and settling. */
+function liftCurve(k: number): number {
+  if (k <= 0) return 0;
+  const a = Math.min(1, k / 0.8);
+  const base = a * a * a * (a * (a * 6 - 15) + 10);
+  const over = k > 0.55 ? 0.07 * Math.exp(-3.2 * (k - 0.55)) * Math.sin((k - 0.55) * 7) : 0;
+  return base + over;
+}
 const fishTurn = new THREE.Euler(), fishHeld = new THREE.Quaternion();
 const lookAt = new THREE.Vector3(), rodX = new THREE.Vector3(), rodY = new THREE.Vector3(), rodZ = new THREE.Vector3(), rodBasis = new THREE.Matrix4();
 const handAt = new THREE.Vector3(), handAxis = new THREE.Vector3(), elbow = new THREE.Vector3(), mouthAt = new THREE.Vector3(), fishSide = new THREE.Vector3();
+const sunDir = new THREE.Vector3(), drip = new THREE.Vector3(), jolt = new THREE.Vector3();
 function landingFrame(l: Landing, dt: number, feet: number): void {
   l.t += dt;
   const t = l.t, L = l.length;
   const base = catchFeet(feet);
+  const k = (t - THRASH) / LIFT;
   const up = smooth(THRASH, THRASH + LIFT, t);
+  const rise = liftCurve(k);
   const calm = 1 - up;
   const come = smooth(0.8, 2.7, t); // drawn in to the side
   const turn = smooth(2.4, 3.3, t); // swung round to lie along it, head to the left
   const reach = smooth(THRASH - REACH, THRASH, t); // his left hand leaves the reel and goes down for it
   const wild = (1 - 0.75 * turn) * calm; // how hard it thrashes
   const isFlat = !!l.obj.userData.flat;
+  // its tail kicks while held: a jolt through the hand, the rod and his eyes
+  let kick = 0;
+  for (const at of l.kicks) kick += Math.exp(-((t - at) * (t - at)) / 0.018);
+  kick = Math.min(1, kick) * up;
+  jolt.set(Math.sin(t * 47), Math.sin(t * 39 + 1), 0).multiplyScalar(kick * 0.006 * (0.6 + 0.4 * Math.min(2, L)));
   // in the water: thrashing far out, then swimming in against the line with its head swinging, then turned alongside
   const weave = (Math.sin(t * 3.3) * 0.5 * (1 - come) + Math.sin(t * 5.1 + 1) * 0.1 * (1 - turn)) * (0.5 + 0.3 * L);
   const wx = l.far.x + (l.at.x - l.far.x) * come + weave;
@@ -559,61 +574,77 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   const heading = 0.5 - (Math.PI / 2 + 0.5) * smooth(0.4, 1.3, t) - (Math.PI / 2) * turn + Math.sin(t * 6.2) * 0.55 * wild;
   const roll = (Math.sin(t * 2.6 + 1) * 1.0 * wild + 0.5 * turn * calm) * (isFlat ? 0.15 : 1);
   const eye = closeCam.position;
-  eye.set(Math.sin(t * 9) * 0.012 * calm, base + 1.62 + Math.sin(t * 7.3) * 0.008 * calm, eyeZ);
+  // his eyes: jolted while it thrashes, breathing while he holds it
+  eye.set(Math.sin(t * 9) * 0.012 * calm + Math.sin(t * 0.9) * 0.004 + jolt.x * 0.5, base + 1.62 + Math.sin(t * 7.3) * 0.008 * calm + Math.sin(t * 1.7) * 0.006 * up + jolt.y * 0.4, eyeZ);
   // lifted out: held up over the water in front of him, side on, head to the left, back uppermost
   const span = Math.max(0.85, L * 1.15);
   const hy = Math.max(eye.y - 0.3 - span * 0.62, wy + 0.3 + 0.14 * L);
   const hz = eye.z - Math.max(span * 0.78, Math.sqrt(Math.max(0, span * span - (eye.y - hy) * (eye.y - hy))));
-  const hx = 0.08 * span;
-  l.obj.position.set(wx + (hx - wx) * up, wy - (0.03 + 0.07 * L) * calm + Math.sin(t * 7) * 0.03 * wild + (hy - wy) * up, wz + (hz - wz) * up);
+  const hx = -0.04 * span;
+  const sink = (0.03 + 0.07 * L) * calm;
+  l.obj.position.set(wx + (hx - wx) * up, wy - sink + Math.sin(t * 7) * 0.03 * wild + (hy - wy + sink) * rise, wz + (hz - wz) * up);
+  l.obj.position.add(jolt);
   l.obj.quaternion.setFromEuler(fishTurn.set(roll, heading, 0, 'YXZ'));
+  sunDir.copy(sunLight.position).sub(sunLight.target.position).normalize();
   if (up > 0) {
-    rodZ.set(0, eye.y - hy, eye.z - hz).normalize().negate(); // the flank away from him is the one that faces away
-    rodX.set(-1, 0.1, 0).normalize(); // (hanging a little by the jaw: the tail lower than the head)
+    // its flank turned to him, and a little up toward the sun so it is lit; hanging a little by the jaw
+    rodZ.set(0, eye.y - hy, eye.z - hz).normalize().addScaledVector(sunDir, 0.45).normalize();
+    rodX.set(-1, 0.12, 0).normalize();
     rodY.crossVectors(rodZ, rodX).normalize();
     rodZ.crossVectors(rodX, rodY).normalize();
     rodBasis.makeBasis(rodX, rodY, rodZ);
     l.obj.quaternion.slerp(fishHeld.setFromRotationMatrix(rodBasis), up);
   }
   l.obj.scale.setScalar(L / l.model);
-  wiggle(l.obj, time, (0.5 + 0.7 * wild) * (1 - 0.5 * up));
+  // held by the jaw its tail sags under its own weight, and flips up as it kicks
+  const fx = l.obj.userData.fx as THREE.Vector4 | undefined;
+  if (fx) fx.x = (0.14 - 0.16 * kick) * up * (isFlat ? 0.3 : 1);
+  wiggle(l.obj, time, (0.5 + 0.7 * wild) * (1 - 0.75 * up) + kick * 1.1);
   // water thrown about: rings spreading from it all the while, white water and spray off the tail
-  const size = 0.5 + Math.min(2.2, L * 0.9);
   if (up <= 0 && t > l.nextRipple) {
-    l.nextRipple = t + 0.24;
-    ripple(wx, wz, size * (0.8 + 0.3 * Math.random()));
+    l.nextRipple = t + 0.3;
+    catchWater.addRing(wx, wz, 0.6 + 0.6 * wild + Math.min(0.6, L * 0.25));
   }
   if (up <= 0 && t > l.nextSplash) {
-    l.nextSplash = t + (0.14 + Math.random() * 0.22) / Math.max(0.25, wild);
+    l.nextSplash = t + (0.16 + Math.random() * 0.22) / Math.max(0.25, wild);
     const tx = wx - Math.cos(heading) * L * 0.42, tz = wz + Math.sin(heading) * L * 0.42;
-    foam(tx + (Math.random() - 0.5) * 0.2 * L, tz + (Math.random() - 0.5) * 0.2 * L, (0.1 + Math.min(0.4, L * 0.16)) * (0.6 + 0.8 * Math.random()) * (0.4 + wild));
-    spray(tx, wy, tz, Math.floor((8 + Math.min(26, L * 14)) * (0.3 + wild)), (0.55 + Math.min(1.1, L * 0.45)) * (0.5 + 0.6 * wild));
+    catchWater.addFoam(tx + (Math.random() - 0.5) * 0.2 * L, tz + (Math.random() - 0.5) * 0.2 * L, (0.12 + Math.min(0.4, L * 0.18)) * (0.6 + 0.8 * Math.random()) * (0.4 + wild));
+    if (wild > 0.3) catchWater.addRing(tx, tz, 0.5 + wild * 0.5);
+    catchWater.spray(tx, wy, tz, Math.floor((24 + Math.min(60, L * 30)) * (0.3 + wild)), (0.5 + Math.min(1.0, L * 0.4)) * (0.45 + 0.6 * wild), 0.06 + 0.06 * L);
     if (Math.random() < 0.3 + 0.4 * wild) sounds.splash((0.3 + Math.random() * 0.5) * (0.4 + wild));
   }
-  if (up > 0 && !l.out) {
-    l.out = true;
-    splash(wx, wz, Math.min(1.7, 1 + L * 0.4));
-    ripple(wx, wz, 1.2 + L * 0.5);
-    foam(wx, wz, 0.25 + 0.18 * L);
-    spray(wx, wy, wz, 60, 1 + Math.min(0.8, L * 0.3));
+  // coming out: the surface swells round it as the hand takes the weight, then it tears out with a crown of water
+  if (k > 0 && k < 0.6) {
+    const swell = Math.sin(Math.min(1, k / 0.3) * Math.PI * 0.5) * (1 - smooth(0.25, 0.45, k)) - 0.6 * Math.sin(Math.PI * Math.max(0, Math.min(1, (k - 0.25) / 0.35)));
+    catchWater.dome(wx, wz, 0.18 + 0.32 * L, (0.02 + 0.015 * L) * swell);
+  } else catchWater.dome(0, 0, 1, 0);
+  if (k > 0.22 && !l.out) {
+    l.out = new THREE.Vector3(wx, wy, wz);
+    catchWater.crown(wx, wy, wz, L, Math.cos(heading), -Math.sin(heading), 1.2 + 0.4 * Math.min(2, L));
     sounds.splash(1.2);
   }
-  if (up > 0.3 && t > l.nextSplash) {
-    // water running off it
-    l.nextSplash = t + 0.07;
+  if (l.out && t > l.nextSplash) {
+    // water running off it: streams from the tail and the belly, thinning as it drains
+    l.nextSplash = t + 0.03;
+    const drain = Math.exp(-(t - THRASH - LIFT * 0.22) * 1.4);
+    const lv = l.obj.userData.length as number;
+    for (let i = 0; i < 3; i++) {
+      if (Math.random() > 0.25 + 0.75 * drain) continue;
+      const along = i === 0 ? -0.5 : (Math.random() - 0.6) * 0.8;
+      drip.set(along * lv * 0.98, (i === 0 ? 0 : -0.12) * lv, (Math.random() - 0.5) * 0.02 * lv);
+      l.obj.localToWorld(drip);
+      catchWater.drop(drip.x, drip.y, drip.z, (Math.random() - 0.5) * 0.15, -0.1 - Math.random() * 0.3, (Math.random() - 0.5) * 0.15, 0.0012 + Math.random() * 0.0025 * (0.4 + drain), 0.5 + Math.random() * 0.5, Math.random() < 0.35);
+    }
+  }
+  // its shade on the water under it
+  if (up > 0) {
     const p = l.obj.position;
-    spray(p.x + (Math.random() - 0.5) * L * 0.7, p.y - 0.1 * L, p.z, 2, 0.04);
-    if (Math.random() < 0.3) ripple(p.x + (Math.random() - 0.5) * L * 0.6, p.z, 0.12 + Math.random() * 0.12);
-  }
-  for (let i = 0; i < DROPS; i++) {
-    if (dropPos[i * 3 + 1] < -900) continue;
-    dropVel[i * 3 + 1] -= 9.8 * dt;
-    dropPos[i * 3] += dropVel[i * 3] * dt;
-    dropPos[i * 3 + 1] += dropVel[i * 3 + 1] * dt;
-    dropPos[i * 3 + 2] += dropVel[i * 3 + 2] * dt;
-    if (dropPos[i * 3 + 1] < wy - 0.02) dropPos[i * 3 + 1] = -999;
-  }
-  (dropGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    const w0 = world.waterHeight(p.x, p.z);
+    const back = (p.y - w0) / Math.max(0.2, sunDir.y);
+    catchWater.shade(p.x - sunDir.x * back, p.z - sunDir.z * back, L * 0.5, 0.4 * up, 1, 0);
+  } else catchWater.shade(0, 0, 0, 0, 1, 0);
+  catchWater.setExposure(1 + 0.06 * up);
+  catchWater.update(dt);
   // his eyes follow the fish
   lookAt.lerp(l.obj.position, t < 0.1 ? 1 : Math.min(1, 6 * dt));
   closeCam.lookAt(lookAt);
@@ -626,8 +657,8 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   fishSide.set(0, 0, 1).applyQuaternion(l.obj.quaternion);
   // the rod in his right hand, bent toward the fish (swung off to the right as the other hand goes down), and the line to its mouth
   if (handRod) {
-    const strain = (0.75 + 0.2 * Math.sin(t * 11)) * calm * (1 - 0.4 * reach) + 0.3 * up;
-    rodX.set(-0.1 + 0.5 * reach, 0.42 + 0.3 * reach, -1 + 0.25 * reach).normalize();
+    const strain = (0.75 + 0.2 * Math.sin(t * 11)) * calm * (1 - 0.4 * reach) + 0.3 * up + 0.25 * kick;
+    rodX.set(-0.1 + 0.7 * reach, 0.42 + 0.35 * reach, -1 + 0.35 * reach).normalize();
     rodY.copy(l.obj.position).sub(eye).normalize().negate();
     rodY.addScaledVector(rodX, -rodY.dot(rodX)).normalize();
     rodZ.crossVectors(rodX, rodY).normalize();
@@ -637,7 +668,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     rodZ.crossVectors(rodX, rodY).normalize();
     rodBasis.makeBasis(rodX, rodY, rodZ);
     handRod.group.quaternion.setFromRotationMatrix(rodBasis);
-    handAt.set(eye.x + 0.3 + 0.08 * reach, eye.y - 0.44, eye.z - 0.34);
+    handAt.set(eye.x + 0.3 + 0.12 * reach, eye.y - 0.44 + 0.04 * reach, eye.z - 0.34 + 0.08 * reach).addScaledVector(jolt, 0.5);
     handRod.group.position.copy(handAt).addScaledVector(rodX, -handRod.gripX);
     handRod.setBend(strain);
     handRod.group.updateWorldMatrix(true, false);
@@ -948,6 +979,7 @@ function frame(dt: number): void {
   }
   shake *= Math.exp(-4.2 * dt);
   chumFrame(s.chum ? s.chum.t : 0);
+  heroFrame(s);
   if (landing) landingFrame(landing, dt, feet);
 
   // the words and the dials
