@@ -21,7 +21,7 @@ export const GRIPS: Record<string, Grip> = {
   rest: { f: [[8, 14, 8], [12, 18, 10], [16, 22, 12], [20, 24, 14]], spread: 0, t: [0, 0, 8, 10] },
   open: { f: same(0, 6, 4), spread: 9, t: [-14, 0, 0, 0] },
   /** Round a rod or a butt section. */
-  rod: { f: [[56, 72, 38], [62, 76, 40], [66, 78, 42], [70, 78, 44]], spread: 0, t: [26, 24, 26, 34] },
+  rod: { f: [[56, 72, 38], [62, 76, 40], [66, 78, 42], [70, 78, 44]], spread: 0, t: [62, 28, 28, 32] },
   /** A small knob between the thumb and the first two fingers. */
   knob: { f: [[48, 62, 36], [54, 66, 38], [62, 74, 40], [68, 76, 42]], spread: 0, t: [22, 26, 22, 28] },
   /** A fish's lower jaw: the thumb inside, the fingers curled up under the chin. */
@@ -31,7 +31,7 @@ export const GRIPS: Record<string, Grip> = {
   /** Spread over a big round back, hanging on. */
   over: { f: [[14, 24, 16], [16, 26, 16], [18, 28, 18], [20, 30, 20]], spread: 7, t: [-8, 4, 8, 10] },
   /** Round the narrow part in front of a tail. */
-  wrist: { f: [[44, 56, 30], [48, 60, 32], [52, 62, 34], [56, 64, 36]], spread: 1, t: [14, 22, 18, 22] },
+  wrist: { f: [[44, 56, 30], [48, 60, 32], [52, 62, 34], [56, 64, 36]], spread: 1, t: [36, 24, 20, 24] },
 };
 
 /** A hand under a fish of this half width (metres): a slim fish is wrapped, a broad one only cupped. */
@@ -39,6 +39,12 @@ export function cradle(half: number): Grip {
   const k = Math.max(0, Math.min(1, (half - 0.03) / 0.13));
   const c = (slim: number, broad: number): number => slim + (broad - slim) * k;
   return { f: [0, 1, 2, 3].map((i) => [c(54, 24) + i * 2, c(52, 26) + i * 2, c(30, 14) + i]) as [number, number, number][], spread: c(0, 5), t: [-14, 2, 10, 10] };
+}
+
+/** A hand closed over something round of this radius (metres): each finger joint bends by as much as its length covers. */
+export function around(r: number): Grip {
+  const c = Math.min(76, (0.034 / Math.max(0.02, r + 0.008)) * (180 / Math.PI)), k = Math.min(1, c / 76);
+  return { f: [0, 1, 2, 3].map((i) => [c * 0.72 + i * 2, c + i * 2, c * 0.62 + i]) as [number, number, number][], spread: 2 * (1 - k), t: [8 + 34 * k, 12 + 12 * k, 10 + 12 * k, 12 + 12 * k] };
 }
 
 const v = () => new THREE.Vector3();
@@ -96,7 +102,8 @@ export class Fisherman {
       const at = (n: string): THREE.Vector3 => this.rest[`${n}.${s}`];
       const S = at('upperarm01'), E = at('lowerarm01'), W = at('wrist'), K = at('finger3-1');
       const fingers = K.clone().sub(W).normalize();
-      const palm = v().crossVectors(at('finger2-1').clone().sub(W), at('finger5-1').clone().sub(W)).normalize().multiplyScalar(s === 'L' ? 1 : -1);
+      // (from the index side to the little finger's, across the hand: on the left hand that turns out of its back)
+      const palm = v().crossVectors(at('finger2-1').clone().sub(W), at('finger5-1').clone().sub(W)).normalize().multiplyScalar(s === 'L' ? -1 : 1);
       return { S, E, W, K, upper: S.distanceTo(E), fore: E.distanceTo(W), bend: v().crossVectors(E.clone().sub(S), W.clone().sub(E)).normalize(), fingers, palm };
     };
     this.arms = { L: arm('L'), R: arm('R') };
@@ -263,7 +270,7 @@ export class Fisherman {
     // the thumb: swings across in front of the palm, turns in toward it, and bends
     const along = v().copy(this.rest[`finger1-2.${s}`]).sub(this.rest[`finger1-1.${s}`]).normalize();
     const hinge = v().crossVectors(along, v().copy(m.palm).addScaledVector(across, 0)).normalize();
-    w.setFromAxisAngle(m.fingers, -sign * g.t[0] * R).multiply(k.setFromAxisAngle(hinge, g.t[1] * R));
+    w.setFromAxisAngle(m.fingers, sign * g.t[0] * R).multiply(k.setFromAxisAngle(hinge, g.t[1] * R));
     this.bones[`finger1-1.${s}`].quaternion.copy(w);
     this.bones[`finger1-2.${s}`].quaternion.setFromAxisAngle(hinge, g.t[2] * R);
     this.bones[`finger1-3.${s}`].quaternion.setFromAxisAngle(hinge, g.t[3] * R);

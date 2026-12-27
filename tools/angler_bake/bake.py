@@ -366,7 +366,7 @@ def gloves():
         cuff = arm & (up > -0.45)
         hand = np.where(cuff, 1, hand)
         a, b, c = joint(f'finger2-1.{s}____head') - W0, joint(f'finger5-1.{s}____head') - W0, 0
-        pn = np.cross(a, b); pn /= np.linalg.norm(pn); pn *= 1 if s == 'L' else -1
+        pn = np.cross(a, b); pn /= np.linalg.norm(pn); pn *= -1 if s == 'L' else 1
         knuckle = (joint(f'finger3-1.{s}____head') - W0) @ along
         palm = np.where(cuff, np.maximum(np.clip((n @ pn) * 1.6 + 0.35, 0, 1) * np.clip((up + 0.1) / 0.3, 0, 1), np.clip((up - knuckle * 0.92) / 0.12, 0, 1)), palm)
         # knitted cloth is thicker at the cuff

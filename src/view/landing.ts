@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { Fisherman } from '../props/fisherman';
-import { GRIPS, cradle, type Side } from '../props/fisherman';
+import { GRIPS, around, cradle, type Side } from '../props/fisherman';
 import type { RodModel } from '../props/rod';
 import { createCatchRail, createCatchRock, createShoal } from '../props/closeup';
 import { CatchWater } from './catchWater';
@@ -44,8 +44,6 @@ export interface Catch {
 /** A fish about as long as he is tall, or heavier than he is, is not lifted: it stays in the water (metres, pounds). */
 const HIS_HEIGHT = 1.6;
 const HIS_WEIGHT = 200;
-/** Where the front of a shark's back fin meets its back (share of its length). */
-const FIN = 0.355;
 /** Fish with a bill to hold on to. */
 const BILLED = new Set<string>(['marlin', 'sailfish']);
 /** Getting a big one's head up: [how far through it, how far up]. */
@@ -75,7 +73,7 @@ function along(keys: [number, number][], k: number): number {
 }
 
 /** The shape of a fish's middle, measured once from its mesh (its own units): half its width, and its belly line. */
-interface Girth { half: number; belly(s: number): number; /** The top of its back there, and at its deepest, fins left out. */ top(s: number): number; back: number; /** Half its width there. */ wide(s: number): number; /** The middle of it there, top to bottom, thin parts and all. */ mid(s: number): number; /** Its very top there, fins and all. */ peak(s: number): number; /** Its lips, for a fish made from a picture (whose whiskers or bill may reach far past them). */ lips: THREE.Vector3 | null }
+interface Girth { half: number; belly(s: number): number; /** The top of its back there, and at its deepest, fins left out. */ top(s: number): number; back: number; /** Half its width there. */ wide(s: number): number; /** The middle of it there, top to bottom, thin parts and all. */ mid(s: number): number; /** Its very top there, fins and all. */ peak(s: number): number; /** Where it is narrowest, just before its tail. */ tail: number; /** Its lips, for a fish made from a picture (whose whiskers or bill may reach far past them). */ lips: THREE.Vector3 | null }
 function girthOf(fish: THREE.Group): Girth | null {
   const len = fish.userData.length as number;
   const mesh = fish.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
@@ -105,6 +103,24 @@ function girthOf(fish: THREE.Group): Girth | null {
     else if (z < 0.085 * len) { low2[b] = Math.min(low2[b], y); high2[b] = Math.max(high2[b], y); }
     if (Math.abs(y) < 0.03 * len) wide[b] = Math.max(wide[b], z);
   }
+  // (the outline is followed along every edge of the mesh: a coarse one has whole slices with hardly a point in them)
+  if (index) {
+    const S = new Float32Array(p.count), Y = new Float32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrix);
+      S[i] = (0.5 - v.x / len) * FINE - 0.5;
+      Y[i] = v.y;
+    }
+    for (let i = 0; i < index.count; i++) {
+      let a = index.getX(i), b = index.getX(i % 3 === 2 ? i - 2 : i + 1);
+      if (S[a] > S[b]) [a, b] = [b, a];
+      for (let q = Math.max(0, Math.ceil(S[a])); q <= Math.min(FINE - 1, S[b]); q++) {
+        const y = Y[a] + ((Y[b] - Y[a]) * (q - S[a])) / Math.max(1e-9, S[b] - S[a]);
+        lo[q] = Math.min(lo[q], y);
+        hi[q] = Math.max(hi[q], y);
+      }
+    }
+  }
   // (a coarse mesh may have no point in the narrow band under a round belly: then the next one out is used)
   for (let b = 0; b < BINS; b++) {
     if (low[b] > 0.6 * low2[b]) low[b] = low2[b];
@@ -118,6 +134,10 @@ function girthOf(fish: THREE.Group): Girth | null {
     const b1 = Math.min(b + 1, FINE - 1);
     lips = V((0.5 - (b + 0.6) / FINE) * len, lo[b1] + 0.35 * (hi[b1] - lo[b1]), 0);
   }
+  // (its narrowest place before the tail spreads, averaged over a hand's width)
+  const tallAt = (b: number): number => [b - 1, b, b + 1].reduce((sum, q) => sum + Math.max(0, hi[q] - lo[q]), 0);
+  let tail = 83;
+  for (let b = 76; b <= 90; b++) if (tallAt(b) > 0 && tallAt(b) < tallAt(tail) * 0.98) tail = b;
   const at = (list: number[], s: number): number => {
     const b = Math.max(1, Math.min(BINS - 2, Math.floor(s * BINS)));
     return [list[b - 1], list[b], list[b + 1]].sort((x, y) => x - y)[1];
@@ -132,6 +152,7 @@ function girthOf(fish: THREE.Group): Girth | null {
       const b = Math.max(0, Math.min(FINE - 1, Math.floor(s * FINE)));
       return hi[b] >= lo[b] ? hi[b] : 0;
     },
+    tail: (tail + 0.5) / FINE,
     lips,
     wide: (s) => Math.max(0.012 * len, Math.min(half, at(wide, s))),
     top: (s) => Math.max(0.02 * len, Math.min(0.24 * len, at(high, s))),
@@ -151,7 +172,7 @@ export class LandingScene {
   private readonly sunWas = { x: V(), t: V(), span: 0 };
   private man: Fisherman | null = null;
   private c: Catch | null = null;
-  private girth: Girth = { half: 0, belly: () => 0, top: () => 0, back: 0, wide: () => 0, mid: () => 0, peak: () => 0, lips: null };
+  private girth: Girth = { half: 0, belly: () => 0, top: () => 0, back: 0, wide: () => 0, mid: () => 0, peak: () => 0, tail: 0.83, lips: null };
   /** Seconds since it began. */
   t = 0;
   private clock = 0;
@@ -237,7 +258,7 @@ export class LandingScene {
     this.hold = this.stays ? 3.2 : this.giant ? 2.6 : 2.2;
     this.measured = false;
     const len = c.fish.userData.length as number;
-    this.girth = { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len, mid: () => 0, peak: () => 0, lips: null };
+    this.girth = { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len, mid: () => 0, peak: () => 0, tail: 0.83, lips: null };
     this.bend = 0.3;
     this.raise = 0;
     this.measure();
@@ -461,8 +482,10 @@ export class LandingScene {
     // his hands: one under its throat, one under its belly, palms up, the fingers coming up the near side to us.
     // Where an arm cannot reach, the fish comes to the hand, never the hand to the fish
     // (as people do: one hand behind the gills; the other near the tail, or on a heavy fish gripping it just before the tail)
-    const byTail = !c.fish.userData.flat && L > 0.8 && L < 1.5;
-    const sR = 0.27, sL = byTail ? 0.83 : Math.min(0.68, sR + 0.62 / L);
+    // (a tail too thick to close a hand round is not gripped: both hands go under the fish)
+    const root = this.girth.tail - 0.012, thick = Math.hypot((this.girth.peak(root) - this.girth.mid(root)) * 0.55, this.girth.wide(root) * 0.85) * k;
+    const byTail = !c.fish.userData.flat && L > 0.8 && L < 1.5 && thick < 0.037;
+    const sR = 0.27, sL = byTail ? root : Math.min(0.68, sR + 0.62 / L);
     man.group.updateWorldMatrix(true, false);
     c.fish.quaternion.setFromRotationMatrix(basis).premultiply(man.group.quaternion);
     if (c.fish.userData.flat) this.wings(c, man, pos, r);
@@ -539,15 +562,18 @@ export class LandingScene {
     const onBack = (s: number, a: number): THREE.Vector3 => his(V((0.5 - s) * len, 0, 0)).add(V(0, this.girth.top(s) * k * Math.cos(a) + 0.004, this.girth.wide(s) * k * Math.sin(a)));
     const a = -0.35, flatF = V(0, -Math.sin(a) - 0.25, Math.cos(a)), flatP = V(0, -Math.cos(a), -Math.sin(a));
     const sL = Math.min(0.3, place + 0.34 / L);
+    // (the front edge of a shark's fin, a hand's breadth above its back)
+    let fin = 0.3;
+    if (shark) while (fin < 0.5 && (this.girth.peak(fin) - this.girth.top(0.3)) * k < 0.085) fin += 0.005;
     const root = Math.min(0.1, 0.05 + 0.12 / L);
     // (its half thickness where there is no lower jaw under it yet; the fists close over the top of it)
     const billR = Math.max(0.006, (this.girth.peak(0.02) - this.girth.mid(0.02)) * k);
     const billAt = (s: number): THREE.Vector3 => his(V((0.5 - s) * len, this.girth.peak(s), 0)).add(V(0, -Math.min(billR, 0.024), 0));
     const down = V(0, -0.8, 0.6).normalize();
     const gripR = bill ? billAt(Math.max(0.03, root - 0.11 / L)).addScaledVector(down, -0.008) : shark ? onBack(0.16, a).add(V(0, -0.02, 0)) : his(mouth.clone().add(V(-0.02 * len, -0.012 * len, 0)));
-    const gripL = bill ? billAt(root).addScaledVector(down, -0.012) : shark ? his(V((0.5 - FIN) * len, this.girth.top(FIN), 0)).add(V(-0.015, 0.075, -0.015)) : onBack(sL, a);
+    const gripL = bill ? billAt(root).addScaledVector(down, -0.012) : shark ? his(V((0.5 - fin) * len, this.girth.top(0.3) + 0.085 / k, 0)).add(V(-0.012, 0.012, -0.01)) : onBack(sL, a);
     const pR = bill ? down : shark ? flatP : V(0.5, 0.75, 0.1), fR = bill ? wrap('R', down, V(1, 0, 0)) : shark ? flatF : V(0.75, -0.3, 0.6);
-    const pL = bill ? down : shark ? V(0.9, -0.15, 0.35) : flatP, fL = bill ? wrap('L', down, V(-1, 0, 0)) : shark ? V(-0.25, 0.1, 1) : flatF;
+    const pL = bill ? down : shark ? V(0.7, -0.7, 0.05).normalize() : flatP, fL = bill ? wrap('L', down, V(-1, 0, 0)) : shark ? V(0.05, 0.05, 1).normalize() : flatF;
     // him: bent over the side as far as it takes to keep hold, and never faster than a man moves
     const stand = (): void => man.stand({
       // (his hips against the rail, his legs straight behind the side of the boat, his chest out beyond it so his arms hang down outside)
@@ -613,16 +639,21 @@ export class LandingScene {
   /** A hand under the fish at `s` (share of its length from the nose), as far under as his arm can go. */
   private cradle(c: Catch, man: Fisherman, side: Side, s: number, sag: number): number {
     const len = c.fish.userData.length as number, k = c.length / c.model, half = this.girth.wide(s) * k;
-    const p = V((0.5 - s) * len, this.girth.belly(s) - sag * len * s * s, 0);
+    // (a fin hanging there is not its belly: the hand goes up past it)
+    const near = Math.max(this.girth.belly(s - 0.045), this.girth.belly(s + 0.045)), low = this.girth.belly(s);
+    const belly = near - low > 0.012 * len ? near : low;
+    const p = V((0.5 - s) * len, belly - sag * len * s * s, 0);
     const at = man.group.worldToLocal(c.fish.localToWorld(p));
     const out = side === 'L' ? 1 : -1;
     // (the fingers point forward and a little in toward each other; only their ends show up the near side)
     const f = V(-0.28 * out, 0.1, 1), palm = V(0.08 * out, 1, 0.02), grip = cradle(half);
     let short = 1;
-    for (const inward of [0.45, 0.7, 0.95, 1.2]) {
+    // (under a broad fish the hands come forward, so the fingertips still show round its near side)
+    const first = Math.max(-0.35, 0.45 - Math.max(0, half - 0.05) * 10);
+    for (const inward of [first, (first + 0.7) / 2, 0.7, 0.95, 1.2]) {
       const q = at.clone();
       q.z -= half * inward;
-      q.y += half * 0.4 * Math.max(0, inward - 0.2) ** 2 + 0.012; // (following the curve of its side up)
+      q.y += half * 0.4 * Math.max(0, Math.abs(inward) - 0.2) ** 2 + 0.012; // (following the curve of its side up)
       short = man.hand(side, q, f, palm, V(0.55 * out, -0.9, -0.3).lerp(V(0.85 * out, 0.1, 0.55), this.over), grip);
       if (short < 0.012) break;
     }
@@ -632,8 +663,11 @@ export class LandingScene {
   private tailGrip(c: Catch, man: Fisherman, s: number, sag: number): number {
     const len = c.fish.userData.length as number, k = c.length / c.model;
     const at = man.group.worldToLocal(c.fish.localToWorld(V((0.5 - s) * len, this.girth.mid(s) - sag * len * s * s, 0)));
-    const palm = V(0.05, -0.55, 0.85).normalize(), r = Math.min(0.05, Math.max(this.girth.wide(s), this.girth.top(s)) * k);
-    return man.hand('L', at.addScaledVector(palm, -r * 0.7), wrap('L', palm, V(-1, 0.1, 0)), palm, V(0.85, -0.5, -0.3).lerp(V(0.85, 0.1, 0.55), this.over), GRIPS.wrist);
+    const palm = V(0.05, -0.55, 0.85).normalize();
+    // (how far the skin is from the middle there, on the side the palm comes from)
+    const tall = Math.max(this.girth.peak(s) - this.girth.mid(s), 0.008) * k;
+    const r = Math.hypot(tall * palm.y, this.girth.wide(s) * k * palm.z);
+    return man.hand('L', at.addScaledVector(palm, -r - 0.004), wrap('L', palm, V(-1, 0.1, 0)), palm, V(0.85, -0.5, -0.3).lerp(V(0.85, 0.1, 0.55), this.over), around(r));
   }
 
 

@@ -91,6 +91,8 @@
     - Tarpon, grouper, catfish, mahi and the rest: by the lower jaw, the other hand on the nape.
     - Deck gloves (grey knit, orange rubber fingers) for every fish that is a struggle or stays in the water; bare hands for the rest.
     - Lifting: he leans right out with his chest over the side and his arms hanging outside it, until the fish clears the rail. `tools/hold-check.mjs` measures that nothing passes through the wood.
+    - Until 2026-12-27 his hands were inside out: the code took the back of the hand for the palm, so the fingers bent backwards in every hold. Found in review and put right (`palm` in `src/props/fisherman.ts`, and the glove colours in `tools/angler_bake/bake.py`). To check: `node tools/angler-look.mjs open:hand` must show a palm, not fingernails.
+    - Which fish are gripped before the tail depends on whether a hand can close round it there; thicker ones are cradled with both hands.
     - `tools/hold-look.mjs` photographs his hands close up for this comparison.
 
 ## Open
