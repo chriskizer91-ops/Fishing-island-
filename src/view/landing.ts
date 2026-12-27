@@ -242,6 +242,16 @@ export class LandingScene {
     sun.position.copy(sun.target.position).add(from);
     this.span(3.6);
     this.water.begin(s.camera.position);
+    if (c.afloat) this.water.hull(this.edgeZ + 0.06, this.edgeZ + 2.69);
+    else this.water.hull(0, 0);
+    this.ride(1);
+  }
+  /** The boat rides the swell, and he and all in it with it. */
+  private ride(k: number): void {
+    if (!this.c?.afloat || !this.man) return;
+    this.base += (this.s.waterHeight(0, this.edgeZ) - 0.02 - this.base) * k;
+    this.man.group.position.y = this.base;
+    this.rail.position.y = this.far.position.y = this.base + RAIL;
   }
   /** The close-up model of the fish has been painted: carry on with it. */
   setFish(fish: THREE.Group): void {
@@ -291,6 +301,7 @@ export class LandingScene {
     this.clock = time;
     this.dt = dt;
     this.measure();
+    this.ride(1 - Math.exp(-6 * dt));
     c.fish.rotation.order = 'YXZ';
     c.fish.scale.setScalar(c.length / c.model);
     man.bones['head'].scale.setScalar(this.t < SHOT1 ? 0.001 : 1); // (his own head is not in his way)
@@ -404,7 +415,7 @@ export class LandingScene {
     // (once it is up he holds it out a little, to show it)
     const show = big || this.giant ? 0 : 0.07 * ease(1.15, 1.7, u);
     const pos = V(-shift + tremble.x + sway * 0.6, belly + under + show * 0.5, mix(outZ, inZ, ease(0.45, 0.95, r)) + show);
-    const nose = V(-1, 0.09 + tip + (big ? 0.05 : this.giant ? 0.24 : 0.5) * (1 - ease(0, 0.9, r)) + 0.04 * Math.sin(this.t * 2.7) * strain, (big ? -0.2 * (1 - ease(0.5, 0.95, r)) : 0) + 0.05 * Math.sin(this.t * 3.1) * strain).normalize();
+    const nose = V(-1, 0.09 + tip + (big ? 0.05 : this.giant ? 0.24 : 0.5) * (1 - ease(0, 0.9, r)) + 0.04 * Math.sin(this.t * 2.7) * strain, (big ? Math.min(-0.2 * (1 - ease(0.5, 0.95, r)), -0.75 * tip) : 0) + 0.05 * Math.sin(this.t * 3.1) * strain).normalize();
     const back = V(0, 1, 0).addScaledVector(nose, -nose.y).normalize();
     const basis = new THREE.Matrix4().makeBasis(nose, back, V().crossVectors(nose, back));
     const sag = (0.05 + 0.05 * Math.min(1, L / 2) - 0.08 * kick) * ease(0.1, 0.6, r) * (c.fish.userData.flat ? 0.3 : 1);

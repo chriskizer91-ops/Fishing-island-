@@ -276,6 +276,10 @@ export class CatchWater {
   }
 
   /** Light and exposure for the close-up (undone by `end`). */
+  /** Keep the sea out of the boat: there is none between these two (z); equal = no boat. */
+  hull(from: number, to: number): void {
+    (this.u.uHull.value as THREE.Vector2).set(from, to);
+  }
   /** Turn the close-up's soft light to shine from `from` on `at`. */
   light(from: THREE.Vector3, at: THREE.Vector3, strength: number): void {
     this.fill.intensity = strength;

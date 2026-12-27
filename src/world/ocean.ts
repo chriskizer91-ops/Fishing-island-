@@ -218,6 +218,7 @@ uniform vec4 uFoams[FOAMS]; // x, z, age (s), size
 uniform vec4 uDome; // x, z, radius, height
 uniform vec4 uShade; // x, z, half length, strength
 uniform vec2 uShadeDir;
+uniform vec2 uHull; // the inside of the boat in the landing: from this z to that one there is no sea
 varying vec3 vWorld;
 varying float vH;
 varying float vViewZ;
@@ -333,6 +334,7 @@ vec2 bankMirror(vec3 p, vec3 r) {
 }
 
 void main() {
+  if (uFx > 0.5 && vWorld.z > uHull.x && vWorld.z < uHull.y) discard;
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);
   vec3 V = toCam / dist;
@@ -592,6 +594,7 @@ export class Ocean {
       uDome: { value: new THREE.Vector4(0, 0, 1, 0) },
       uShade: { value: new THREE.Vector4() },
       uShadeDir: { value: new THREE.Vector2(1, 0) },
+      uHull: { value: new THREE.Vector2() },
     };
     const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { RINGS: CLOSE_RINGS, FOAMS: CLOSE_FOAMS } });
     this.mesh = new THREE.Mesh(geo, mat);
