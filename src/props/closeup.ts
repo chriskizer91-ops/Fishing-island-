@@ -52,9 +52,8 @@ function wrapNoise(x: number, y: number, pu: number, pv: number, s: number): num
   return (h(xi, yi) * (1 - su) + h(xi + 1, yi) * su) * (1 - sv) + (h(xi, yi + 1) * (1 - su) + h(xi + 1, yi + 1) * su) * sv;
 }
 
-/** A normal map (tangent space) from a height field that wraps round. */
-function normalsFrom(h: Float32Array, W: number, H: number, strength: number): THREE.DataTexture {
-  const out = new Uint8Array(W * H * 4);
+/** A normal map (tangent space) from a height field that wraps round, into `out`. */
+function normalsInto(h: Float32Array, W: number, H: number, strength: number, out: Uint8Array): void {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const dx = (h[y * W + ((x + 1) % W)] - h[y * W + ((x + W - 1) % W)]) * strength;
     const dy = (h[((y + 1) % H) * W + x] - h[((y + H - 1) % H) * W + x]) * strength;
@@ -64,7 +63,6 @@ function normalsFrom(h: Float32Array, W: number, H: number, strength: number): T
     out[i + 2] = Math.round((1 / l * 0.5 + 0.5) * 255);
     out[i + 3] = 255;
   }
-  return dataTexture(out, W, H, false);
 }
 function dataTexture(data: Uint8Array, W: number, H: number, srgb: boolean): THREE.DataTexture {
   const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
@@ -77,6 +75,50 @@ function dataTexture(data: Uint8Array, W: number, H: number, srgb: boolean): THR
   t.needsUpdate = true;
   return t;
 }
+// ---- painting in spare moments ----
+// The textures take a few hundred milliseconds to paint, so they are painted a few milliseconds at a time after the
+// game has started, long before the first fish is landed. If one is drawn before then, the rest is painted at once.
+const jobs: Iterator<unknown>[] = [];
+let ticking = false;
+function later(job: Iterator<unknown>): void {
+  jobs.push(job);
+  if (!ticking) {
+    ticking = true;
+    setTimeout(tick, 200);
+  }
+}
+function tick(): void {
+  const t0 = performance.now();
+  while (jobs.length && performance.now() - t0 < 6) if (jobs[0].next().done) jobs.shift();
+  if (jobs.length) setTimeout(tick, 20);
+  else ticking = false;
+}
+function finishPainting(): void {
+  while (jobs.length) if (jobs[0].next().done) jobs.shift();
+}
+/** Make sure a mesh's textures are painted before it is first drawn. */
+function paintedFirst(m: THREE.Mesh): void {
+  m.onBeforeRender = () => {
+    if (jobs.length) finishPainting();
+  };
+}
+/** `n` texels all of one colour. */
+function filled(n: number, [r, g, b, a]: [number, number, number, number]): Uint8Array {
+  const data = new Uint8Array(n * 4);
+  new Uint32Array(data.buffer).fill((r | (g << 8) | (b << 16) | (a << 24)) >>> 0);
+  return data;
+}
+/** An empty texture of the right size now, painted later by `paint`, which fills `data` and may yield as it goes. */
+function laterTexture(W: number, H: number, srgb: boolean, fill: [number, number, number, number], paint: (data: Uint8Array) => Generator): THREE.DataTexture {
+  const data = filled(W * H, fill);
+  const t = dataTexture(data, W, H, srgb);
+  later((function* () {
+    yield* paint(data);
+    t.needsUpdate = true;
+  })());
+  return t;
+}
+
 /** Linear 0..1 colour to an sRGB byte (from a table: it is called for every texel). */
 const SRGB = new Uint8Array(4096).map((_, i) => Math.round(255 * Math.pow(i / 4095, 1 / 2.2)));
 const srgbByte = (c: number): number => SRGB[c <= 0 ? 0 : c >= 1 ? 4095 : (c * 4095) | 0];
@@ -145,6 +187,11 @@ interface CapRow { edge: number; ny: number; nz: number; round: number }
  * with screw plugs along the top and a scarf joint.
  */
 function paintWood(W: number, H: number, lenU: number, lenV: number, seed: number, rows?: CapRow[]): { map: THREE.DataTexture; surface: THREE.DataTexture } {
+  const data = filled(W * H, [150, 96, 56, 255]), surf = filled(W * H, [128, 110, 0, 255]);
+  const map = dataTexture(data, W, H, true), surface = dataTexture(surf, W, H, false);
+  later(paint());
+  return { map, surface };
+  function* paint(): Generator {
   const rnd = seeded(seed);
   const R = Math.max(1, Math.round(170 * lenV)); // growth rings across the tile
   const cw = W / 4, ch = H / 4;
@@ -153,7 +200,7 @@ function paintWood(W: number, H: number, lenU: number, lenV: number, seed: numbe
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) a[y * cw + x] = wrapNoise((x / cw) * pu, (y / ch) * pv, pu, pv, seed * 31 + s);
     return a;
   };
-  const warp = coarse(0.8, 7, 1), warp2 = coarse(4, 40, 2), tone = coarse(1.5, 6, 3), wear = coarse(2.5, 14, 4), wearB = coarse(14, 60, 5), wetA = coarse(5, 30, 6);
+  const warp = coarse(0.8, 7, 1), warp2 = coarse(4, 40, 2), tone = coarse(1.5, 6, 3), wear = coarse(1.6, 18, 4), wearB = coarse(9, 70, 5), wetA = coarse(5, 30, 6);
   for (let i = 0; i < warp.length; i++) {
     warp[i] = warp[i] * 3 + warp2[i] * 0.8;
     wear[i] = wear[i] * 0.65 + wearB[i] * 0.35;
@@ -203,9 +250,10 @@ function paintWood(W: number, H: number, lenU: number, lenV: number, seed: numbe
     for (let u = 0.15; u < lenU; u += 0.3) plugs.push([u * pxU, topRow]);
   }
   const plugR = 0.0062 * pxU, plugStep = 0.3 * pxU, plugAspect = (pxU / pxV) * (pxU / pxV), plugRows = (plugR * 1.2 * pxV) / pxU + 1;
-  const data = new Uint8Array(W * H * 4), surf = new Uint8Array(W * H * 4);
+  yield;
   const fibreN = Math.round(lenU * 260), fibreRow = new Float32Array(fibreN + 1);
   for (let y = 0; y < H; y++) {
+    if ((y & 7) === 7) yield;
     const row = rows?.[y];
     for (let k = 0; k <= fibreN; k++) fibreRow[k] = hash3(k % fibreN, y, 0, seed);
     blendRow(y);
@@ -217,38 +265,41 @@ function paintWood(W: number, H: number, lenU: number, lenV: number, seed: numbe
       const fibre = fibreRow[fi] * (1 - ft) + fibreRow[fi + 1] * ft;
       const pore = late > 0.3 && hash3(x, y, 1, seed) > 0.97 ? 1 : 0;
       const t = 0.86 + (rTone[cx] + (rTone[cx + 1] - rTone[cx]) * cu) * 0.28, f = 0.92 + fibre * 0.16;
-      // varnished teak, and the silver-grey of teak left to the weather
-      let r = (0.42 - 0.22 * late) * t * f, gg = (0.2 - 0.115 * late) * t * f, b = (0.075 - 0.045 * late) * t * f;
-      const gr = (0.36 - 0.16 * late) * t * f;
-      let bias = 0, wet = 0, drip = 0;
+      // varnished teak, amber with darker late wood, and teak the sun and salt have bleached to a pale grey-gold
+      let r = (0.34 - 0.16 * late) * t * f, gg = (0.15 - 0.075 * late) * t * f, b = (0.05 - 0.03 * late) * t * f;
+      const gr = (0.34 - 0.11 * late) * t * f;
+      let bias = rows ? 0 : 0.12, wet = 0, drip = 0;
       if (row) {
         bias = row.round * 0.22 + (row.ny > 0.9 ? 0.06 : 0) - (row.ny < -0.5 ? 0.3 : 0);
         // wet down the outside and in patches along the top near the outer edge, drips running down from it
         const patch = rWet[cx] + (rWet[cx + 1] - rWet[cx]) * cu;
         if (row.nz < -0.5) wet = 0.75 + patch * 0.25;
         else if (row.ny > 0.3) wet = Math.max(0, Math.min(1, (0.035 + (patch - 0.5) * 0.08 + row.edge) / 0.02)) * (0.5 + patch * 0.5);
-        if (row.edge > -0.01) {
-          const col = Math.floor(x / 5), hc = hash3(col, 7, 3, seed);
-          if (hc < 0.16) {
-            const len = 0.008 + hash3(col, 8, 3, seed) * 0.05, dx = ((x % 5) - 2) / 2.6;
-            const across = Math.max(0, 1 - dx * dx * (1 + (row.edge / len) * 0.8));
-            if (row.edge < len) drip = across;
-            else if (row.edge < len + 0.004) drip = across * (1 - (row.edge - len) / 0.004);
+        if (row.edge > 0.002) {
+          // runs of water down the outside, each its own width and length, a bead at the foot
+          const col = Math.floor(x / 8), hc = hash3(col, 7, 3, seed);
+          if (hc < 0.12) {
+            const len = 0.01 + hash3(col, 8, 3, seed) * hash3(col, 9, 3, seed) * 0.06, w = 1 + hash3(col, 10, 3, seed) * 1.6;
+            const mid = col * 8 + 2 + hash3(col, 11, 3, seed) * 4, t = (row.edge - 0.002) / len;
+            const dx = (x - mid) / (w * (t > 0.85 ? 1.4 : 1));
+            const across = Math.max(0, 1 - dx * dx);
+            if (t < 1) drip = across * (0.6 + 0.4 * t);
+            else if (t < 1.15) drip = across * (1 - (t - 1) / 0.15);
           }
         }
         wet = Math.max(wet, drip);
       }
-      const worn = Math.max(0, Math.min(1, (rWear[cx] + (rWear[cx + 1] - rWear[cx]) * cu + bias - 0.5) / 0.1));
+      const wv = Math.max(0, Math.min(1, (rWear[cx] + (rWear[cx + 1] - rWear[cx]) * cu + bias - 0.56) / 0.26)), worn = wv * wv * (3 - 2 * wv);
       r += (gr - r) * worn;
-      gg += (gr * 0.94 - gg) * worn;
-      b += (gr * 0.8 - b) * worn;
+      gg += (gr * 0.86 - gg) * worn;
+      b += (gr * 0.66 - b) * worn;
       // scratches show the paler wood under the surface
       const sc = scr[i];
       r += (0.5 - r) * sc * 0.75;
       gg += (0.34 - gg) * sc * 0.75;
       b += (0.18 - b) * sc * 0.75;
-      let h = late * 0.25 * (0.2 + worn) + fibre * 0.08 * (0.3 + worn) - pore * 0.25 - sc * 0.5;
-      let ro = 0.3 + worn * 0.48 + fibre * 0.06 + sc * 0.25;
+      let h = late * 0.25 * (0.2 + worn) + fibre * 0.08 * (0.3 + worn) - pore * 0.1 - sc * 0.5;
+      let ro = 0.22 + worn * 0.5 + fibre * 0.06 + sc * 0.25;
       if (row) {
         if (Math.abs(y - topRow) < plugRows) {
           // a teak plug, its grain across the rail, a little proud and with a fine dark ring round it
@@ -266,10 +317,10 @@ function paintWood(W: number, H: number, lenU: number, lenV: number, seed: numbe
           if (d < 1.4) { const k = 1 - d / 1.4; r *= 1 - 0.6 * k; gg *= 1 - 0.6 * k; b *= 1 - 0.6 * k; h -= 0.4 * k; }
         }
         // water darkens wood and makes it shine; a drip stands a little proud
-        const dk = 1 - 0.42 * wet;
-        r *= dk * dk; gg *= dk; b *= dk;
-        ro += (0.07 - ro) * wet;
-        h += drip * 0.25;
+        const dk = 1 - 0.45 * wet;
+        r *= dk; gg *= dk * (1 - 0.06 * wet); b *= dk * (1 - 0.15 * wet);
+        ro += (0.16 - ro) * wet;
+        h += drip * 0.08;
       }
       const o = i * 4;
       data[o] = srgbByte(r);
@@ -281,7 +332,8 @@ function paintWood(W: number, H: number, lenU: number, lenV: number, seed: numbe
       surf[o + 3] = 255;
     }
   }
-  return { map: dataTexture(data, W, H, true), surface: dataTexture(surf, W, H, false) };
+  map.needsUpdate = surface.needsUpdate = true;
+  }
 }
 
 /** A turned stainless fitting: `pts` are (radius, height) from the bottom up; `dark` is how dark each ring is. */
@@ -440,6 +492,8 @@ export function createCatchRail(): THREE.Group {
   for (const g of steel) g.dispose();
 
   group.add(capMesh, woodMesh, steelMesh);
+  paintedFirst(capMesh);
+  paintedFirst(woodMesh);
   group.traverse((o) => { if ((o as THREE.Mesh).isMesh) { (o as THREE.Mesh).castShadow = true; (o as THREE.Mesh).receiveShadow = true; } });
   return group;
 }
@@ -448,7 +502,21 @@ export function createCatchRail(): THREE.Group {
 
 /** A square of sea-floor sand about two and a half metres across: soft ripples, shell grit and small pebbles. */
 function sandSkin(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
-  const N = 512, h = new Float32Array(N * N), rgb = new Float32Array(N * N * 3);
+  const N = 512;
+  const map = laterTexture(N, N, true, [226, 216, 190, 255], function* (data) {
+    const h = yield* paintSand(N, data);
+    normalsInto(h, N, N, 4.5, normalData);
+  });
+  const normalData = filled(N * N, [128, 128, 255, 255]);
+  const normal = dataTexture(normalData, N, N, false);
+  // (jobs run in turn, so this is after the painting above)
+  later((function* () {
+    normal.needsUpdate = true;
+  })());
+  return { map, normal };
+}
+function* paintSand(N: number, data: Uint8Array): Generator<undefined, Float32Array> {
+  const h = new Float32Array(N * N), rgb = new Float32Array(N * N * 3);
   const rnd = seeded(4242);
   // the slow changes worked out on a grid four times coarser, then blended
   const C = N / 4, warp = new Float32Array(C * C), strong = new Float32Array(C * C), tone = new Float32Array(C * C), lumps = new Float32Array(C * C);
@@ -464,6 +532,7 @@ function sandSkin(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
     return (a[y0 * C + x0] * (1 - u) + a[y0 * C + x1] * u) * (1 - v) + (a[y1 * C + x0] * (1 - u) + a[y1 * C + x1] * u) * v;
   };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (x === 0 && (y & 7) === 7) yield;
     const u = x / N, v = y / N, i = y * N + x;
     // ripples: crests across the tile, bent about, sharper on one side, fading out in places
     const ph = (v * 22 + u * 3 + at(warp, x, y)) % 1;
@@ -478,26 +547,32 @@ function sandSkin(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
     rgb[i * 3 + 2] = 0.76 * t;
   }
   // shell grit and small pebbles, gathered in the troughs
+  yield;
   for (let k = 0; k < 1800; k++) {
     const cx = rnd() * N, cy = rnd() * N, kind = rnd();
-    const r = kind < 0.93 ? 0.6 + rnd() * 1.1 : 1.6 + rnd() * 2.4;
+    const r = kind < 0.93 ? 0.6 + rnd() * 1.1 : 1.4 + rnd() * 2;
     const shell = kind < 0.8;
     const c = shell ? [0.98, 0.95, 0.88] : rnd() < 0.3 ? [0.5, 0.47, 0.42] : rnd() < 0.5 ? [0.72, 0.62, 0.5] : [0.8, 0.74, 0.66];
-    for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
-      const ex = dx * (shell ? 1.6 : 1), d = Math.sqrt(ex * ex + dy * dy) / r;
+    // each a flake or a stone of its own shape: stretched, turned, its edge irregular
+    const turn = rnd() * Math.PI, ca = Math.cos(turn), sa = Math.sin(turn), stretch = shell ? 1.3 + rnd() * 1.2 : 1 + rnd() * 0.5, ph = rnd() * 6.28;
+    const R = Math.ceil(r * stretch);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const a = (dx * ca + dy * sa) / stretch, b = -dx * sa + dy * ca;
+      const d = (Math.sqrt(a * a + b * b) / r) * (1 + 0.22 * Math.sin(Math.atan2(b, a) * 3 + ph));
       if (d > 1) continue;
       const i = (((Math.floor(cy) + dy) % N + N) % N) * N + (((Math.floor(cx) + dx) % N + N) % N);
       const k2 = d < 0.7 ? 1 : (1 - d) / 0.3;
       for (let j = 0; j < 3; j++) rgb[i * 3 + j] += (c[j] * (0.85 + 0.3 * (1 - d)) - rgb[i * 3 + j]) * k2;
-      h[i] += (shell ? 0.25 : 0.6) * Math.sqrt(1 - d * d) * (r / 3);
+      h[i] += shell ? 0.07 * k2 : 0.3 * Math.min(1, (1 - d) * 3) * (r / 3);
     }
   }
-  const data = new Uint8Array(N * N * 4);
+  yield;
   for (let i = 0; i < N * N; i++) {
     for (let j = 0; j < 3; j++) data[i * 4 + j] = srgbByte(rgb[i * 3 + j]);
     data[i * 4 + 3] = 255;
   }
-  return { map: dataTexture(data, N, N, true), normal: normalsFrom(h, N, N, 4.5) };
+  yield;
+  return h;
 }
 
 /**
@@ -506,18 +581,21 @@ function sandSkin(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
  * with no edge. Rippled sand with shell grit and pebbles near to, and darker patches of weed.
  */
 export function createShoal(depth = 1.7, reach = 60, deep = 0x0d3442): THREE.Mesh {
-  const rings = 64, seg = 96;
+  const rings = 64, seg = 94;
   const sand = new THREE.Color(0xffffff), weed = new THREE.Color(0x5a5c3a), drift = new THREE.Color(0xd8d2bc), far = new THREE.Color(deep), c = new THREE.Color();
-  const pos: number[] = [], col: number[] = [], uv: number[] = [], idx: number[] = [];
+  const pos: number[] = [], col: number[] = [], uv: number[] = [], weeds: number[] = [], idx: number[] = [];
   const put = (x: number, z: number, rad: number): void => {
-    const n = fbm3(x * 0.35 + 9, 0, z * 0.35 + 4, 5, 3), w = fbm3(x * 0.6, 1, z * 0.6, 8, 3);
+    const n = fbm3(x * 0.35 + 9, 0, z * 0.35 + 4, 5, 3), w = fbm3(x * 0.45, 1, z * 0.45, 8, 3);
     const fall = Math.pow(Math.max(0, Math.min(1, (rad - 7) / (reach * 0.85))), 1.3);
     pos.push(x, -depth - fall * 7 + (n - 0.5) * 0.16, z);
     uv.push(x / 2.5, z / 2.5);
     // weed in patches, drifts of a duller sand, then deeper and darker away out
     c.copy(sand).lerp(drift, Math.max(0, Math.min(1, (n - 0.45) * 3)));
-    c.lerp(weed, Math.max(0, Math.min(0.85, (w - 0.6) * 6)));
     const fade = Math.max(0, Math.min(1, (rad - 6) / 24));
+    // where weed grows, drawn by the shader in tufts; far off only as a darker shade
+    const wd = Math.max(0, Math.min(1, (w - 0.57) / 0.07));
+    weeds.push(wd * (1 - fade));
+    c.lerp(weed, wd * fade * 0.6);
     c.lerp(far, fade * fade * (3 - 2 * fade));
     col.push(c.r, c.g, c.b);
   };
@@ -541,26 +619,48 @@ export function createShoal(depth = 1.7, reach = 60, deep = 0x0d3442): THREE.Mes
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('weed', new THREE.Float32BufferAttribute(weeds, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   const skin = sandSkin();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: skin.map, normalMap: skin.normal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 1, metalness: 0 });
   // the sand laid twice, the second turned and larger, so its repeats do not show
+  // and weed in tufts where the `weed` attribute says, the ripples smoothed out under it
   mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float weed;\nvarying float vWeed;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWeed = weed;');
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vWeed;
+float sHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float sNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), f.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + 1.0), f.x), f.y);
+}`)
       .replace('#include <map_fragment>', `
 mat2 sTurn = mat2(0.809, 0.588, -0.588, 0.809);
 vec2 sUv2 = sTurn * vMapUv * 0.63 + vec2(0.31, 0.17);
 float sMix = smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(vMapUv.x * 0.9 + 1.7 * sin(vMapUv.y * 0.55)) * sin(vMapUv.y * 0.7 + 1.3 * sin(vMapUv.x * 0.4)));
-diffuseColor *= mix(texture2D(map, vMapUv), texture2D(map, sUv2), sMix);`)
+diffuseColor *= mix(texture2D(map, vMapUv), texture2D(map, sUv2), sMix);
+float sTuft = 0.0;
+if (vWeed > 0.01) {
+  vec2 sM = vMapUv * 2.5;
+  float sN = sNoise(sM * 5.0) * 0.55 + sNoise(sM * 14.0) * 0.3 + sNoise(sM * 41.0) * 0.15;
+  sTuft = smoothstep(0.4, 0.75, sN + (vWeed - 0.8) * 0.6) * min(1.0, vWeed * 1.5);
+  vec3 sWeed = vec3(0.1, 0.085, 0.04) * (0.55 + 0.9 * sNoise(sM * 90.0)) + vec3(0.05, 0.035, 0.0) * sNoise(sM * 3.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, sWeed, sTuft * 0.75);
+}`)
       .replace('#include <normal_fragment_maps>', `
 vec3 sN1 = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0, sN2 = texture2D(normalMap, sUv2).xyz * 2.0 - 1.0;
 sN2.xy = sN2.xy * sTurn;
 vec3 mapN = mix(sN1, sN2, sMix);
-mapN.xy *= normalScale;
+mapN.xy *= normalScale * (1.0 - sTuft * 0.8);
 normal = normalize(tbn * mapN);`);
   };
   const mesh = new THREE.Mesh(g, mat);
+  paintedFirst(mesh);
   mesh.name = 'catch:shoal';
   mesh.receiveShadow = true;
   return mesh;
@@ -589,11 +689,16 @@ function weld(src: THREE.BufferGeometry): THREE.BufferGeometry {
 
 const balls = new Map<number, THREE.BufferGeometry>();
 
+/** How a stone is shaped: its half-sizes, how far it is sunk (0 sits on the sand, 0.5 half buried), how lumpy, how many flat faces. */
+interface Shape { sx: number; sy: number; sz: number; bury: number; rough: number; cuts: number; edge: number; lean: number }
+interface Palette { top: THREE.Color; side: THREE.Color; crust: THREE.Color; foot: THREE.Color }
+
 /**
- * One weathered stone as a smooth lump: a squashed ball pushed about by noise and cut back by a few worn
- * fracture faces. Its vertex colours say how dark it is: algae on top, paler sides, sand-scoured at the foot.
+ * One weathered stone as a smooth lump: a squashed ball pushed about by noise and cut back by a few worn fracture
+ * faces, its top leaning a little one way. Its vertex colours: dark algae turf on what faces up, bare paler stone on
+ * the sides, patches of pale crust, and sand-dusted where it goes into the sand.
  */
-function stone(rnd: () => number, detail: number, sx: number, sy: number, sz: number, bury: number, rough: number, palette: { top: THREE.Color; side: THREE.Color; foot: THREE.Color }): THREE.BufferGeometry {
+function stone(rnd: () => number, detail: number, f: Shape, palette: Palette): THREE.BufferGeometry {
   let ball = balls.get(detail);
   if (!ball) {
     const src = new THREE.IcosahedronGeometry(1, detail);
@@ -605,50 +710,60 @@ function stone(rnd: () => number, detail: number, sx: number, sy: number, sz: nu
   g.setIndex(ball.getIndex());
   const s = Math.floor(rnd() * 100000);
   const planes: [THREE.Vector3, number][] = [];
-  const cuts = 2 + Math.floor(rnd() * 3);
-  for (let i = 0; i < cuts; i++) {
-    const a = rnd() * Math.PI * 2, up = (rnd() - 0.2) * 1.1;
-    planes.push([new THREE.Vector3(Math.cos(a), up, Math.sin(a)).normalize(), 0.55 + rnd() * 0.3]);
+  for (let i = 0; i < f.cuts; i++) {
+    const a = rnd() * Math.PI * 2, up = (rnd() - 0.15) * 1.3;
+    planes.push([new THREE.Vector3(Math.cos(a), up, Math.sin(a)).normalize(), 0.5 + rnd() * 0.3]);
   }
+  const la = rnd() * Math.PI * 2, lx = Math.cos(la) * f.lean, lz = Math.sin(la) * f.lean;
   const p = g.getAttribute('position') as THREE.BufferAttribute;
   const col = new Float32Array(p.count * 3);
   const v = new THREE.Vector3(), c = new THREE.Color();
-  const shade: number[] = [];
+  const shade = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).normalize();
-    const big = fbm3(v.x * 1.2 + 3, v.y * 1.2, v.z * 1.2, s, 2);
-    const mid = fbm3(v.x * 3.1, v.y * 3.1 + 5, v.z * 3.1, s + 5, 3);
-    const fine = fbm3(v.x * 9, v.y * 9, v.z * 9 + 7, s + 9, 2);
-    const rad = 1 + (big - 0.5) * 0.55 + (mid - 0.5) * 0.22 * rough + (fine - 0.5) * 0.06 * rough;
+    const big = fbm3(v.x * 1.1 + 3, v.y * 1.1, v.z * 1.1, s, 2);
+    const mid = fbm3(v.x * 2.9, v.y * 2.9 + 5, v.z * 2.9, s + 5, 3);
+    const fine = noise3(v.x * 11, v.y * 11, v.z * 11 + 7, s + 9);
+    const rad = 1 + (big - 0.5) * 1.1 + (mid - 0.5) * 0.45 * f.rough + (fine - 0.5) * 0.05 * f.rough;
     v.multiplyScalar(rad);
     // worn fracture faces: pressed back to a plane, with a rounded edge
     for (const [n, d] of planes) {
       const over = v.dot(n) - d;
-      const k = 0.12;
-      const soft = over > -k * 3 ? -k * Math.log(1 + Math.exp(-over / k)) : over; // smooth min(over, 0)
+      const soft = over > -f.edge * 4 ? -f.edge * Math.log(1 + Math.exp(-over / f.edge)) : over; // smooth min(over, 0)
       v.addScaledVector(n, soft - over);
     }
-    v.set(v.x * sx, v.y * sy, v.z * sz);
-    // the buried part flares a little and flattens
-    if (v.y < 0) v.y *= 0.7;
-    v.y += sy * (0.62 - bury);
+    // the top leans; what is under the sand flares and flattens
+    const up = Math.max(0, v.y);
+    v.set(v.x * f.sx, v.y * f.sy, v.z * f.sz);
+    v.y += (v.x * lx + v.z * lz) * up;
+    if (v.y < 0) {
+      v.y *= 0.6;
+      v.x *= 1.08;
+      v.z *= 1.08;
+    }
+    v.y -= f.sy * (f.bury * 2 - 1) * 0.6;
     p.setXYZ(i, v.x, v.y, v.z);
-    shade.push(rad);
+    shade[i] = rad;
   }
   g.computeVertexNormals();
   const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
+  const top = Math.max(1e-3, ...Array.from({ length: p.count }, (_, i) => p.getY(i)));
   for (let i = 0; i < p.count; i++) {
-    const ny = nrm.getY(i), y = p.getY(i);
-    const blot = fbm3(p.getX(i) * 2.2, y * 2.2, p.getZ(i) * 2.2, s + 33, 3);
-    // algae on what faces up, bare stone on the sides, pale sand-scoured stone at the foot
-    c.copy(palette.side).lerp(palette.top, Math.min(1, Math.max(0, (ny - 0.15) * 1.6 + (blot - 0.5) * 1.4)));
-    c.lerp(palette.foot, Math.max(0, Math.min(1, 1 - y / (sy * 0.22))) * 0.55);
-    // hollows are darker
-    const hollow = Math.min(1, Math.max(0.55, 0.75 + (shade[i] - 1) * 1.6));
-    const mottle = 0.82 + blot * 0.36;
-    col[i * 3] = c.r * hollow * mottle;
-    col[i * 3 + 1] = c.g * hollow * mottle;
-    col[i * 3 + 2] = c.b * hollow * mottle;
+    const ny = nrm.getY(i), x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const blot = fbm3(x * 2.4, y * 2.4, z * 2.4, s + 33, 3), crust = noise3(x * 3.3 + 1, y * 3.3, z * 3.3, s + 41);
+    // algae on what faces up, bare stone on the sides
+    c.copy(palette.side).lerp(palette.top, Math.min(1, Math.max(0, (ny - 0.1) * 1.2 + (blot - 0.5) * 2.6)) * 0.92);
+    // pale crust in patches, mostly on the sides
+    c.lerp(palette.crust, Math.max(0, Math.min(1, (crust - 0.62) * 5)) * (0.75 - Math.max(0, ny) * 0.4));
+    // the knuckles a shade paler, the hollows darker
+    const k = Math.min(1.12, Math.max(0.55, 0.82 + (shade[i] - 1) * 1.3));
+    const mottle = 0.78 + blot * 0.44;
+    c.multiplyScalar(k * mottle);
+    // dusted with sand toward the foot
+    c.lerp(palette.foot, Math.max(0, Math.min(1, 1 - y / (top * 0.2))) * 0.4);
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
@@ -656,7 +771,10 @@ function stone(rnd: () => number, detail: number, sx: number, sy: number, sz: nu
 
 /** Barnacles, pale flecks and pits, on a square that repeats: red darkens, green paints pale, alpha is height. */
 function rockSkin(): THREE.DataTexture {
-  const N = 256, data = new Uint8Array(N * N * 4);
+  return laterTexture(256, 256, false, [110, 40, 0, 120], paintRock);
+}
+function* paintRock(data: Uint8Array): Generator {
+  const N = 256;
   const per = (x: number, y: number, f: number, s: number): number => {
     // noise that repeats every N pixels
     const P = f, fx = (x / N) * P, fy = (y / N) * P;
@@ -667,6 +785,7 @@ function rockSkin(): THREE.DataTexture {
   };
   const height = new Float32Array(N * N), pale = new Float32Array(N * N), dark = new Float32Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (x === 0 && (y & 15) === 15) yield;
     const i = y * N + x;
     const n = per(x, y, 8, 1) * 0.5 + per(x, y, 16, 2) * 0.3 + per(x, y, 64, 3) * 0.2;
     height[i] = n;
@@ -674,10 +793,10 @@ function rockSkin(): THREE.DataTexture {
   }
   // barnacles: little pale cones with a dark mouth, in clusters
   const rnd = seeded(907);
-  for (let k = 0; k < 520; k++) {
+  for (let k = 0; k < 1400; k++) {
     const cx = rnd() * N, cy = rnd() * N;
-    if (per(Math.floor(cx), Math.floor(cy), 4, 9) < 0.45) continue;
-    const r = 1.4 + rnd() * 3.2;
+    if (per(Math.floor(cx), Math.floor(cy), 6, 9) < 0.58) continue;
+    const r = 0.9 + rnd() * rnd() * 2.6;
     for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
       const d = Math.hypot(dx, dy) / r;
       if (d > 1) continue;
@@ -687,9 +806,9 @@ function rockSkin(): THREE.DataTexture {
     }
   }
   // fine pale flecks
-  for (let k = 0; k < 2600; k++) {
+  for (let k = 0; k < 3200; k++) {
     const i = Math.floor(rnd() * N) * N + Math.floor(rnd() * N);
-    pale[i] = Math.max(pale[i], 0.3 + rnd() * 0.4);
+    pale[i] = Math.max(pale[i], 0.25 + rnd() * 0.35);
   }
   for (let i = 0; i < N * N; i++) {
     data[i * 4] = Math.round(255 * Math.min(1, 0.36 + height[i] * 0.22 + dark[i] * 0.12));
@@ -697,7 +816,6 @@ function rockSkin(): THREE.DataTexture {
     data[i * 4 + 2] = 0;
     data[i * 4 + 3] = Math.round(255 * Math.min(1, height[i] * 0.8));
   }
-  return dataTexture(data, N, N, false);
 }
 
 let rockMat: THREE.MeshStandardMaterial | null = null;
@@ -722,8 +840,8 @@ rw /= rw.x + rw.y + rw.z;
 vec2 ra = vRockP.yz * 1.1, rb = vRockP.xz * 1.1 + 0.37, rc = vRockP.xy * 1.1 + 0.71;
 vec4 rt = texture2D(tRock, ra) * rw.x + texture2D(tRock, rb) * rw.y + texture2D(tRock, rc) * rw.z;
 vec4 rt2 = texture2D(tRock, ra * 3.1) * rw.x + texture2D(tRock, rb * 3.1) * rw.y + texture2D(tRock, rc * 3.1) * rw.z;
-diffuseColor.rgb *= rt.r * 1.6 + rt2.r * 0.5;
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.6, 0.54), max(rt.g, rt2.g * 0.6) * 0.75);
+diffuseColor.rgb *= rt.r * 1.5 + rt2.r * 0.6;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.53, 0.47), max(rt.g, rt2.g * 0.5) * 0.6);
 float rockH = rt.a + rt2.a * 0.4;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
@@ -739,45 +857,74 @@ float rockH = rt.a + rt2.a * 0.4;`)
   return m;
 }
 
+let placeholder: THREE.BufferGeometry | null = null;
+
 /**
- * A weathered boulder on the bottom, with a smaller one against it and a few stones round its foot, all one mesh.
- * Centred on the bottom where the group stands; `radius` is about how far it reaches. Its foot is sunk into the sand.
+ * A weathered boulder on the bottom, with a smaller one or two against it and a few stones by its foot, all one
+ * mesh. Centred on the bottom where the group stands; `radius` is about how far it reaches. Its foot is sunk into
+ * the sand. (Its shape is worked out in spare moments, like the textures.)
  */
 export function createCatchRock(seed: number, radius: number): THREE.Group {
   const rnd = seeded(seed * 7919 + 13);
   const group = new THREE.Group();
   group.name = 'catch:rock';
-  const tops = [0x26302b, 0x2d3329, 0x232b2a, 0x333628];
-  const sides = [0x58574e, 0x4d5150, 0x5f5a4d, 0x4a4b45];
-  const pal = (): { top: THREE.Color; side: THREE.Color; foot: THREE.Color } => ({
-    top: new THREE.Color(tops[Math.floor(rnd() * tops.length)]),
-    side: new THREE.Color(sides[Math.floor(rnd() * sides.length)]),
-    foot: new THREE.Color(0x8c8672),
-  });
-  const parts: THREE.BufferGeometry[] = [];
-  const r = radius;
-  // the big one
-  const big = stone(rnd, 7, r * (0.55 + rnd() * 0.15), r * (0.3 + rnd() * 0.12), r * (0.45 + rnd() * 0.15), 0.25, 1, pal());
-  big.rotateY(rnd() * Math.PI * 2);
-  parts.push(big);
-  // a smaller one leaning on it
-  const a = rnd() * Math.PI * 2, d = r * 0.55;
-  const small = stone(rnd, 4, r * 0.28, r * 0.2, r * 0.24, 0.3, 1, pal());
-  small.rotateY(rnd() * 6.28);
-  small.translate(Math.cos(a) * d, 0, Math.sin(a) * d);
-  parts.push(small);
-  // loose stones round the foot
-  for (let i = 0; i < 6; i++) {
-    const b = rnd() * Math.PI * 2, e = r * (0.6 + rnd() * 0.55), z = r * (0.04 + rnd() * 0.07);
-    const pebble = stone(rnd, 1, z * (1 + rnd() * 0.6), z * 0.6, z, 0.4, 0.5, pal());
-    pebble.rotateY(rnd() * 6.28);
-    pebble.translate(Math.cos(b) * e, 0, Math.sin(b) * e);
-    parts.push(pebble);
+  if (!placeholder) {
+    placeholder = new THREE.IcosahedronGeometry(0.001, 0);
+    placeholder.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(placeholder.getAttribute('position').count * 3), 3));
   }
-  const geo = mergeGeometries(parts);
-  for (const p of parts) p.dispose();
-  const mesh = new THREE.Mesh(geo, rockMaterial());
+  const mesh = new THREE.Mesh(placeholder, rockMaterial());
+  paintedFirst(mesh);
   mesh.castShadow = mesh.receiveShadow = true;
   group.add(mesh);
+  const tops = [0x232a22, 0x2b3024, 0x1f2624, 0x312f24];
+  const sides = [0x5a5850, 0x4c504e, 0x615b4e, 0x4a4a44];
+  const crusts = [0x8d7f69, 0x86766f, 0x7f806c];
+  const pal = (): Palette => ({
+    top: new THREE.Color(tops[Math.floor(rnd() * tops.length)]),
+    side: new THREE.Color(sides[Math.floor(rnd() * sides.length)]),
+    crust: new THREE.Color(crusts[Math.floor(rnd() * crusts.length)]),
+    foot: new THREE.Color(0x9c9680),
+  });
+  later((function* () {
+    const parts: THREE.BufferGeometry[] = [];
+    const r = radius, kind = rnd();
+    // the big one: a rounded boulder, a blocky one with broken faces, or a low slab
+    const f: Shape = kind < 0.4
+      ? { sx: r * (0.55 + rnd() * 0.12), sy: r * (0.42 + rnd() * 0.16), sz: r * (0.45 + rnd() * 0.12), bury: 0.35, rough: 1, cuts: 3, edge: 0.12, lean: 0.25 }
+      : kind < 0.75
+        ? { sx: r * (0.52 + rnd() * 0.12), sy: r * (0.48 + rnd() * 0.2), sz: r * (0.42 + rnd() * 0.12), bury: 0.3, rough: 0.8, cuts: 4 + Math.floor(rnd() * 2), edge: 0.05, lean: 0.35 }
+        : { sx: r * (0.62 + rnd() * 0.1), sy: r * (0.32 + rnd() * 0.08), sz: r * (0.5 + rnd() * 0.1), bury: 0.35, rough: 0.9, cuts: 3, edge: 0.07, lean: 0.3 };
+    const big = stone(rnd, 6, f, pal());
+    big.rotateY(rnd() * Math.PI * 2);
+    parts.push(big);
+    yield;
+    // how far the big one reaches each way, to set the others against it
+    const bp = big.getAttribute('position') as THREE.BufferAttribute;
+    const reach = (a: number): number => {
+      let m = 0;
+      for (let i = 0; i < bp.count; i++) if (bp.getY(i) > -0.02) m = Math.max(m, bp.getX(i) * Math.cos(a) + bp.getZ(i) * Math.sin(a));
+      return m;
+    };
+    // a smaller one lying apart from it, and sometimes a second
+    const side = rnd() * Math.PI * 2, n = rnd() < 0.6 ? 1 : 2;
+    for (let i = 0; i < n; i++) {
+      const a = side + i * (2.2 + rnd() * 1.6), k = r * (i ? 0.14 : 0.22), d = reach(a) + k * (1.4 + rnd() * 1.5);
+      const small = stone(rnd, i ? 3 : 4, { sx: k * (1 + rnd() * 0.3), sy: k * (0.65 + rnd() * 0.35), sz: k, bury: 0.4, rough: 1, cuts: 2 + Math.floor(rnd() * 2), edge: 0.06, lean: 0.2 }, pal());
+      small.rotateY(rnd() * 6.28);
+      small.translate(Math.cos(a) * d, 0, Math.sin(a) * d);
+      parts.push(small);
+      yield;
+    }
+    // loose stones scattered round its foot
+    for (let i = 0, m = 2 + Math.floor(rnd() * 4); i < m; i++) {
+      const b = rnd() * Math.PI * 2, e = reach(b) * (1.2 + rnd() * 1.1), z = r * (0.02 + rnd() * rnd() * 0.06);
+      const pebble = stone(rnd, 1, { sx: z * (1 + rnd() * 0.6), sy: z * (0.45 + rnd() * 0.3), sz: z, bury: 0.3, rough: 0.6, cuts: 1, edge: 0.1, lean: 0 }, pal());
+      pebble.rotateY(rnd() * 6.28);
+      pebble.translate(Math.cos(b) * e, 0, Math.sin(b) * e);
+      parts.push(pebble);
+    }
+    mesh.geometry = mergeGeometries(parts);
+    for (const p of parts) p.dispose();
+  })());
   return group;
 }

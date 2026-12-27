@@ -287,7 +287,7 @@ export const DORADO: SpeciesDef = {
       col = mixC(col, TAIL_ROOT, smooth(0.78, 0.84, p.s) * (1 - band) * 0.7);
       // healed scars: the scales there grew back small and dull, a paler, faintly pink gold, a little puckered
       const pucker = scarK > 0 ? noise((p.s * 900) | 0, p.y * 900, 67) : 0;
-      if (scarK > 0) col = mixC(col, mulC(HEALED, 0.88 + 0.2 * pucker), scarK * 0.5);
+      if (scarK > 0) col = mixC(col, mulC(HEALED, 0.88 + 0.2 * pucker), scarK * 0.72);
 
       return {
         col,

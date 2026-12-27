@@ -7,7 +7,9 @@
  *   game-reel, game-reach, game-hold   as in the landing: from his eyes, winding / reaching down / holding the fish up
  *   rod, reel, jaw                     each grip close up
  *   open-back, open-palm, open-side    the open hand, for its shape
- *   arm                                the forearm, cuff, watch and sleeve from the side
+ *   arm, arm-top, wrist                the forearm, cuff, watch and sleeve from the side, from above, the wrist close
+ *   hold-near, jaw-under               the fish held by the jaw, from nearer his eyes and from below
+ *   jaw-bare                           the jaw grip with the fish hidden: red ball its mouth, blue where the hand holds
  */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -59,6 +61,13 @@ scene.add(right.group, left.group);
 const rod = createRod('boat');
 scene.add(rod.group);
 let fish: THREE.Group | null = null;
+const marks = [0xff2020, 0x2040ff].map((c) => {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: c, depthTest: false }));
+  m.renderOrder = 9;
+  m.visible = false;
+  scene.add(m);
+  return m;
+});
 
 // the landing's own numbers (src/main.ts, landingFrame)
 const eye = new THREE.Vector3(0, 1.7, 0.5);
@@ -72,13 +81,15 @@ function stage(reach: number, up: number, spin = 0, L = 0.45): void {
   const wy = 0;
   const hy = Math.max(eye.y - 0.3 - span * 0.62, wy + 0.3 + 0.14 * L);
   const hz = eye.z - Math.max(span * 0.78, Math.sqrt(Math.max(0, span * span - (eye.y - hy) * (eye.y - hy))));
-  const hx = 0.08 * span;
+  const hx = -0.04 * span;
   const wx = 0.15, wz = -0.9;
   f.position.set(wx + (hx - wx) * up, wy - 0.05 + (hy - wy) * up, wz + (hz - wz) * up);
   f.quaternion.setFromEuler(new THREE.Euler(0.4 * (1 - up), -Math.PI * 0.5 - 0.5 + 0.5, 0, 'YXZ'));
   if (up > 0) {
-    rodZ.set(0, eye.y - hy, eye.z - hz).normalize().negate();
-    rodX.set(-1, 0.1, 0).normalize();
+    // (as in the game: its flank to him, turned a little up toward the sun)
+    // (the lab's fish faces the other way across its body from the game's, so the turn is mirrored to keep it upright)
+    rodZ.set(0, eye.y - hy, eye.z - hz).normalize().addScaledVector(tmp.copy(sun.position).normalize(), 0.45).normalize().negate();
+    rodX.set(-1, 0.12, 0).normalize();
     rodY.crossVectors(rodZ, rodX).normalize();
     rodZ.crossVectors(rodX, rodY).normalize();
     basis.makeBasis(rodX, rodY, rodZ);
@@ -90,7 +101,7 @@ function stage(reach: number, up: number, spin = 0, L = 0.45): void {
   f.localToWorld(mouth);
   side.set(0, 0, 1).applyQuaternion(f.quaternion);
   // the rod in his right hand
-  rodX.set(-0.1 + 0.5 * reach, 0.42 + 0.3 * reach, -1 + 0.25 * reach).normalize();
+  rodX.set(-0.1 + 0.7 * reach, 0.42 + 0.35 * reach, -1 + 0.35 * reach).normalize();
   rodY.copy(f.position).sub(eye).normalize().negate();
   rodY.addScaledVector(rodX, -rodY.dot(rodX)).normalize();
   rodZ.crossVectors(rodX, rodY).normalize();
@@ -99,7 +110,7 @@ function stage(reach: number, up: number, spin = 0, L = 0.45): void {
   rodZ.crossVectors(rodX, rodY).normalize();
   basis.makeBasis(rodX, rodY, rodZ);
   rod.group.quaternion.setFromRotationMatrix(basis);
-  handAt.set(eye.x + 0.3 + 0.08 * reach, eye.y - 0.44, eye.z - 0.34);
+  handAt.set(eye.x + 0.3 + 0.12 * reach, eye.y - 0.44 + 0.04 * reach, eye.z - 0.34 + 0.08 * reach);
   rod.group.position.copy(handAt).addScaledVector(rodX, -rod.gripX);
   rod.setBend(0.6);
   rod.group.updateMatrixWorld(true);
@@ -113,7 +124,17 @@ function stage(reach: number, up: number, spin = 0, L = 0.45): void {
     handAxis.lerp(side, reach).normalize();
   }
   const big = 1 + (Math.max(1, Math.min(2.6, handAt.distanceTo(eye) / 0.7)) - 1) * reach;
-  left.hold(handAt, handAxis, elbow.set(eye.x - 0.5, eye.y - 0.7, eye.z + 0.25), Math.sin(Math.PI * reach) * 0.9, big);
+  // (as in the game: reaching out, the arm comes in from the bottom left corner of his view)
+  elbow.set(eye.x - 0.5, eye.y - 0.7, eye.z + 0.25);
+  if (reach > 0) {
+    const cam = new THREE.Object3D();
+    cam.position.copy(eye);
+    cam.lookAt(f.position);
+    cam.rotateY(Math.PI); // (an Object3D looks down +z; a camera down -z)
+    tmp.set(-0.34, -0.36, -0.3).applyQuaternion(cam.quaternion).add(eye);
+    elbow.lerp(tmp, reach);
+  }
+  left.hold(handAt, handAxis, elbow, Math.sin(Math.PI * reach) * 0.9, big);
 }
 
 /** Runs the landing's left hand from winding to holding, the way the game does, ending at `reach`. */
@@ -124,7 +145,7 @@ function play(to: number, up: number): void {
   stage(to, up);
 }
 
-const views = ['game-reel', 'game-reach', 'game-hold', 'rod', 'reel', 'jaw', 'open-back', 'open-palm', 'open-side', 'arm'];
+const views = ['game-reel', 'game-reach', 'game-hold', 'rod', 'reel', 'jaw', 'open-back', 'open-palm', 'open-side', 'arm', 'arm-top', 'wrist', 'jaw-under', 'hold-near', 'jaw-bare'];
 function look(from: THREE.Vector3, at: THREE.Vector3, fov = 60): void {
   camera.fov = fov;
   camera.position.copy(from);
@@ -162,14 +183,34 @@ async function view(name: string): Promise<string> {
     play(1, 1);
     right.group.visible = rod.group.visible = false;
     look(mouth.clone().add(new THREE.Vector3(0.05, 0.1, 0.5)), mouth, 40);
-  } else if (name.startsWith('open') || name === 'arm') {
+  } else if (name === 'jaw-bare') {
+    // the jaw grip with the fish hidden: a red ball at its mouth, a blue one where the hand is told to hold
+    play(1, 1);
+    right.group.visible = rod.group.visible = fish.visible = false;
+    marks[0].position.copy(mouth);
+    marks[1].position.copy(handAt);
+    marks.forEach((m) => (m.visible = true));
+    look(mouth.clone().add(new THREE.Vector3(0.05, 0.1, 0.5)), mouth, 30);
+    renderer.render(scene, camera);
+    marks.forEach((m) => (m.visible = false));
+    return 'ok';
+  } else if (name === 'jaw-under') {
+    play(1, 1);
+    right.group.visible = rod.group.visible = false;
+    look(mouth.clone().add(new THREE.Vector3(0.12, -0.25, 0.3)), mouth, 40);
+  } else if (name === 'hold-near') {
+    play(1, 1);
+    look(eye.clone().lerp(mouth, 0.45), mouth, 50);
+  } else if (name.startsWith('open') || name.startsWith('arm') || name === 'wrist') {
     fish.visible = rod.group.visible = left.group.visible = false;
     const at = new THREE.Vector3(0, 1.2, 0);
     // flat, palm down, fingers away from us
-    right.hold(at, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0.05, 1.15, 0.5), name === 'arm' ? 0 : 0.9, 1, 'rod');
+    right.hold(at, new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0.05, 1.15, 0.5), name.startsWith('open') ? 0.9 : 0, 1, 'rod');
     if (name === 'open-back') look(new THREE.Vector3(0.05, 1.6, 0.2), at, 40);
     else if (name === 'open-palm') look(new THREE.Vector3(0.05, 0.8, 0.15), at, 40);
     else if (name === 'open-side') look(new THREE.Vector3(-0.45, 1.25, 0.1), at, 40);
+    else if (name === 'arm-top') look(new THREE.Vector3(0.0, 1.75, 0.2), new THREE.Vector3(0, 1.18, 0.15), 40);
+    else if (name === 'wrist') look(new THREE.Vector3(0.25, 1.3, 0.12), new THREE.Vector3(0, 1.2, 0.08), 40);
     else look(new THREE.Vector3(0.5, 1.35, 0.25), new THREE.Vector3(0, 1.18, 0.15), 40);
   }
   renderer.render(scene, camera);

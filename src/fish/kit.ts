@@ -365,10 +365,17 @@ const FX_SAG_VERT = /* glsl */ `
 transformed.y -= uFishFx.x * uWiggle.w * fishXn * fishXn;
 `;
 const FX_WET_FRAG = /* glsl */ `
+if (uFishFx.z > 0.5) {
+  // (close up, the blue of the sky is balanced out, as a camera would: silver reads as silver, gold as gold)
+  vec3 skyS = reflectedLight.indirectSpecular;
+  outgoingLight += 0.8 * (vec3(dot(skyS, vec3(0.3, 0.5, 0.2))) - skyS);
+  outgoingLight *= vec3(1.02, 1.0, 0.96);
+}
 if (uFishFx.y > 0.0) {
   vec3 wetV = normalize(vViewPosition);
   vec3 wetN = normalize(mix(normal, nonPerturbedNormal, 0.3));
-  float wetF = 0.03 + 0.97 * pow(1.0 - clamp(dot(wetN, wetV), 0.0, 1.0), 5.0);
+  // (a film of water: a weak mirror, strongest where it turns away from the eye, but never a white edge)
+  float wetF = 0.02 + 0.22 * pow(1.0 - abs(dot(wetN, wetV)), 4.0);
   vec3 wetR = inverseTransformDirection(reflect(-wetV, wetN), viewMatrix);
   vec3 wetSky = textureCube(uFishSky, vec3(wetR.x, abs(wetR.y), wetR.z)).rgb;
   // (below the horizon it sees the sea: much darker)
@@ -382,9 +389,16 @@ if (uFishFx.y > 0.0) {
   }
   #endif
   // the film darkens and deepens the colours under it a little
-  outgoingLight = mix(outgoingLight, outgoingLight * outgoingLight / max(vec3(0.05), vec3(dot(outgoingLight, vec3(0.333)))) * 0.92, 0.25 * uFishFx.y);
-  outgoingLight += uFishFx.y * (wetSky * wetF * 0.6 + wetSun);
+  float wetG = dot(outgoingLight, vec3(0.333));
+  outgoingLight = mix(outgoingLight, max(vec3(0.0), mix(vec3(wetG), outgoingLight, 1.12)) * 1.12, uFishFx.y);
+  outgoingLight += uFishFx.y * (mix(vec3(dot(wetSky, vec3(0.333))), wetSky, 0.12) * wetF * 0.75 + wetSun);
 }
+`;
+/** The mark goes only into the hidden picture (drawn without tone mapping): on the screen it would let the page behind show through. */
+const FX_MARK_FRAG = /* glsl */ `
+#ifndef TONE_MAPPING
+if (uFishFx.z > 0.5) gl_FragColor.a = 0.25;
+#endif
 `;
 /** Adds the extras to a fish material's shader (after its own changes). */
 export function addFishFx(shader: THREE.WebGLProgramParametersWithUniforms, fx: FishFx): void {
@@ -396,7 +410,7 @@ export function addFishFx(shader: THREE.WebGLProgramParametersWithUniforms, fx: 
     .replace('objectNormal = normalize(objectNormal);', 'objectNormal.x -= 2.0 * uFishFx.x * fishXn * objectNormal.y;\nobjectNormal = normalize(objectNormal);');
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform vec4 uFishFx;\nuniform samplerCube uFishSky;')
-    .replace('#include <opaque_fragment>', `${FX_WET_FRAG}\n#include <opaque_fragment>\nif (uFishFx.z > 0.5) gl_FragColor.a = 0.25;`);
+    .replace('#include <opaque_fragment>', `${FX_WET_FRAG}\n#include <opaque_fragment>\n${FX_MARK_FRAG}`);
 }
 
 function fishMaterial(p: FishParts, uniforms: { uWiggle: { value: THREE.Vector4 } } & FishFx): THREE.MeshStandardMaterial {

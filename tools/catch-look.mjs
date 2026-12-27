@@ -3,6 +3,7 @@
 //
 //   npm run build && node tools/catch-look.mjs [beach|rowboat|sailboat|yacht] [species] [width] [height]
 //     [--at=2.5,5] only these moments (seconds)   [--page=file.html] another build   [--tag=-x] added to the picture names
+//     [--size=pounds:class] a fish of that weight and size class (0 = Baby)
 //
 // Saves lab/output/catch-<spot>-0.jpg to -5.jpg (far out, coming in, alongside, the hand going down,
 // lifted, held).
@@ -25,26 +26,30 @@ const browser = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swif
 const page = await (await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 })).newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+// (a drawing program that does not compile says so on the console, and the thing it draws is simply missing)
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 1500)); });
 await page.goto(pathToFileURL(pageFile).href);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 120000 });
 await page.waitForTimeout(2000);
 await page.click(`#panelSheet.on [data-trip="${spot}"]`);
 await page.waitForTimeout(4000);
-const who = await page.evaluate((want) => {
+const who = await page.evaluate(([want, cls]) => {
   const g = window.__game, s = g.session;
   const w = s.swimmers.find((x) => x.fish.species === want) ?? s.swimmers[0];
+  if (cls) { w.fish.oz = cls[0] * 16; w.fish.classIndex = cls[1]; }
   s.aim = 0; s.land = { x: 0, y: 6 }; w.x = 0; w.y = 3; w.mode = 'hooked'; s.target = w; s.phase = 'fight'; s.reel = 1;
-  s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 1.2, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3 };
+  s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 9, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3 };
+  g.frame(0.01); g.paintNow(); s.fight.dist = 1.2;
   for (let i = 0; i < 80 && !g.landing(); i++) g.frame(0.05);
   return `${w.fish.species} ${Math.round(w.fish.oz / 16)} lb, landing started: ${g.landing()}`;
-}, want);
+}, [want, flag('size')?.split(':').map(Number)]);
 console.log(who);
 const moments = flag('at')?.split(',').map(Number) ?? [0.5, 1.5, 2.5, 3.2, 3.9, 5.0];
 for (let i = 0; i < moments.length; i++) {
   await page.evaluate((to) => { const g = window.__game; let n = 0; while (g.landing() && g.landingTime() < to && n++ < 200) g.frame(0.04); }, moments[i]);
   await page.waitForTimeout(1500);
   const file = join(out, `catch-${spot}${tag}-${i}.jpg`);
-  await page.screenshot({ path: file, type: 'jpeg', quality: 82 });
+  await page.screenshot({ path: file, type: 'jpeg', quality: 82, timeout: 150000 });
   console.log('saved', file);
 }
 console.log(errors.length ? errors : 'no page errors');

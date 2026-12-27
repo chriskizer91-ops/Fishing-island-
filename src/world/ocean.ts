@@ -265,35 +265,37 @@ vec2 ringSlopes(vec2 p) {
   return g;
 }
 
-// White water left where it was thrashed: a thick patch at first, then torn into a net of lace and loose bubbles
-// that spreads and melts away. (The noise is turned and scaled differently each layer so it never shows as a repeat.)
+// White water left where it was thrashed: thick at first, then torn into ever smaller islands with bubbly holes in
+// them, faint threads between and loose bubbles round it, spreading as it melts away. (The noise is turned and scaled
+// differently for each layer, and moved for each patch, so it never shows as a repeat.)
 float foamAt(vec2 p) {
   float f = 0.0;
   for (int i = 0; i < FOAMS; i++) {
     vec4 q = uFoams[i];
     if (q.w <= 0.0) continue;
     vec2 d = p - q.xy;
-    float R = q.w * (0.4 + 0.6 * (1.0 - exp(-q.z * 2.5)));
+    float R = q.w * (0.45 + 0.75 * (1.0 - exp(-q.z * 1.8)));
     float dl = length(d);
-    if (dl > R * 1.4) continue;
-    vec2 pa = mat2(0.8, -0.6, 0.6, 0.8) * d * 2.9 + q.xy * 0.71;
-    vec2 pb = mat2(-0.5, 0.87, -0.87, -0.5) * d * 6.3 + q.xy * 1.3;
-    float n1 = texture2D(tDetail, pa * 0.4).a;
-    float n2 = texture2D(tDetail, pa).a;
-    float n3 = texture2D(tDetail, pb).a;
-    float life = exp(-q.z * 1.3);
+    if (dl > R * 1.5) continue;
+    vec2 pa = mat2(0.8, -0.6, 0.6, 0.8) * d * 2.2 + q.xy * 0.71;
+    vec2 pb = mat2(-0.5, 0.87, -0.87, -0.5) * d * 5.1 + q.xy * 1.3;
+    float n1 = texture2D(tDetail, pa * 0.45).a;
+    float n2 = texture2D(tDetail, pb).a;
+    float n3 = texture2D(tDetail, d * 13.0 + q.xy * 2.1).a;
+    float life = exp(-q.z * 1.2);
     // a ragged outline
-    float edge = 1.0 - smoothstep(0.25, 1.0, (dl + (n1 - 0.5) * R * 1.2) / R);
+    float edge = 1.0 - smoothstep(0.3, 1.0, (dl + (n1 - 0.5) * R * 1.1) / R);
     if (edge <= 0.0) continue;
-    // the thick middle early on
-    float cells = smoothstep(0.3, 0.7, n3);
-    float thick = smoothstep(0.62 - 0.5 * life * edge, 0.7 - 0.5 * life * edge, n2) * life * (0.5 + 0.5 * cells);
-    // the lace: the ridges of the noise, thinning as it ages
-    float ridge = 1.0 - abs(n3 * 2.0 - 1.0);
-    float lace = smoothstep(0.9 - 0.12 * life, 0.97 - 0.1 * life, ridge) * (0.35 + 0.65 * smoothstep(0.35, 0.6, n2));
-    float bub = smoothstep(0.7, 0.74, n2 * 0.5 + n3 * 0.5) * 0.6;
-    float a = max(thick, max(lace, bub) * (0.85 - 0.3 * life)) * edge;
-    f = max(f, a * smoothstep(0.0, 0.06, q.z) * (1.0 - smoothstep(1.3, 2.6, q.z)));
+    // how much is still covered: nearly all of it at first, then smaller and smaller islands
+    float cover = edge * (0.12 + 0.72 * life);
+    float isl = smoothstep(1.0 - cover - 0.05, 1.0 - cover + 0.09, n2 * 0.7 + n1 * 0.3);
+    // bubbly holes in it as it ages, and thinner
+    float body = isl * (0.5 + 0.5 * smoothstep(0.3, 0.7, n3)) * mix(1.0, smoothstep(0.35, 0.6, n3), 0.8 * (1.0 - life)) * (0.45 + 0.45 * life);
+    // faint threads along the islands' edges, and loose bubbles round it
+    float rim = isl * (1.0 - isl) * 1.6 * (1.0 - life) * edge;
+    float bub = smoothstep(0.76, 0.8, n3) * smoothstep(0.1, 0.8, edge) * (0.25 + 0.3 * life);
+    float a = max(body, max(rim, bub));
+    f = max(f, a * smoothstep(0.0, 0.05, q.z) * (1.0 - smoothstep(1.2, 2.6, q.z)));
   }
   return f;
 }
@@ -383,17 +385,21 @@ void main() {
   // What is under the surface: the picture of the scene behind it, bent a
   // little by the ripples.
   vec2 suv = gl_FragCoord.xy / uScreen;
-  vec2 off = N.xz * uRefract / max(1.0, dist * 0.15) - ringG * 0.012 / max(1.0, dist * 0.3);
+  vec2 off = N.xz * uRefract / max(1.0, dist * 0.15) - ringG * 0.05 / max(1.0, dist * 0.3);
+  // (a fish in the landing marks itself in the picture's alpha. It lies just under the surface, so the ripples
+  // bend it far less than the bottom, and the water over its back is clear, not foam)
+  bool marked = false;
+  if (uFx > 0.5) {
+    vec2 near = off * 0.28;
+    if (texture2D(tScene, suv + near).a < 0.5) { marked = true; off = near; }
+    else if (texture2D(tScene, suv + off).a < 0.5) off = near;
+  }
   float behindZ = sceneViewZ(suv + off);
   if (behindZ < vViewZ) { off = vec2(0.0); behindZ = sceneViewZ(suv); }
   float thick = behindZ - vViewZ;
   bool inFront = thick < -0.05;
   thick = inFront ? 60.0 : max(thick, 0.0);
-  vec4 behindA = texture2D(tScene, suv + off);
-  vec3 behind = behindA.rgb;
-  // (a fish in the landing marks itself in the picture's alpha: water over its back is clear, not foam)
-  bool marked = uFx > 0.5 && behindA.a < 0.5;
-
+  vec3 behind = texture2D(tScene, suv + off).rgb;
   // How far below the surface the thing behind it lies (not how far along the
   // line of sight), and how far light travels through water to reach the eye
   // from there. Light bends steeply downward as it enters water, so even at a
@@ -413,6 +419,14 @@ void main() {
     behind *= 1.0 + caustic * shallows * smoothstep(0.03, 0.5, below) * 0.7 * uDay * uRipple;
   }
 
+  if (marked) {
+    // on a fish just under the surface, a finer net of light, and the water's own colour over it
+    float fa = texture2D(tDetail, vWorld.xz * 1.6 + vec2(uTime * 0.09, uTime * 0.06)).a;
+    float fb = texture2D(tDetail, vWorld.xz * 2.3 - vec2(uTime * 0.07, -uTime * 0.08)).a;
+    float fc = pow(clamp(1.0 - abs(fa - fb) * 3.5, 0.0, 1.0), 5.0);
+    behind *= (1.0 + fc * 0.4 * uDay) * mix(vec3(1.0), vec3(0.86, 0.95, 0.97), smoothstep(0.02, 0.5, below));
+  }
+
   float lowSun = 1.0 - smoothstep(0.08, 0.5, uSunDir.y);
   vec3 body = uDeep * sunUp * lightLvl;
   // Light scattering up through thin crests on the far side of a wave.
@@ -420,13 +434,19 @@ void main() {
   float crestH = vH * 3.0 + vHo * 0.9;
   body += uShallow * clamp(crestH + 0.25, 0.0, 1.3) * (0.35 + back * 0.8) * lightLvl * lightLvl;
   vec3 under = behind * absorb + body * (1.0 - absorb);
-  if (uFx > 0.5 && uShade.w > 0.0) {
+  if (uFx > 0.5 && uShade.w > 0.0 && !marked) {
     // the shade of a fish held up over the water
     vec2 d = vWorld.xz - uShade.xy;
     vec2 e = vec2(dot(d, uShadeDir), dot(d, vec2(-uShadeDir.y, uShadeDir.x))) / (uShade.z * vec2(1.0, 0.32));
     under *= 1.0 - uShade.w * (1.0 - smoothstep(0.2, 1.0, length(e)));
   }
 
+  if (uFx > 0.5) {
+    // rings show as bands of light and shade bent into the water, and a little sky on their slopes
+    float rl = length(ringG);
+    under *= 1.0 + clamp(dot(ringG, normalize(uSunDir.xz + vec2(1.0e-4))) * 2.5, -0.22, 0.3);
+    fresnel = min(1.0, fresnel + rl * 0.35);
+  }
   vec3 col = mix(under, refl, fresnel);
 
   vec3 Hh = normalize(V + uSunDir);
@@ -438,8 +458,8 @@ void main() {
   float fn = dA.a * 0.6 + texture2D(tDetail, vWorld.xz * 0.9 + uTime * 0.03).a * 0.4;
   float edge = 1.0 - smoothstep(0.0, 0.03 + fn * 0.06, thick);
   edge *= smoothstep(0.3, 0.6, fn + 0.2) * 0.85 * (1.0 - smoothstep(25.0, 60.0, dist));
-  // over a marked fish only a thin bright waterline where its back breaks the surface
-  if (marked) edge = (1.0 - smoothstep(0.0, 0.005 + fn * 0.006, thick)) * 0.7;
+  // close up in the landing (a fish's back, a hand in the water) only a thin bright waterline where things break the surface
+  if (uFx > 0.5) edge = (1.0 - smoothstep(0.0, 0.002 + fn * 0.004, thick)) * 0.5;
   float crest = smoothstep(0.2, 0.34, vH + (fn - 0.5) * 0.12) * smoothstep(0.58, 0.82, fn);
   // Whitecaps: breaking crests scattered over the sea once the wind passes about 15 knots.
   float cover = clamp((uWind - 8.0) / 14.0, 0.0, 0.32);
@@ -460,6 +480,8 @@ void main() {
   }
   // (and no wash or crest foam over it: the shallows over its back are only shallow because the fish is there)
   if (marked) wash = crest = 0.0;
+  // (nor over anything held up well clear of the sand in the landing, a hand or a sleeve)
+  if (uFx > 0.5 && below < vWorld.y - vFloor - 0.12) wash = 0.0;
   float foam = clamp(edge + crest * 0.45 + whitecap * 0.75 + wash * 0.65 + froth, 0.0, 1.0);
   vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.55 + 0.45 * sunUp) * lightLvl + uSunColor * 0.08;
   // At night anything that disturbs the water lights it up.

@@ -17,7 +17,7 @@
  * Laid out like `bass.ts`: classes, what changes with size, the solid, the skin. Places are written as
  * (s, y) measured on the pictures (y = 0 at the front of the lower lip) and turned into the kit's (s, up).
  */
-import { fbm, hash, lut, mix, mixC, mulC, noise, noise3, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
+import { cells3, fbm, hash, lut, mix, mixC, mulC, noise, noise3, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
 import { regrown, scar, type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
 import { finPaint, type FinLook } from '../skin';
 
@@ -44,7 +44,7 @@ export const GROUPER: SpeciesDef = {
     const S = [0, 0.012, 0.03, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.76, 0.8];
     const BACK_Y = [
       0, // (set below from the mouth)
-      g.per(0.046, 0.061, 0.067, 0.072, 0.075),
+      g.per(0.043, 0.057, 0.063, 0.068, 0.071),
       g.per(0.054, 0.069, 0.075, 0.079, 0.081),
       g.per(0.066, 0.084, 0.091, 0.095, 0.096),
       g.per(0.092, 0.11, 0.117, 0.122, 0.12),
@@ -94,7 +94,7 @@ export const GROUPER: SpeciesDef = {
     /** Thickness of each lip at the front. */
     const lipT = g.per(0.018, 0.024, 0.027, 0.03, 0.033);
     /** How far the jaw drops (degrees): the pictures all show the mouth a little open. */
-    const gape = g.per(16, 17, 17, 18, 18);
+    const gape = g.per(18, 20, 21, 22, 22);
     /** The fins along the ridges. */
     const spinyFrom = g.per(0.29, 0.3, 0.292, 0.29, 0.3);
     const spinyTo = g.per(0.5, 0.5, 0.495, 0.495, 0.5);
@@ -150,7 +150,7 @@ export const GROUPER: SpeciesDef = {
     };
     // From above (from the real fish): half the width as a share of the depth. A huge broad flat head,
     // a thick round trunk, a stout stalk.
-    const WIDE: Pts = [[0, 1.2], [0.012, 0.82], [0.03, 0.62], [0.06, 0.52], [0.1, 0.48], [0.15, 0.45], [0.25, 0.41], [0.35, 0.37], [0.45, 0.34], [0.55, 0.32], [0.65, 0.29], [0.75, 0.25], [0.8, 0.21], [tailBase, 0.18]];
+    const WIDE: Pts = [[0, 0.95], [0.012, 0.76], [0.03, 0.6], [0.06, 0.52], [0.1, 0.48], [0.15, 0.45], [0.25, 0.41], [0.35, 0.37], [0.45, 0.34], [0.55, 0.32], [0.65, 0.29], [0.75, 0.25], [0.8, 0.21], [tailBase, 0.18]];
     const width: Pts = WIDE.map(([s, k]) => [s, k * (s < 0.2 ? 1 : fat) * (top(s) - bottom(s))]);
     const halfW = spline(width);
     /** Distance round the side from the belly line to the back line (for patterns that must not stretch). */
@@ -301,6 +301,20 @@ export const GROUPER: SpeciesDef = {
       return m;
     };
 
+    /**
+     * Dark spots laid out in space rather than on the skin, for the head, whose skin turns every way: each
+     * spot is a small ball and the skin shows where it cuts through it, so they never stretch, and how deep
+     * the cut is varies their size naturally.
+     */
+    const spots3 = (p: BodyPoint, cell: number, fill: number, seed: number): number => {
+      const [d, id] = cells3(p.x / cell, p.y / cell, p.z / cell, seed);
+      if (id > fill) return 0;
+      const k = (id / fill) * 7.31;
+      const r = (0.3 + 0.16 * (k - Math.floor(k))) * (1 + 0.3 * (noise3(p.x / cell * 4, p.y / cell * 4, p.z / cell * 4, seed + 1) - 0.5));
+      const soft = Math.max(0.06, p.px / cell);
+      return smooth(r + soft, r - soft, d) * (0.6 + 0.4 * hash(Math.floor(id * 1e6), 1, seed));
+    };
+
     /** The bars at (s, height on the side), 0..1, ragged and broken into blotches. */
     const barField = (s: number, h: number, v: number): number => {
       if (bars <= 0) return 0;
@@ -377,7 +391,7 @@ export const GROUPER: SpeciesDef = {
       return {
         col,
         h: sc.h + 0.00004 * grain,
-        rough: 0.6 - 0.1 * smooth(0.6, 0.85, sc.d) * smooth(-0.3, 0.4, sc.lx),
+        rough: 0.7 - 0.12 * smooth(0.6, 0.85, sc.d) * smooth(-0.3, 0.4, sc.lx),
         metal: 0.05 * (1 - dark),
       };
     };
@@ -417,8 +431,8 @@ export const GROUPER: SpeciesDef = {
     const head = (p: BodyPoint): Skin => {
       const { s, up: u, y } = p;
       const v = p.q * around(s);
-      // (the very tip of the snout is where the texture gathers to a point: keep it plain there)
-      const tip = smooth(0.016, 0.004, s);
+      // (the texture is coarse along the fish at the very tip of the blunt snout: keep the small detail off it)
+      const tip = smooth(0.011, 0.003, s);
       const fine = smooth(0.0028, 0.0012, p.px) * (1 - tip);
       const cloud = fbm(p.x * 30, v * 30, 5, 3);
       const grain = noise3(p.x * G, p.y * G, p.z * G, 3);
@@ -501,18 +515,30 @@ export const GROUPER: SpeciesDef = {
       let hs = 0;
       if (fine > 0.01) {
         const size = mix(0.0042, 0.0075, smooth(0.02, 0.3, s)) * (onCover > 0.5 ? 1.1 : 1);
-        const hsc = headScale(p.x, v, size);
-        const under = smooth(-0.35, -0.95, hsc.lx) * smooth(0.6, 0.95, hsc.d);
-        col = mixC(col, scaleLook(col, hsc.d, hsc.lx, hsc.id, under, p.px / size, 0.7 * (1 - 0.7 * inner)), fine);
-        hs = fine * (1 - inner) * 0.00016 * (smooth(-0.9, 0.6, hsc.lx) * (1 - hsc.d * hsc.d) - 0.6 * under);
+        // (where the snout and chin face forward the scales are laid out on the front face, so they keep their shape)
+        const fw = smooth(0.034, 0.012, s);
+        const one = (hsc: { d: number; lx: number; id: number }): [C3, number] => {
+          const under = smooth(-0.35, -0.95, hsc.lx) * smooth(0.6, 0.95, hsc.d);
+          return [
+            scaleLook(col, hsc.d, hsc.lx, hsc.id, under, p.px / size, 0.7 * (1 - 0.7 * inner)),
+            (1 - inner) * 0.00016 * (smooth(-0.9, 0.6, hsc.lx) * (1 - hsc.d * hsc.d) - 0.6 * under),
+          ];
+        };
+        let [sc, sh] = fw < 1 ? one(headScale(p.x, v, size)) : [col, 0];
+        if (fw > 0) {
+          const [fc, fh] = one(headScale(p.z + 3, p.y, size));
+          sc = mixC(sc, fc, fw);
+          sh = mix(sh, fh, fw);
+        }
+        col = mixC(col, sc, fine);
+        hs = fine * sh;
       }
 
       // the spots: dense over the whole head, smaller on the lips
       const dens = mix(0.88, 0.62, Math.max(lip, underJaw * 0.6));
-      const sp = spotField(p.x, v, spotCell * mix(0.75, 0.6, lip), spotR, dens, 141, p.px);
-      col = mixC(col, mulC(SPOT, 0.9 + 0.3 * grain), sp * 0.88 * (1 - inner) * (1 - tip));
+      const sp = spots3(p, spotCell * mix(0.52, 0.44, lip), dens, 141);
+      col = mixC(col, mulC(SPOT, 0.9 + 0.3 * grain), sp * 0.88 * (1 - inner) * (1 - 0.8 * tip));
       col = mixC(col, PINK, inner * 0.8);
-      col = mixC(col, mulC(LIP, 0.92), tip * 0.7);
 
       // ---- shape: light and shadow from the relief, a little darker in the deepest folds ----
       const crease = Math.max(grooveU, grooveL * 0.9, preGroove * 0.6, folds * 0.9);
@@ -532,7 +558,7 @@ export const GROUPER: SpeciesDef = {
       return {
         col,
         h: H,
-        rough: 0.56 - 0.1 * lip - 0.1 * inner,
+        rough: 0.66 - 0.1 * lip - 0.16 * inner,
         metal: 0.03,
       };
     };
@@ -540,14 +566,15 @@ export const GROUPER: SpeciesDef = {
     // ---- fin painters: the kit's rays and fleshy base, then the spots ----
     // `fan`: how much wider the fin is at its free edge than at its base. The kit's `span` is its width 0.6 of
     // the way out; with this the spots keep their shape from the base to the edge.
-    const spotted = (look: FinLook, seed: number, cell: number, edgeLight: number, fan: number): FinPainter => {
+    // `stretch`: how much the spots must be shortened along the rays to come out round (raked rays run longer than the fin is tall).
+    const spotted = (look: FinLook, seed: number, cell: number, edgeLight: number, fan: number, stretch = 1): FinPainter => {
       const inner = finPaint(look);
       const PALE = C(0xc8b088);
       return (p: FinPoint): Skin => {
         const sk = inner(p);
         const wide = (1 + (fan - 1) * p.v) / (1 + (fan - 1) * 0.6);
         const fx = p.u * p.span * wide;
-        const fy = p.v * p.len;
+        const fy = p.v * p.len * stretch;
         const aa = Math.max(p.du * p.span * wide, p.dv * p.len);
         const sp = spotField(fx, fy, cell, spotR * 1.05, 0.92, seed, aa) * smooth(0.04, 0.14, p.v) * smooth(0.99, 0.9, p.v);
         sk.col = mixC(sk.col, mulC(SPOT, 0.85 + 0.3 * hash(Math.floor(fx / cell), Math.floor(fy / cell), seed + 9)), sp * 0.85);
@@ -556,12 +583,12 @@ export const GROUPER: SpeciesDef = {
         return sk;
       };
     };
-    const FIN = (web: number, ray: number, base: number, edge: number): Omit<FinLook, 'flesh'> => ({ web, ray, base, edge, streak: 0.35, rayWide: 1.6, rayShow: 0.7, relief: 0.9, rough: 0.62 });
+    const FIN = (web: number, ray: number, base: number, edge: number): Omit<FinLook, 'flesh'> => ({ web, ray, base, edge, streak: 0.15, rayWide: 1.6, rayShow: 0.5, relief: 0.9, rough: 0.7 });
     const finTone = g.per(1.0, 0.92, 0.88, 0.86, 0.82);
     const T3 = (hex: number): number => mulHex(hex, finTone);
-    const SOFT_FIN = spotted({ ...FIN(T3(0x8e6a28), T3(0x7a5a24), T3(0x84682e), T3(0xa08040)), flesh: 0.22 }, 201, spotCell * 0.7, 0.4, 1.8);
+    const SOFT_FIN = spotted({ ...FIN(T3(0x8e6a28), T3(0x7a5a24), T3(0x84682e), T3(0xa08040)), flesh: 0.22 }, 201, spotCell * 0.7, 0.4, 1.4, 1.7);
     const SPINY_FIN = spotted({ ...FIN(T3(0x8a6828), T3(0x7a5a24), T3(0x84682e), T3(0x9c7e40)), flesh: 0.2, spines: { until: 1, n: 11, col: T3(0xa08446) } }, 211, spotCell * 0.7, 0.2, 1.1);
-    const TAIL_FIN = spotted({ ...FIN(T3(0x846428), T3(0x6e5222), T3(0x7e642c), T3(0x9c7e42)), flesh: 0.14 }, 221, spotCell * 0.75, 0.45, 2.6);
+    const TAIL_FIN = spotted({ ...FIN(T3(0x846428), T3(0x6e5222), T3(0x7e642c), T3(0x9c7e42)), flesh: 0.14 }, 221, spotCell * 0.75, 0.45, 2.6, 1.35);
     const PEC_FIN = spotted({ ...FIN(T3(0x947030), T3(0x7e5e28), T3(0x8a6c34), T3(0xa88a4c)), flesh: 0.18 }, 231, spotCell * 0.68, 0.5, 3.5);
     const PEL_FIN = spotted({ ...FIN(T3(0x8c6a2c), T3(0x765824), T3(0x8a6c34), T3(0xa08444)), flesh: 0.18 }, 241, spotCell * 0.68, 0.4, 3.5);
 
@@ -647,7 +674,7 @@ export const GROUPER: SpeciesDef = {
             name: 'pectoral',
             // a big round fan set low behind the gill cover, pointing back
             base: [[pecS + 0.004, upOf(pecS + 0.004, -0.004 * hk)], [pecS, upOf(pecS, 0.05 * hk)]],
-            dir: [1, -0.12, 0.28],
+            dir: [1, -0.12, 0.17],
             edge: [
               [0, -0.024],
               [0.04 * pecL / 0.17, -0.05],

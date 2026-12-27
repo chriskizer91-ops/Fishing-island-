@@ -28,7 +28,7 @@
  * (s, y) measured on the pictures (y = 0 at the tip of the lower jaw) and turned into the kit's (s, up).
  */
 import { cells3, fbm, hash, mix, mixC, mulC, noise, noise3, ramp, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
-import { regrown, type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
+import { type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
 import { finPaint } from '../skin';
 
 /** Stations along the body where the outline was measured on the three pictures. */
@@ -356,6 +356,10 @@ export const TARPON: SpeciesDef = {
     const SC_FROM = gill - 0.03;
     const pitchAt = (s: number): number => ((TAIL_BASE - SC_FROM) / SCALES_ALONG) * (1 - 0.28 * smooth(SC_FROM, TAIL_BASE, s));
 
+    /** The Massive's old wound (null on the others): where, and its half size in s and in up. */
+    const WOUND = g.per(null, null, { s: 0.665, up: upOf(0.665, -0.006), rs: 0.04, ru: 0.32 });
+    const WOUND_C = C(0xbcb6ac);
+
     const body = (p: BodyPoint): Skin => {
       const sc = p.scale!;
       const { lx, ly, d, aa, id } = sc;
@@ -407,11 +411,12 @@ export const TARPON: SpeciesDef = {
       col = mulC(col, 1 + crinkle * fine * (0.07 * (crink - 0.5) + 0.04 * (grain - 0.5)));
 
       // The back: dark olive green over the top, each scale glinting teal or gold, its edge gold.
-      const tealK = smooth(0.4, 0.75, id + 0.4 * (cloud2 - 0.5));
+      // (teal and gold drift along the back in broad patches; each scale only nudges them)
+      const tealK = smooth(0.35, 0.75, flow + 0.25 * (id - 0.5));
       let bk: C3 = mixC(OLIVE, TEAL, tealK * 0.6);
-      bk = mixC(bk, GOLD, smooth(0.62, 0.92, 1 - id + 0.5 * (cloud - 0.5)) * bronze * 0.75);
+      bk = mixC(bk, GOLD, smooth(0.55, 0.9, 1 - flow + 0.3 * (cloud - 0.5) + 0.2 * (id - 0.5)) * bronze * 0.75);
       bk = mixC(bk, BACK_TOP, topness * 0.7);
-      bk = mulC(bk, 0.85 + 0.3 * id);
+      bk = mulC(bk, 0.9 + 0.18 * id);
       const bglint = smooth(0.85, 0.1, gd) * (0.35 + 0.5 * id);
       bk = mixC(bk, mixC(TEAL, GOLD, 0.35 + 0.5 * bronze), bglint * 0.55 * (1 - 0.4 * topness));
       bk = mixC(bk, mulC(bk, 1.6), fan * 0.3);
@@ -422,11 +427,24 @@ export const TARPON: SpeciesDef = {
       // The rim of each scale: a thin, soft warm-grey hairline (gold on the back) and a faint shadow under the
       // rim of the scale in front. In the light swim build the rims fade so no dark net shows.
       const line = Math.max(0.03, 0.9 * aa);
+      // The Massive's old wound, low on the flank behind the middle: the silver there grew back dull and
+      // crinkled in small uneven flakes, its plates' rims faint. A soft, ragged patch, not a sharp one.
+      let wound = 0;
+      if (WOUND) {
+        const e = 1 - ((s - WOUND.s) / WOUND.rs) ** 2 - ((p.up - WOUND.up) / WOUND.ru) ** 2 + 0.6 * (fbm(s * 60, p.up * 8, 77, 2) - 0.5);
+        wound = smooth(-0.1, 0.5, e);
+      }
+      const rimK = 1 - 0.6 * wound;
       const rim = smooth(1 - line - aa, 1 - 0.2 * line, d) * smooth(-0.7, 0.1, lx);
       const hair = smooth(1 - 3.4 * line, 1 - 2.2 * line, d) * smooth(1 - 0.9 * line, 1 - 1.7 * line, d) * smooth(-0.4, 0.3, lx);
-      col = mixC(col, RIM_GOLD, hair * mix(0.18, 0.55, backness) * sharp);
-      col = mixC(col, mixC(mulC(RIM, 0.8 + 0.3 * cloud), mulC(GOLD, 0.8), backness * 0.6), rim * mix(0.12, 0.42, sharp) * (1 - 0.3 * smooth(-0.6, -1, h)) * (0.75 + 0.5 * cloud2));
+      col = mixC(col, RIM_GOLD, hair * mix(0.18, 0.55, backness) * sharp * rimK);
+      col = mixC(col, mixC(mulC(RIM, 0.8 + 0.3 * cloud), mulC(GOLD, 0.8), backness * 0.6), rim * mix(0.12, 0.42, sharp) * (1 - 0.3 * smooth(-0.6, -1, h)) * (0.75 + 0.5 * cloud2) * rimK);
       col = mulC(col, 1 - 0.12 * sc.under);
+      if (wound > 0) {
+        const wc = cells3(p.x * 700, p.y * 700, p.z * 700, 43);
+        const flake = smooth(0.0, 0.3, wc[0]);
+        col = mixC(col, mulC(WOUND_C, 0.86 + 0.22 * wc[1] - 0.08 * (1 - flake) * fine), wound * 0.65);
+      }
       // the last scales run onto the root of the tail fin and take on its colour
       const root = smooth(TAIL_BASE - 0.03, TAIL_BASE, s);
       col = mixC(col, FIN_ROOT, root * 0.5);
@@ -436,9 +454,9 @@ export const TARPON: SpeciesDef = {
       const hPlate = 0.016 * pitchAt(s) * plate * (1 - 0.3 * smooth(-0.7, -1, h));
       return {
         col,
-        h: hPlate + 0.00003 * fan + 0.000015 * crinkle * crink * fine,
-        rough: mix(0.32, 0.46, backness) - 0.12 * glint + 0.06 * rim,
-        metal: mix(mix(0.3, 0.5, glint), 0.1, backness) * (1 - 0.5 * root),
+        h: hPlate * (1 - 0.5 * wound) + 0.00003 * fan + 0.000015 * crinkle * crink * fine + 0.00004 * wound * fine * (grain - 0.5),
+        rough: mix(0.32, 0.46, backness) - 0.12 * glint + 0.06 * rim + 0.2 * wound,
+        metal: mix(mix(0.3, 0.5, glint), 0.1, backness) * (1 - 0.5 * root) * (1 - 0.5 * wound),
       };
     };
 
@@ -512,7 +530,9 @@ export const TARPON: SpeciesDef = {
         const [s1, y1] = pts[i + 1];
         if ((y - y0) * (y - y1) <= 0 && y0 !== y1) return mix(s0, s1, (y - y0) / (y1 - y0));
       }
-      return y > pts[0][1] ? pts[0][0] : pts[pts.length - 1][0];
+      const a = pts[0];
+      const b = pts[pts.length - 1];
+      return Math.abs(y - a[1]) < Math.abs(y - b[1]) ? a[0] : b[0];
     };
     const maxTopY = (s: number): number => (s > MAX_TOP[MAX_TOP.length - 1][0] ? mouthEndY : polyY(MAX_TOP, s));
     /** The preopercle's width (the gap between its two edges). */
@@ -554,7 +574,8 @@ export const TARPON: SpeciesDef = {
       const maxIn = Math.min(y - yM, yMT - y, maxEnd);
       const onMax = smooth(-0.0008, 0.0008, maxIn);
       // the cheek: behind the bones round the eye, in front of the preopercle, above the jaw
-      const cheekIn = Math.min(s - orbS, frontPre, y - Math.max(yM, yMT));
+      // (behind the corner of the mouth the cheek reaches down to the top of the jaw's hinge, so no gap is left between them)
+      const cheekIn = Math.min(s - orbS, frontPre, y - (s > mouthEndS ? yM : Math.max(yM, yMT)));
       const onCheek = smooth(-0.0008, 0.0008, cheekIn) * smooth(0.75, 0.45, u);
       // the gill cover: behind the preopercle, in front of its free edge; the subopercle under the seam
       const subY = polyY(SUBOP, s);
@@ -767,16 +788,9 @@ export const TARPON: SpeciesDef = {
       skin: { head, body },
 
       // =====================================================================
-      // 4. Trophy marks: the Massive's regrown scales and healed hook scar
+      // 4. Trophy marks: the Massive's old wound and healed hook scar are painted by `body` (WOUND) and
+      //    `head` (hookScar), soft and worn into the silver rather than laid over it.
       // =====================================================================
-      marks: g.per(
-        [],
-        [],
-        [
-          // (the healed hook scar from the corner of the mouth is painted with the head, soft and pale)
-          regrown([0.665, upOf(0.665, -0.006)], [0.04, 0.32], 0xb2aca4, 'both'),
-        ],
-      ),
     };
 
     /** A spot traced on the adult, carried to this class. */

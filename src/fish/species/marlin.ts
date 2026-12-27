@@ -17,8 +17,9 @@
  * with keels; a stiff, narrow crescent tail, its lower lobe the longer. Fine skin, no scales showing.
  *
  * Places are written as (s, y) measured on the Massive picture (y = 0 on the line through the tip of
- * the bill) and carried to the other classes by `fromM`: the head grows or shrinks along s and a point
- * keeps its `up` (its share of the way from belly to back).
+ * the bill) and carried to the other classes by `fromM`: the head grows or shrinks along s (and sits
+ * further back behind the longer bills of the Medium and Large) and a point keeps its `up` (its share of
+ * the way from belly to back).
  */
 import { cells3, fbm, hash, mix, outline, mixC, mulC, noise, noise3, smooth, spline, srgb, type C3, type Pts } from '../paintkit';
 import { scar, type BodyPoint, type FinPainter, type FinPoint, type Skin, type SpeciesDef } from '../form';
@@ -38,10 +39,15 @@ const M_BACK: Pts = [
   [0.55, 0.08], [0.6, 0.072], [0.65, 0.063], [0.7, 0.0525], [0.75, 0.0395], [0.79, 0.0285], [0.82, 0.0225],
   [0.84, 0.0205], [TAIL_BASE, 0.02],
 ];
-/** The Massive's belly line. In front of 0.035 it is the underside of the bill; behind, the closed lower jaw and throat. */
+/**
+ * The Massive's belly line. In front of 0.027 it is the underside of the bill; behind, the lower jaw and
+ * throat with the mouth SHUT: the picture's open jaw lifted back by the kit's drop (17 degrees about the
+ * corner of the mouth at 0.105), so that opened again it lands where the picture has it.
+ */
 const M_BELLY: Pts = [
-  [0, -0.0005], [0.006, -0.004], [0.012, -0.0053], [0.02, -0.006], [0.03, -0.0071], [0.036, -0.0078], [0.042, -0.0094], [0.047, -0.0128],
-  [0.055, -0.0198], [0.06, -0.0282], [0.075, -0.041], [0.09, -0.0535], [0.105, -0.0665], [0.12, -0.0785], [0.14, -0.0905],
+  [0, -0.0005], [0.006, -0.004], [0.012, -0.0053], [0.02, -0.006], [0.025, -0.0065], [0.028, -0.0078], [0.031, -0.0112],
+  [0.035, -0.0152], [0.04, -0.0184], [0.045, -0.022], [0.05, -0.025], [0.06, -0.0328], [0.07, -0.041], [0.08, -0.0505],
+  [0.09, -0.0598], [0.1, -0.0688], [0.11, -0.0765], [0.12, -0.0828], [0.13, -0.0885], [0.14, -0.0935],
   [0.16, -0.1015], [0.18, -0.1115], [0.2, -0.1195], [0.22, -0.1265], [0.25, -0.134], [0.28, -0.1395], [0.31, -0.1435],
   [0.35, -0.1465], [0.4, -0.146], [0.45, -0.1395], [0.5, -0.1285], [0.55, -0.114], [0.6, -0.095], [0.65, -0.074],
   [0.7, -0.0575], [0.75, -0.045], [0.79, -0.034], [0.82, -0.0285], [0.84, -0.0265], [TAIL_BASE, -0.026],
@@ -67,23 +73,28 @@ export const MARLIN: SpeciesDef = {
     // =====================================================================
     // 1. What changes with size (measured on the five pictures)
     // =====================================================================
-    /** The rear edge of the gill cover: the young fish have shorter heads. */
-    const gill = g.per(0.21, 0.215, 0.222, 0.228, 0.23);
-    const hk = gill / M_GILL;
+    /**
+     * The head against the Massive's: the bill's extra length (the whole head sits that much further
+     * back), and how long the head is from the tip of the lower jaw to the gill cover. Measured on the
+     * pictures: the eye at 0.104, 0.142, 0.143, 0.123, 0.12 and the gill cover's edge at 0.205, 0.245,
+     * 0.243, 0.228, 0.232. The Medium and Large have the longest bills; the Baby the shortest head.
+     */
+    const billX = g.per(0, 0.022, 0.024, 0, 0);
+    const headK = g.per(0.88, 0.97, 0.95, 1, 1.02);
     /** Depth for its length, as a share of the Massive's: head, trunk, tail stalk. */
     const headF = g.per(0.82, 0.78, 0.86, 1, 1.0);
     const trunkF = g.per(0.72, 0.75, 0.93, 1, 1.03);
     const stalkF = g.per(0.88, 0.95, 1, 1, 1.05);
     /** The eye: where along, and its radius (the dark socket ring round it is painted on). */
-    const eyeS = g.per(0.105, 0.11, 0.117, 0.124, 0.126);
-    const eyeR = g.per(0.0104, 0.01, 0.0096, 0.0094, 0.0092);
+    const eyeS = g.per(0.104, 0.142, 0.143, 0.123, 0.12);
+    const eyeR = g.per(0.0118, 0.0114, 0.0108, 0.0104, 0.0102);
     /** The front dorsal lobe: start of the base, the tip (s and height above the back). */
-    const dFrom = g.per(0.19, 0.198, 0.195, 0.19, 0.19);
-    const dTipS = g.per(0.29, 0.295, 0.28, 0.267, 0.274);
+    const dFrom = g.per(0.19, 0.212, 0.215, 0.19, 0.2);
+    const dTipS = g.per(0.293, 0.299, 0.296, 0.266, 0.28);
     const dH = g.per(0.15, 0.132, 0.118, 0.11, 0.105);
     /** The first anal fin: start of its base, its tip (s and depth below the belly). */
-    const aFrom = g.per(0.535, 0.54, 0.55, 0.555, 0.555);
-    const aTipS = g.per(0.605, 0.612, 0.628, 0.646, 0.642);
+    const aFrom = g.per(0.54, 0.565, 0.555, 0.555, 0.555);
+    const aTipS = g.per(0.612, 0.644, 0.636, 0.646, 0.644);
     const aH = g.per(0.078, 0.082, 0.1, 0.11, 0.106);
     /** The tail's lobes, from the middle of the stalk. */
     const lobeUp = g.per(0.148, 0.142, 0.15, 0.155, 0.153);
@@ -92,17 +103,21 @@ export const MARLIN: SpeciesDef = {
     const pectL = g.per(0.27, 0.26, 0.255, 0.245, 0.24);
     const pelvL = g.per(0.135, 0.125, 0.115, 0.104, 0.098);
     /** How bright the bars are, how much bronze there is, and how worn the old fish is. */
-    const bars = g.per(1, 0.92, 0.66, 0.42, 0.24);
+    const bars = g.per(1, 0.92, 0.7, 0.52, 0.26);
     const bronze = g.per(0.55, 0.45, 0.45, 0.75, 0.85);
     const wear = g.per(0, 0, 0.2, 0.65, 1);
     /** How open the mouth is (degrees), as the pictures hold it. */
-    const gape = g.per(11, 11, 10, 10, 9);
+    const gape = g.per(17, 17, 17, 17, 16);
 
     // =====================================================================
     // 2. The solid
     // =====================================================================
     /** Carries a Massive s to this class: the head (in front of the gill cover) scales by `hk`. */
-    const warp = (s: number): number => mix(s * hk, s, smooth(0.2, 0.42, s));
+    const J = 0.028; // the tip of the lower jaw on the Massive
+    const headS = (s: number): number => (s < J ? (s * (J + billX)) / J : J + billX + (s - J) * headK);
+    const warp = (s: number): number => mix(headS(s), s, smooth(0.2, 0.42, s));
+    /** The rear edge of the gill cover. */
+    const gill = warp(M_GILL);
     /** Depth factor along the body. */
     const F = (s: number): number => mix(mix(mix(1, headF, smooth(0.035, 0.12, s)), trunkF, smooth(0.16, 0.3, s)), stalkF, smooth(0.68, 0.82, s));
     const back: Pts = M_BACK.map(([s, y]) => [warp(s), y * F(s)]);
@@ -126,11 +141,11 @@ export const MARLIN: SpeciesDef = {
 
     // From above (from the real fish): the bill round, the head narrow, the body a little under half as
     // wide as deep, the tail stalk wider than deep at its keels.
-    const WIDE: Pts = [[0, 0.5], [0.03, 0.48], [0.05, 0.36], [0.08, 0.3], [0.12, 0.29], [0.2, 0.3], [0.3, 0.29], [0.45, 0.28], [0.6, 0.29], [0.7, 0.31], [0.78, 0.36], [0.83, 0.42], [TAIL_BASE, 0.46]];
+    const WIDE: Pts = [[0, 0.5], [0.03, 0.47], [0.05, 0.32], [0.08, 0.245], [0.12, 0.215], [0.2, 0.235], [0.3, 0.265], [0.45, 0.265], [0.6, 0.28], [0.7, 0.31], [0.78, 0.37], [0.82, 0.42], [0.845, 0.41], [TAIL_BASE, 0.32]];
     const width: Pts = WIDE.map(([s, w]) => [s, w * (top(s) - bottom(s))]);
 
     /** The closed mouth: the underside of the upper jaw, from the tip of the lower jaw back to the corner. */
-    const MOUTH_M: Pts = [[0.042, -0.0089], [0.055, -0.0103], [0.07, -0.0135], [0.09, -0.0185], [0.11, -0.0235], [0.128, -0.0288]];
+    const MOUTH_M: Pts = [[0.029, -0.0072], [0.04, -0.0082], [0.05, -0.0097], [0.06, -0.0113], [0.07, -0.0138], [0.08, -0.0168], [0.09, -0.0205], [0.1, -0.0236], [0.105, -0.025]];
     const mouthYs = lineM(MOUTH_M);
     const mouthLine: Pts = mouthYs.map(([s, y]) => [s, upOf(s, y)]);
     const mouthY = spline(mouthYs);
@@ -156,7 +171,11 @@ export const MARLIN: SpeciesDef = {
     /** The upper jaw bone: a fleshy fold along the mouth from under the eye to its rounded end past the corner. */
     const MAXILLA = smoothLine(lineM([[0.07, -0.0105], [0.095, -0.0165], [0.115, -0.022], [0.132, -0.027], [0.141, -0.031]]));
     /** Folds of the gill membrane under the throat, from below the jaw back to the gill opening. */
-    const BRANCH = [0, 1, 2, 3].map((i) => smoothLine(lineM([[0.125 + 0.006 * i, -0.06 - 0.008 * i], [0.155 + 0.004 * i, -0.073 - 0.0075 * i], [0.183, -0.082 - 0.0068 * i], [0.2 - 0.005 * i, -0.087 - 0.0055 * i]])));
+    const BRANCH = [0, 1, 2, 3, 4].map((i) => {
+      const j = (hash(i, 3, 91) - 0.5) * 0.0009;
+      const a = 0.118 + 0.006 * i + 0.006 * hash(i, 1, 91);
+      return smoothLine(lineM([[a, -0.054 - 0.0064 * i + j], [0.148 + 0.003 * i, -0.067 - 0.0062 * i + j], [0.176, -0.074 - 0.006 * i + j], [0.197 - 0.005 * i - 0.003 * hash(i, 2, 91), -0.077 - 0.0054 * i]]));
+    });
 
     // ---- fins ----
     const ridgeH = (s: number): number => 0.016 * smooth(0.36, 0.3, s) + 0.0085 * smooth(0.69, 0.4, s) * trunkF + 0.002;
@@ -216,6 +235,8 @@ export const MARLIN: SpeciesDef = {
       [0.909, 0.13 * lobeUp],
       [0.922, 0.4 * lobeUp],
       [0.95, 0.72 * lobeUp],
+      // (the Supermassive's upper lobe has an old bite out of its rear edge)
+      ...(g.index === 4 ? ([[0.958, 0.775 * lobeUp], [0.953, 0.81 * lobeUp], [0.957, 0.835 * lobeUp], [0.966, 0.85 * lobeUp]] as Pts) : []),
       [0.976, 0.92 * lobeUp],
       [0.995, lobeUp],
       [0.972, 0.96 * lobeUp],
@@ -242,21 +263,26 @@ export const MARLIN: SpeciesDef = {
     // 3. The skin
     // =====================================================================
     const C = srgb;
-    const BACK_DEEP = C(g.per(0x04124a, 0x061040, 0x060e30, 0x070c26, 0x0c0f1c));
-    const BACK = C(g.per(0x08309a, 0x0a2884, 0x0c1f62, 0x0e1c52, 0x161c34));
-    const COBALT = C(g.per(0x2056d0, 0x2250c0, 0x2444a0, 0x24408c, 0x2e3a60));
-    const VIOLET = C(g.per(0x4a4c8c, 0x4a4888, 0x4c4878, 0x524a72, 0x504a5c));
+    const BACK_DEEP = C(g.per(0x020828, 0x020620, 0x020518, 0x020412, 0x05060e));
+    const BACK = C(g.per(0x05208a, 0x041a72, 0x04144e, 0x040f40, 0x0a1026));
+    const COBALT = C(g.per(0x1e50cc, 0x1e48b8, 0x1e3c94, 0x1e367e, 0x283458));
+    // (on the young fish the seam is bright cobalt; violet on the old)
+    const VIOLET = C(g.per(0x2a60d4, 0x2a5ac8, 0x3654a8, 0x524a72, 0x504a5c));
+    const seamK = g.per(0.75, 0.7, 0.55, 0.4, 0.4);
     const BRONZE = C(g.per(0x8a7458, 0x86705a, 0x84705c, 0x96785a, 0x8c7860));
-    const SILVER_HI = C(g.per(0xd0dae4, 0xccd6e0, 0xc8ced6, 0xc4cad0, 0xc0c2c4));
-    const SILVER = C(g.per(0xaebccc, 0xaab8c6, 0xa8b0bc, 0xa6acb6, 0xa8aaae));
+    const SILVER_HI = C(g.per(0xd0dcea, 0xccd8e6, 0xc8d2de, 0xc6d0dc, 0xc0c4ca));
+    const SILVER = C(g.per(0xaebcd0, 0xaab8cc, 0xa8b2c4, 0xa8b0c0, 0xa8acb4));
     const LOWER = C(g.per(0xd6d8de, 0xd4d6dc, 0xd2d3d8, 0xd2d2d4, 0xcccbca));
     const BELLY = C(g.per(0xeaeaea, 0xe8e8e8, 0xe6e4e2, 0xe4e2de, 0xdedad4));
-    const BAR = C(g.per(0x8cd0ff, 0x88c8ff, 0x8cbcf4, 0x8cb2e6, 0x8ea2c8));
+    const BAR = C(g.per(0x90c8f4, 0x8cc0f0, 0x90b8e4, 0x90b0d8, 0x8ea0c0));
     const BAR_SILVER = C(g.per(0xb4d0ff, 0xb0ccf8, 0xb8c8ec, 0xbcc6e0, 0xbcc2d0));
     const TINTS = [C(0xe4d4e4), C(0xd0d8f0), C(0xe6e0c8), C(0xd4e4e6)]; // faint pink, blue, gold, green lights in the silver
 
     /** Where the dark back gives way to the silver, in `up`: high on the head, lower toward the tail. */
-    const darkUpAt = spline([[0, 0.7], [warp(0.1), 0.62], [warp(0.16), 0.52], [warp(0.22), 0.46], [0.3, 0.4], [0.45, 0.34], [0.6, 0.28], [0.72, 0.2], [TAIL_BASE, 0.06]]);
+    // (the young fish are dark further down their sides)
+    const darkLow = g.per(0.14, 0.14, 0.1, 0.03, 0);
+    const darkUp0 = spline([[0, 0.7], [warp(0.1), 0.62], [warp(0.16), 0.52], [warp(0.22), 0.46], [0.3, 0.4], [0.45, 0.34], [0.6, 0.28], [0.72, 0.2], [TAIL_BASE, 0.06]]);
+    const darkUpAt = (s: number): number => darkUp0(s) - darkLow * smooth(0.2, 0.32, s);
 
     /** The bars: about sixteen, a little unevenly spaced, from behind the gill cover to the tail stalk. */
     const BAR_S: number[] = [];
@@ -289,16 +315,19 @@ export const MARLIN: SpeciesDef = {
       const tq = fbm(p.x * 40 + 3, (p.y + 0.5 * p.z) * 40, 13, 2);
       col = mixC(col, TINTS[Math.min(3, Math.floor(tq * 4))], 0.16 * smooth(0.06, 0.22, Math.abs(tq - 0.5)) * smooth(-0.85, -0.3, up));
       col = mulC(col, 0.96 + 0.08 * cloud + 0.04 * (cloud2 - 0.5));
+      // long faint streaks in the silver, as the light runs along the muscle under it
+      const streak = fbm(p.x * 7 + 5, (p.y + 0.4 * p.z) * 70, 15, 3);
+      col = mulC(col, 1 + 0.09 * (streak - 0.5) * smooth(0.6, 0.1, up));
 
       // The back: cobalt over navy, darkest along the top, with a soft cobalt sheen that comes and goes.
       let bk: C3 = mixC(BACK, BACK_DEEP, topness * 0.85);
-      bk = mixC(bk, COBALT, smooth(0.45, 0.8, cloud2 + 0.3 * (cloud - 0.5)) * 0.4 * (1 - 0.6 * topness));
+      bk = mixC(bk, COBALT, smooth(0.45, 0.8, cloud2 + 0.3 * (cloud - 0.5)) * g.per(0.6, 0.55, 0.5, 0.4, 0.3) * (1 - 0.6 * topness));
       bk = mulC(bk, 0.9 + 0.2 * cloud);
       // bronze and violet where the back melts into the silver, strongest on the shoulder
       const seam = smooth(darkUp - 0.3, darkUp - 0.04, up) * smooth(darkUp + 0.28, darkUp + 0.02, up);
       const fore = mix(1, 0.35, smooth(0.3, 0.75, s));
       col = mixC(col, bk, backness);
-      col = mixC(col, VIOLET, seam * smooth(darkUp - 0.08, darkUp + 0.12, up) * 0.4);
+      col = mixC(col, VIOLET, seam * smooth(darkUp - 0.08, darkUp + 0.12, up) * seamK);
       col = mixC(col, BRONZE, seam * smooth(darkUp + 0.1, darkUp - 0.1, up) * bronze * fore * (0.6 + 0.5 * cloud) * 0.6);
 
       // The bars: pale blue, each a line of soft beads, fading in and out along its length.
@@ -331,38 +360,48 @@ export const MARLIN: SpeciesDef = {
             const dd = Math.hypot((tb - cy) * pitch, ds - cs);
             bead = Math.max(bead, smooth(r + p.px, r * 0.35, dd) * mix(0.55, 1, hash(i, k, 87)));
           }
-          const line = mix(glowL * 0.85, Math.max(bead, 0.3 * glowL), fine);
+          // close up: a thin line of beads that runs together in places; further off a soft pale line
+          const core = smooth(halfW * 1.1 + p.px, halfW * 0.35, Math.abs(ds));
+          const line = mix(glowL * 0.8, Math.max(bead * 0.9, core * (0.35 + 0.4 * noise(p.y * 160, k, 89)), 0.22 * glowL), fine);
           // how strong this bar is along its length: strong on the dark back, fading down into the silver
-          const reach = mix(-0.45, -0.05, 1 - bars);
+          const reach = mix(-0.6, -0.15, 1 - bars);
           const along = smooth(reach - 0.25, reach + 0.25, up) * smooth(1.0, 0.82, up);
           const fade = smooth(0.25, 0.65, noise(k * 2.3 + 11, up * 2.2, 77) * 0.7 + 0.3 * noise(k * 5.1, up * 6, 79) + 0.15);
           bar = line * along * fade * bars * mix(0.8, 1, smooth(0.8, 0.5, s));
           bar *= 1 - 0.5 * smooth(barGap * 0.45, barGap * 0.5, best);
         }
       }
-      col = mixC(col, mixC(BAR_SILVER, BAR, backness), Math.min(1, bar * mix(0.6, 1.0, backness)));
+      col = mixC(col, mixC(BAR_SILVER, BAR, backness), Math.min(1, bar * mix(0.55, 0.8, backness)));
 
       // Fine skin: a soft pebbling that only shows close up, and faint ripples over the muscle blocks.
-      const ck = cells3(p.x * 520, p.y * 520, p.z * 520, 5);
-      const peb = smooth(0, 0.5, ck[1] - ck[0]);
+      // (the scales are long thin plates buried in the skin: the pebbling is drawn out along the body)
+      const ck = cells3(p.x * 360, p.y * 640, p.z * 640, 5);
+      const peb = smooth(0, 0.5, ck[1] - ck[0]) * (0.5 + 0.5 * cloud2);
       const grain = noise3(p.x * 1500, p.y * 1500, p.z * 1500, 3);
       col = mulC(col, 1 + fine * (0.035 * (peb - 0.5) + 0.03 * (grain - 0.5)));
       const myo = Math.sin((s + 0.25 * Math.abs(up - 0.05)) * 190) * smooth(0.25, 0.35, s) * smooth(0.82, 0.7, s);
-      const h = fine * (0.000022 * peb + 0.00001 * grain) + 0.000012 * myo * cloud;
+      const h = fine * (0.000038 * peb + 0.000012 * grain) + 0.000012 * myo * cloud;
       return { col, back: backness, h };
     };
 
+    /** The dusky skin round the root of the pectoral fin. */
+    const [pecS, pecY] = fromM(0.252, -0.056);
     const body = (p: BodyPoint): Skin => {
       const f = flank(p);
+      const dp = Math.hypot((p.s - pecS) / 0.024, (p.y - pecY) / 0.012);
+      f.col = mulC(f.col, 1 - 0.32 * smooth(1.3, 0.25, dp));
       const stalk = smooth(0.8, TAIL_BASE, p.s);
       // the keels on the tail stalk catch the light
       const keel = smooth(0.25, 0.0, Math.abs(p.up + 0.02)) * stalk;
       const col = mulC(f.col, 1 + 0.12 * keel);
+      // the groove the dorsal fin folds down into: dull, so the top of the back has no bright seam
+      const groove = smooth(0.86, 0.99, p.up) * smooth(0.17, 0.22, p.s) * smooth(0.72, 0.66, p.s);
       return {
-        col,
+        col: mulC(col, 1 - 0.35 * groove),
         h: f.h + 0.0007 * keel,
-        rough: mix(0.28, 0.44, f.back),
-        metal: mix(0.42, 0.06, f.back) * (1 - 0.3 * smooth(-0.6, -1, p.up)),
+        rough: mix(0.34, 0.38, f.back) + 0.3 * groove + 0.1 * (fbm(p.x * 40, p.y * 40, 21, 2) - 0.5),
+        // the back's blue is a sheen too (it is in the light the skin throws back), so it stays blue in a white light
+        metal: mix(0.32, 0.42, f.back) * (1 - 0.55 * smooth(-0.2, -0.95, p.up)),
       };
     };
 
@@ -400,8 +439,8 @@ export const MARLIN: SpeciesDef = {
       const f = flank(p);
       let col = f.col;
       let h = f.h;
-      let rough = mix(0.3, 0.44, f.back);
-      let metal = mix(0.36, 0.06, f.back);
+      let rough = mix(0.34, 0.4, f.back);
+      let metal = mix(0.3, 0.4, f.back);
       const fine = smooth(0.0014, 0.0005, p.px);
       const cloud = fbm(p.x * 30, (p.y + 0.5 * p.z) * 30, 5, 3);
       const edge = coverS(u);
@@ -411,7 +450,7 @@ export const MARLIN: SpeciesDef = {
       const jawBone = below * smooth(mouthEndS + 0.01, mouthEndS - 0.04, s) * smooth(-0.95, -0.6, u + 0.5 * smooth(warp(0.09), warp(0.05), s));
 
       // the bronze cheek behind and below the eye, over the gill cover
-      const ck = smooth(warp(0.112), warp(0.15), s) * smooth(edge + 0.01, edge - 0.02, s) * smooth(-0.35, 0.05, u) * smooth(0.6, 0.36, u);
+      const ck = smooth(warp(0.112), warp(0.15), s) * smooth(edge + 0.01, edge - 0.02, s) * smooth(-0.4, 0.05, u) * smooth(0.72, 0.25, u);
       col = mixC(col, mulC(CHEEK, 0.9 + 0.2 * cloud), ck * 0.75 * (0.5 + 0.5 * bronze));
 
       // the bill: dark on top, paler beneath, its skin rough like fine sandpaper; worn pale at the tip
@@ -434,8 +473,9 @@ export const MARLIN: SpeciesDef = {
       const dPre = polyD(PREOP, s, y);
       const preSide = side;
       // (the plate in front of the crescent is the raised one; behind it the gill cover dips under its rim)
-      const preRim = smooth(0.011, 0.0, dPre) * (preSide < 0 ? 1 : 0.25);
-      const preHollow = smooth(0.01, 0.002, dPre) * smooth(0, 0.002, dPre) * (preSide > 0 ? 1 : 0);
+      const preEnds = smooth(0.74, 0.5, u) * smooth(-0.62, -0.4, u);
+      const preRim = smooth(0.011, 0.0, dPre) * (preSide < 0 ? 1 : 0.25) * preEnds;
+      const preHollow = smooth(0.01, 0.002, dPre) * smooth(0, 0.002, dPre) * (preSide > 0 ? 1 : 0) * preEnds;
       h += 0.0009 * preRim * preRim - 0.0005 * preHollow;
       col = mulC(col, 1 - 0.1 * preHollow + 0.05 * preRim * smooth(0.002, 0.005, dPre));
 
@@ -445,14 +485,14 @@ export const MARLIN: SpeciesDef = {
       const dome = coverK * Math.sin(Math.PI * t);
       const ang = Math.atan2(y - fromM(0.17, 0.0)[1], s - fromM(0.15, 0.0)[0]);
       const striae = (0.5 + 0.5 * Math.sin(ang * 70 + 9 * cloud)) * coverK * fine * smooth(0.3, 0.8, t) * (0.4 + 0.6 * cloud);
-      h += 0.0022 * dome + 0.00002 * striae;
+      h += 0.0012 * dome + 0.00002 * striae;
       col = mulC(col, 1 - 0.015 * striae);
 
       // the upper jaw bone: a fleshy fold along the mouth, ending in a rounded lobe past the corner
       const dMax = polyD(MAXILLA, s, y);
       const maxW = mix(0.003, 0.0065, smooth(warp(0.07), warp(0.13), s));
       const maxK = smooth(maxW, 0.2 * maxW, dMax) * smooth(warp(0.06), warp(0.1), s);
-      h += 0.0007 * maxK * maxK;
+      h += 0.00045 * maxK * maxK;
       col = mixC(col, mulC(FOLD, 1.1 + 0.1 * cloud), maxK * 0.25 * (1 - billK));
       // the crease round it
       const maxCrease = smooth(maxW * 1.5, maxW * 1.05, dMax) * smooth(maxW * 0.75, maxW * 1.05, dMax) * smooth(warp(0.08), warp(0.11), s);
@@ -463,14 +503,15 @@ export const MARLIN: SpeciesDef = {
       let bd = 9;
       for (const b of BRANCH) bd = Math.min(bd, polyD(b, s, y));
       const fan = smooth(edge + 0.004, edge - 0.012, s) * smooth(-0.35, -0.65, u);
-      const branch = smooth(0.0028, 0.0, bd) * fan * smooth(warp(0.135), warp(0.16), s);
+      const fanIn = fan * smooth(warp(0.112), warp(0.14), s);
+      const branch = smooth(0.0026, 0.0, bd) * fanIn * (0.55 + 0.45 * noise(s * 300, y * 300, 93));
       // each fold rounded, the skin between them sinking into a soft shadow
-      h += 0.0005 * branch * branch * (3 - 2 * branch);
-      col = mulC(col, 1 - 0.05 * fan * smooth(warp(0.135), warp(0.16), s) * smooth(0.0012, 0.003, bd) * smooth(0.008, 0.004, bd) + 0.03 * branch);
+      h += 0.0008 * branch * branch * (3 - 2 * branch);
+      col = mulC(col, 1 - 0.14 * fanIn * smooth(0.0012, 0.0026, bd) * smooth(0.006, 0.0035, bd) + 0.05 * branch);
 
       // the eye sits in a smooth bony ring, a little raised
       const de = Math.hypot(s - eyeS, y - eyeY) / eyeR;
-      h += 0.00035 * smooth(2.6, 1.8, de) * smooth(1.15, 1.6, de);
+      h += 0.0002 * smooth(2.8, 1.8, de) * smooth(1.1, 1.7, de);
       col = mulC(col, 1 - 0.06 * smooth(1.7, 1.25, de) * smooth(1.0, 1.2, de));
 
       rough += 0.04 * branch;
@@ -482,26 +523,26 @@ export const MARLIN: SpeciesDef = {
       belly,
       width,
       boxTop: [[0, 2.0], [0.05, 2.0], [0.15, 2.1], [0.4, 2.1], [0.7, 1.95], [0.8, 1.7], [TAIL_BASE, 1.55]],
-      boxBelly: [[0, 2.0], [0.05, 2.1], [0.15, 2.2], [0.4, 2.1], [0.7, 1.9], [0.8, 1.7], [TAIL_BASE, 1.55]],
+      boxBelly: [[0, 2.0], [0.05, 1.75], [0.12, 1.7], [0.2, 1.85], [0.4, 2.05], [0.7, 1.9], [0.8, 1.7], [TAIL_BASE, 1.55]],
       snout: { len: 0.006, round: 0.55 },
       tailBase: TAIL_BASE,
 
       head: {
         edge: coverEdge,
-        gill: { lift: 0.0026, from: -0.85, to: 0.62 },
+        gill: { lift: 0.0013, from: -0.85, to: 0.62 },
         mouth: {
           line: mouthLine,
           lip: g.per(0.0018, 0.0018, 0.0017, 0.0016, 0.0016),
           lipColour: g.per(0xa8a8b4, 0xa4a4b0, 0x9e9ca4, 0x9a9494, 0x948e8c),
           cut: 0.0012,
-          open: { gape, inside: 0x6e5a62, throat: 0x1a1418, depth: 0.85 },
+          open: { gape, inside: 0x8a5658, throat: 0x2a1418, depth: 0.85 },
         },
         eye: {
           at: [eyeS, upOf(eyeS, eyeY)],
           r: eyeR,
-          pupil: 0.56,
-          iris: g.per(0x6a5030, 0x664c2e, 0x604628, 0x5c4226, 0x584024),
-          ring: g.per(0xd4a050, 0xd09a4a, 0xc89444, 0xc08c40, 0xb8863c),
+          pupil: 0.52,
+          iris: g.per(0x8a6434, 0x866032, 0x7e5a2e, 0x7a562c, 0x74522a),
+          ring: g.per(0xc89a50, 0xc4964c, 0xbc8e46, 0xb48842, 0xac823e),
         },
         nostrils: [
           { at: spotM(0.1, 0.009), r: 0.0012 },
@@ -522,7 +563,7 @@ export const MARLIN: SpeciesDef = {
             name: 'pectoral',
             // a long narrow blade from low behind the gill cover, laid back along the side
             base: [spotM(0.241, -0.046), spotM(0.249, -0.064)],
-            dir: [1, -0.23, 0.09],
+            dir: [1, -0.23, g.per(0.12, 0.12, 0.16, 0.12, 0.17)],
             edge: [
               [0, -0.0075],
               [0.05 * pectL / 0.245, -0.0078],
@@ -575,8 +616,8 @@ export const MARLIN: SpeciesDef = {
         [],
         [],
         [
-          scar(spotM(0.236, -0.046), spotM(0.334, 0.088), 0.0042, 0xc4a49c),
-          scar(spotM(0.27, 0.062), spotM(0.292, 0.022), 0.0026, 0xbc9c96),
+          scar(spotM(0.236, -0.046), spotM(0.334, 0.088), 0.0058, 0xb09a92),
+          scar(spotM(0.25, -0.036), spotM(0.326, 0.068), 0.0016, 0xbc9c96),
           scar(spotM(0.548, -0.045), spotM(0.556, -0.078), 0.0022, 0xb4aaaa),
         ],
       ),

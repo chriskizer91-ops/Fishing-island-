@@ -405,6 +405,8 @@ interface Landing {
   nextRipple: number;
   /** Where it broke the surface as it was lifted (null until then). */
   out: THREE.Vector3 | null;
+  /** 0 = light enough to lift clear of the water, 1 = a giant: only its head comes up, alongside. */
+  heavy: number;
   /** Its tail kicks while it is held (landing times). */
   kicks: number[];
 }
@@ -477,7 +479,7 @@ function startLanding(landed: Landed, feet: number): void {
   landing = {
     t: 0, landed, obj, length, model: fishLength(fish.species, cls),
     at: new THREE.Vector3(0.15, 0, -out), far: new THREE.Vector3(1.0, 0, -(out + 2.1 + length * 0.7)),
-    nextSplash: 0, nextRipple: 0, out: null, kicks: [held + 0.12 + Math.random() * 0.1, held + 0.7 + Math.random() * 0.2],
+    nextSplash: 0, nextRipple: 0, out: null, heavy: smooth(80, 140, fish.oz / 16), kicks: [held + 0.12 + Math.random() * 0.1, held + 0.7 + Math.random() * 0.2],
   };
   dressFish(obj);
   world.scene.add(obj);
@@ -499,6 +501,7 @@ function startLanding(landed: Landed, feet: number): void {
   world.scene.add(handRod.group);
   // the scene for it: his hands; on a boat its wooden side and a pale shoal under the water; dark rocks on the bottom
   for (const o of dressing) o.visible = true;
+  for (const st of structures) st.view.group.visible = false; // (the plain shapes of the view from above)
   catchRail.visible = shoal.visible = !!boat;
   if (boat) {
     boat.group.visible = false;
@@ -514,7 +517,7 @@ function startLanding(landed: Landed, feet: number): void {
 /** The landing's fish: wet, marked for the water, and with the sky to shine in it. */
 function dressFish(obj: THREE.Group): void {
   obj.rotation.order = 'YXZ';
-  (obj.userData.fx as THREE.Vector4 | undefined)?.set(0, 1, 1, 0);
+  (obj.userData.fx as THREE.Vector4 | undefined)?.set(0, 0, 1, 0);
   const sky = obj.userData.sky as THREE.IUniform | undefined;
   if (sky) sky.value = waterMat.uniforms.tSky.value;
 }
@@ -526,6 +529,7 @@ function endLanding(): void {
   disposeFish(done.obj);
   if (handRod) world.scene.remove(handRod.group);
   for (const o of dressing) o.visible = false;
+  for (const st of structures) st.view.group.visible = true;
   if (boat) boat.group.visible = true;
   catchWater.end();
   sounds.chime(done.landed.card.newSpecies || done.landed.card.newClass);
@@ -536,6 +540,19 @@ const smooth = (a: number, b: number, x: number): number => {
   const k = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return k * k * (3 - 2 * k);
 };
+/** Half the height of a fish's body in its own units (once its shape is there; a guess till then). */
+function bodyHalf(obj: THREE.Group): number {
+  const d = obj.userData;
+  if (d.half) return d.half as number;
+  const mesh = obj.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
+  const geo = mesh?.geometry;
+  if (geo && geo.getAttribute('position')) {
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const b = geo.boundingBox!;
+    if (b.max.y > b.min.y) return (d.half = Math.min((b.max.y - b.min.y) * 0.5, (d.length as number) * 0.2));
+  }
+  return (d.length as number) * 0.1;
+}
 /** How far up it has come, 0 to 1, as it is lifted: slow while the hand takes its weight, then out, a little too far, and settling. */
 function liftCurve(k: number): number {
   if (k <= 0) return 0;
@@ -547,6 +564,7 @@ function liftCurve(k: number): number {
 const fishTurn = new THREE.Euler(), fishHeld = new THREE.Quaternion();
 const lookAt = new THREE.Vector3(), rodX = new THREE.Vector3(), rodY = new THREE.Vector3(), rodZ = new THREE.Vector3(), rodBasis = new THREE.Matrix4();
 const handAt = new THREE.Vector3(), handAxis = new THREE.Vector3(), elbow = new THREE.Vector3(), mouthAt = new THREE.Vector3(), fishSide = new THREE.Vector3();
+const heldAt = new THREE.Vector3(), heldNose = new THREE.Vector3(), OUTWARD = new THREE.Vector3(0, 0, -1);
 const sunDir = new THREE.Vector3(), drip = new THREE.Vector3(), jolt = new THREE.Vector3();
 function landingFrame(l: Landing, dt: number, feet: number): void {
   l.t += dt;
@@ -569,27 +587,48 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   // in the water: thrashing far out, then swimming in against the line with its head swinging, then turned alongside
   const weave = (Math.sin(t * 3.3) * 0.5 * (1 - come) + Math.sin(t * 5.1 + 1) * 0.1 * (1 - turn)) * (0.5 + 0.3 * L);
   const wx = l.far.x + (l.at.x - l.far.x) * come + weave;
-  const wz = l.far.z + (l.at.z - l.far.z) * come + Math.cos(t * 2.7) * 0.25 * (1 - come);
+  // (a long fish pointing at the boat is kept off its side until it has turned)
+  const wz = l.far.z + (l.at.z - l.far.z) * come + Math.cos(t * 2.7) * 0.25 * (1 - come) - Math.max(0, L * 0.5 - 0.35) * come * (1 - turn);
   const wy = world.waterHeight(wx, wz);
   const heading = 0.5 - (Math.PI / 2 + 0.5) * smooth(0.4, 1.3, t) - (Math.PI / 2) * turn + Math.sin(t * 6.2) * 0.55 * wild;
   const roll = (Math.sin(t * 2.6 + 1) * 1.0 * wild + 0.5 * turn * calm) * (isFlat ? 0.15 : 1);
   const eye = closeCam.position;
   // his eyes: jolted while it thrashes, breathing while he holds it
-  eye.set(Math.sin(t * 9) * 0.012 * calm + Math.sin(t * 0.9) * 0.004 + jolt.x * 0.5, base + 1.62 + Math.sin(t * 7.3) * 0.008 * calm + Math.sin(t * 1.7) * 0.006 * up + jolt.y * 0.4, eyeZ);
+  // he leans out over the side to take it by the jaw (so his arm can reach it), and half straightens as he lifts it
+  const lean = smooth(THRASH - REACH - 0.4, THRASH - 0.05, t) * (1 - 0.6 * smooth(0.1, 0.9, k));
+  eye.set(
+    Math.sin(t * 9) * 0.012 * calm + Math.sin(t * 0.9) * 0.004 + jolt.x * 0.5 - 0.05 * lean,
+    base + 1.62 - 0.5 * lean + Math.sin(t * 7.3) * 0.008 * calm + Math.sin(t * 1.7) * 0.006 * up + jolt.y * 0.4,
+    eyeZ - 0.3 * lean,
+  );
   // lifted out: held up over the water in front of him, side on, head to the left, back uppermost
-  const span = Math.max(0.85, L * 1.15);
+  // (further off on a tall phone screen, so the hand and the whole fish are in view)
+  const wide = Math.tan((closeCam.fov * Math.PI) / 360) * closeCam.aspect;
+  const span = Math.max(0.85, L * Math.max(1.15, 0.64 / wide));
   const hy = Math.max(eye.y - 0.3 - span * 0.62, wy + 0.3 + 0.14 * L);
   const hz = eye.z - Math.max(span * 0.78, Math.sqrt(Math.max(0, span * span - (eye.y - hy) * (eye.y - hy))));
-  const hx = -0.04 * span;
-  const sink = (0.03 + 0.07 * L) * calm;
-  l.obj.position.set(wx + (hx - wx) * up, wy - sink + Math.sin(t * 7) * 0.03 * wild + (hy - wy + sink) * rise, wz + (hz - wz) * up);
+  const hx = (wide < 0.6 ? 0.03 : -0.04) * span;
+  // a giant is not lifted: its head is heaved up by his side, and the rest of it lies away along the surface
+  const big3 = l.heavy;
+  heldAt.set(hx, hy, hz);
+  heldNose.set(-1, 0.12, 0);
+  if (big3 > 0) {
+    tmp.set(-0.8, 0.2, 0.46).normalize();
+    heldNose.lerp(tmp, big3);
+    heldAt.lerp(tmp.multiplyScalar(-0.5 * L).add(elbow.set(eye.x - 0.42, wy + 0.4, eye.z - 1.1)), big3);
+  }
+  // under the surface, the back just breaking it now and then as it rolls and thrashes (deeper while it is far out)
+  const h = bodyHalf(l.obj) * (L / l.model);
+  const sink = h * (0.95 + 0.45 * (1 - come)) * calm;
+  l.obj.position.set(wx + (heldAt.x - wx) * up, wy - sink + Math.sin(t * 7) * 0.45 * h * wild + (heldAt.y - wy + sink) * rise, wz + (heldAt.z - wz) * up);
   l.obj.position.add(jolt);
   l.obj.quaternion.setFromEuler(fishTurn.set(roll, heading, 0, 'YXZ'));
   sunDir.copy(sunLight.position).sub(sunLight.target.position).normalize();
   if (up > 0) {
     // its flank turned to him, and a little up toward the sun so it is lit; hanging a little by the jaw
-    rodZ.set(0, eye.y - hy, eye.z - hz).normalize().addScaledVector(sunDir, 0.45).normalize();
-    rodX.set(-1, 0.12, 0).normalize();
+    // (its +z side is the one turned away, or it would hang belly up)
+    rodZ.set(0, eye.y - heldAt.y, eye.z - heldAt.z).normalize().multiplyScalar(1 - 0.55 * big3).addScaledVector(sunDir, 0.25 * (1 - big3)).addScaledVector(OUTWARD, -big3).normalize().negate();
+    rodX.copy(heldNose).normalize();
     rodY.crossVectors(rodZ, rodX).normalize();
     rodZ.crossVectors(rodX, rodY).normalize();
     rodBasis.makeBasis(rodX, rodY, rodZ);
@@ -598,7 +637,11 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   l.obj.scale.setScalar(L / l.model);
   // held by the jaw its tail sags under its own weight, and flips up as it kicks
   const fx = l.obj.userData.fx as THREE.Vector4 | undefined;
-  if (fx) fx.x = (0.14 - 0.16 * kick) * up * (isFlat ? 0.3 : 1);
+  if (fx) {
+    fx.x = (0.13 + 0.05 * Math.min(1, L / 2) - 0.17 * kick) * up * (1 - 0.75 * big3) * (isFlat ? 0.3 : 1);
+    // (wet once it is out: under the water the surface does the shining)
+    fx.y = smooth(0.15, 0.45, k);
+  }
   wiggle(l.obj, time, (0.5 + 0.7 * wild) * (1 - 0.75 * up) + kick * 1.1);
   // water thrown about: rings spreading from it all the while, white water and spray off the tail
   if (up <= 0 && t > l.nextRipple) {
@@ -613,6 +656,13 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     catchWater.spray(tx, wy, tz, Math.floor((24 + Math.min(60, L * 30)) * (0.3 + wild)), (0.5 + Math.min(1.0, L * 0.4)) * (0.45 + 0.6 * wild), 0.06 + 0.06 * L);
     if (Math.random() < 0.3 + 0.4 * wild) sounds.splash((0.3 + Math.random() * 0.5) * (0.4 + wild));
   }
+  // a giant lies half in the water while he holds its head: it keeps stirring it
+  if (up > 0.5 && big3 > 0.5 && t > l.nextRipple) {
+    l.nextRipple = t + 0.35;
+    const p = l.obj.position;
+    catchWater.addRing(p.x + (Math.random() - 0.5) * L * 0.5, p.z, 0.5 + 0.8 * kick);
+    if (kick > 0.3) catchWater.addFoam(p.x + L * 0.3, p.z - L * 0.2, 0.3);
+  }
   // coming out: the surface swells round it as the hand takes the weight, then it tears out with a crown of water
   if (k > 0 && k < 0.6) {
     const swell = Math.sin(Math.min(1, k / 0.3) * Math.PI * 0.5) * (1 - smooth(0.25, 0.45, k)) - 0.6 * Math.sin(Math.PI * Math.max(0, Math.min(1, (k - 0.25) / 0.35)));
@@ -624,16 +674,17 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
     sounds.splash(1.2);
   }
   if (l.out && t > l.nextSplash) {
-    // water running off it: streams from the tail and the belly, thinning as it drains
-    l.nextSplash = t + 0.03;
-    const drain = Math.exp(-(t - THRASH - LIFT * 0.22) * 1.4);
+    // water running off it: a sheet pouring off the belly and tail at first, then streams and drips from the tail
+    l.nextSplash = t + 0.025;
+    const drain = Math.exp(-(t - THRASH - LIFT * 0.22) * 1.6);
     const lv = l.obj.userData.length as number;
-    for (let i = 0; i < 3; i++) {
-      if (Math.random() > 0.25 + 0.75 * drain) continue;
-      const along = i === 0 ? -0.5 : (Math.random() - 0.6) * 0.8;
-      drip.set(along * lv * 0.98, (i === 0 ? 0 : -0.12) * lv, (Math.random() - 0.5) * 0.02 * lv);
+    const n = 1 + Math.round(7 * drain + Math.random());
+    for (let i = 0; i < n; i++) {
+      const tail = i === 0 || Math.random() < 0.3;
+      const along = tail ? -0.46 - Math.random() * 0.05 : (Math.random() - 0.55) * 0.85;
+      drip.set(along * lv, tail ? (Math.random() - 0.5) * 0.08 * lv : -0.1 * lv, (Math.random() - 0.5) * 0.03 * lv);
       l.obj.localToWorld(drip);
-      catchWater.drop(drip.x, drip.y, drip.z, (Math.random() - 0.5) * 0.15, -0.1 - Math.random() * 0.3, (Math.random() - 0.5) * 0.15, 0.0012 + Math.random() * 0.0025 * (0.4 + drain), 0.5 + Math.random() * 0.5, Math.random() < 0.35);
+      catchWater.drop(drip.x, drip.y, drip.z, (Math.random() - 0.5) * 0.12, -0.05 - Math.random() * 0.3, (Math.random() - 0.5) * 0.12, 0.0012 + Math.random() * 0.0035 * (0.3 + drain), 0.55 + Math.random() * 0.45, Math.random() < 0.4);
     }
   }
   // its shade on the water under it
@@ -646,7 +697,9 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   catchWater.setExposure(1 + 0.06 * up);
   catchWater.update(dt);
   // his eyes follow the fish
-  lookAt.lerp(l.obj.position, t < 0.1 ? 1 : Math.min(1, 6 * dt));
+  tmp.copy(l.obj.position);
+  if (t > 0.1) tmp.lerp(mouthAt, 0.45 * big3 * up); // (a giant fills more than the view: he looks at its head and shoulders)
+  lookAt.lerp(tmp, t < 0.1 ? 1 : Math.min(1, 6 * dt));
   closeCam.lookAt(lookAt);
   if (boat) catchRail.position.set(0.4, base + 0.54, eyeZ - 0.5);
   // where its mouth is, and which way is across it
@@ -689,8 +742,14 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
       handAxis.lerp(fishSide, reach).normalize();
     }
     // a hand reaching far out for a big fish is drawn as large as one at arm's length would look
-    const big = 1 + (Math.max(1, Math.min(2.6, handAt.distanceTo(eye) / 0.7)) - 1) * reach;
-    leftHand.hold(handAt, handAxis, elbow.set(eye.x - 0.5, eye.y - 0.7, eye.z + 0.25), Math.sin(Math.PI * reach) * 0.9, big);
+    const big = 1 + (Math.max(1, Math.min(2.6 - 0.9 * big3, handAt.distanceTo(eye) / 0.7)) - 1) * reach;
+    // (reaching out, the arm comes in from the bottom left corner of his view, not across the fish)
+    elbow.set(eye.x - 0.5, eye.y - 0.7, eye.z + 0.25);
+    if (reach > 0) {
+      tmp.set(-0.5, -0.3, -0.42).applyQuaternion(closeCam.quaternion).add(eye);
+      elbow.lerp(tmp, reach);
+    }
+    leftHand.hold(handAt, handAxis, elbow, Math.sin(Math.PI * reach) * 0.9, big, undefined, up > 0 ? drip.set(0, 1, 0).applyQuaternion(l.obj.quaternion) : undefined);
   }
   if (t >= THRASH + LIFT + HOLD) endLanding();
 }
@@ -1012,6 +1071,8 @@ requestAnimationFrame(loop);
   session, save, world, camera, card, frame,
   landing: () => !!landing,
   landingTime: () => landing?.t ?? 0,
+  /** Finish painting the close-up skin of the fish on the line (a real fight gives it the time). */
+  paintNow: () => { if (heroFor) paintStep(heroFor.species, heroFor.cls, 'hero', Infinity); },
   /** Where a place of the rules is on the screen, in CSS pixels (for a scripted pointer). */
   screen: (x: number, y: number) => {
     const v = new THREE.Vector3(sx(x), 0, sz(y)).project(camera);

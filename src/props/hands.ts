@@ -27,9 +27,9 @@ export interface Hand {
    * `open` (0..1) spreads the fingers, for a hand reaching. `big` draws the hand larger than life: a hand far from
    * the eye is drawn as large as one at arm's length would look. `grip` says what is held; if it is not given, the
    * right hand holds the rod, and the left winds the reel until it has reached out (opened and closed again), then
-   * holds the jaw.
+   * holds the jaw. `up` is which way is up for what is held (for a fish, its back); straight up if not given.
    */
-  hold(at: THREE.Vector3, axis: THREE.Vector3, elbow: THREE.Vector3, open?: number, big?: number, grip?: Grip): void;
+  hold(at: THREE.Vector3, axis: THREE.Vector3, elbow: THREE.Vector3, open?: number, big?: number, grip?: Grip, up?: THREE.Vector3): void;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -167,6 +167,8 @@ interface Line {
   r: number;
   /** How much it matters that the thumb is uppermost. */
   up: number;
+  /** The point of the hand put where it is told to hold (P unless the grip says otherwise). */
+  H: THREE.Vector3;
 }
 const copyPose = (p: Pose): Pose => ({ f: p.f.map((a) => a.slice()), t: p.t.slice(), cup: p.cup });
 function mixPose(a: Pose, b: Pose, k: number, out: Pose): Pose {
@@ -182,6 +184,7 @@ function mixLine(a: Line, b: Line, k: number, out: Line): Line {
   out.F.lerpVectors(a.F, b.F, k).normalize();
   out.r = mix(a.r, b.r, k);
   out.up = mix(a.up, b.up, k);
+  out.H.lerpVectors(a.H, b.H, k);
   return out;
 }
 
@@ -333,6 +336,8 @@ class Sheet {
   pos = new Float32Array(0);
   nor = new Float32Array(0);
   uv = new Float32Array(0);
+  /** A second texture place, for pictures painted to fit a part rather than repeat over it. */
+  uv1 = new Float32Array(0);
   col = new Float32Array(0);
   /** Which part of the hand each vertex is (for the shading where parts touch). */
   part = new Uint8Array(0);
@@ -349,6 +354,7 @@ class Sheet {
     this.pos = new Float32Array(c * 3);
     this.nor = new Float32Array(c * 3);
     this.uv = new Float32Array(c * 2);
+    this.uv1 = new Float32Array(c * 2);
     this.col = new Float32Array(c * 3).fill(1);
     this.part = new Uint8Array(c);
     const lists: number[][] = Array.from({ length: groups }, () => []);
@@ -370,10 +376,11 @@ class Sheet {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2));
+    this.geo.setAttribute('uv1', new THREE.BufferAttribute(this.uv1, 2));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
   }
   changed(): void {
-    for (const k of ['position', 'normal', 'color', 'uv']) (this.geo.getAttribute(k) as THREE.BufferAttribute).needsUpdate = true;
+    for (const k of ['position', 'normal', 'color', 'uv', 'uv1']) (this.geo.getAttribute(k) as THREE.BufferAttribute).needsUpdate = true;
   }
   get triangles(): number {
     return (this.geo.index?.count ?? 0) / 3;
@@ -453,6 +460,7 @@ interface Pictures {
   cloth: THREE.DataTexture;
   clothN: THREE.DataTexture;
   dial: THREE.Texture;
+  back: THREE.Texture;
 }
 let pictures: Pictures | null = null;
 
@@ -461,32 +469,41 @@ let pictures: Pictures | null = null;
  * v round it (0 = the back, 0.5 = the palm side). Nail, cuticle, wrinkles over the joints, creases under them.
  */
 function paintFinger(): [THREE.DataTexture, THREE.DataTexture] {
-  const W = 512, H = 256;
+  const W = 256, H = 128;
   const col = new Uint8Array(W * H * 4), ht = new Float32Array(W * H);
   const back = [196, 140, 110], palm = [221, 168, 142], red = [196, 112, 96];
+  const JOINTS = [
+    [1 / 3, 0.05, 1],
+    [2 / 3, 0.032, 0.75],
+  ];
+  const half = 0.6;
   for (let y = 0; y < H; y++) {
     let a = (2 * Math.PI * (y + 0.5)) / H;
     if (a > Math.PI) a -= 2 * Math.PI;
     const d = Math.cos(a);
     const dorsal = smooth(-0.35, 0.35, d);
+    const r0 = mix(palm[0], back[0], dorsal), g0 = mix(palm[1], back[1], dorsal), b0 = mix(palm[2], back[2], dorsal);
+    const onBack = smooth(-0.1, 0.6, d), under = smooth(-0.2, -0.55, d);
+    const root = 0.79 + 0.04 * (a / half) ** 2;
+    const side = smooth(half, half - 0.06, Math.abs(a));
+    const foldSide = smooth(half + 0.08, half - 0.1, Math.abs(a)), foldEdge = gauss(Math.abs(a) - half - 0.02, 0.05);
+    const moonSide = smooth(0.42, 0.25, Math.abs(a));
     for (let x = 0; x < W; x++) {
       const u = (x + 0.5) / W;
       const o = y * W + x;
       // fine pores and a mottle
-      const pore = vnoise(x * 0.9, y * 0.9, W * 0.9, H * 0.9, 3);
-      const mott = fbm(x / 40, y / 40, W / 40, H / 40, 7, 3);
+      const pore = hash(x, y, 3);
+      const mott = vnoise(x / 16, y / 16, W / 16, H / 16, 7);
       let h = (pore - 0.5) * 0.25;
-      let r = mix(palm[0], back[0], dorsal), g = mix(palm[1], back[1], dorsal), b = mix(palm[2], back[2], dorsal);
+      let r = r0, g = g0, b = b0;
       let redK = 0.18 * smooth(0.82, 1, u) * (1 - 0.4 * dorsal); // pink fingertips
       // over the joints: a patch of wrinkles, a little redder
-      for (const [u0, zw, amp] of [
-        [1 / 3, 0.05, 1],
-        [2 / 3, 0.032, 0.75],
-      ]) {
+      for (let J = 0; J < 2; J++) {
+        const u0 = JOINTS[J][0], zw = JOINTS[J][1], amp = JOINTS[J][2];
         const zr = (u - u0 - 0.006) / zw;
         if (Math.abs(zr) < 1.2 && d > -0.1) {
-          const env = Math.max(0, 1 - zr * zr) * smooth(-0.1, 0.6, d) * amp;
-          const lines = Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * (zr * 3.2 + 0.55 * a * a + 0.15 * vnoise(x / 6, y / 9, W, H, 11))), 3);
+          const env = Math.max(0, 1 - zr * zr) * onBack * amp;
+          const lines = Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * (zr * 3.2 + 0.55 * a * a + 0.15 * vnoise(x / 3, y / 4.5, W, H, 11))), 3);
           h -= 0.9 * env * lines;
           redK += 0.4 * env;
           r -= 10 * env * lines;
@@ -494,33 +511,35 @@ function paintFinger(): [THREE.DataTexture, THREE.DataTexture] {
           b -= 10 * env * lines;
         }
         // the crease under the joint
-        const cu = u0 - 0.014;
-        const crease = (gauss(u - cu, 0.0035) + (u0 < 0.5 ? 0.8 * gauss(u - cu - 0.012, 0.003) : 0)) * smooth(-0.2, -0.55, d);
-        h -= 1.4 * crease;
-        r -= 34 * crease;
-        g -= 40 * crease;
-        b -= 34 * crease;
+        if (under > 0) {
+          const cu = u0 - 0.014;
+          const crease = (gauss(u - cu, 0.0035) + (u0 < 0.5 ? 0.8 * gauss(u - cu - 0.012, 0.003) : 0)) * under;
+          h -= 1.4 * crease;
+          r -= 34 * crease;
+          g -= 40 * crease;
+          b -= 34 * crease;
+        }
       }
       // the nail: a rounded plate with a pale half-moon at its root and a white free edge, sunk in a fold of skin
-      const half = 0.6;
-      const root = 0.79 + 0.04 * (a / half) ** 2;
-      const side = smooth(half, half - 0.06, Math.abs(a));
-      const nail = smooth(root, root + 0.01, u) * side * smooth(0.995, 0.985, u);
-      const fold = gauss(u - root + 0.003, 0.005) * smooth(half + 0.08, half - 0.1, Math.abs(a)) + gauss(Math.abs(a) - half - 0.02, 0.05) * smooth(root - 0.01, root + 0.02, u) * smooth(1, 0.97, u);
-      h += 0.9 * nail - 0.7 * fold;
-      redK += 0.25 * fold;
-      if (nail > 0) {
-        const moon = smooth(root + 0.03, root + 0.012, u) * smooth(0.42, 0.25, Math.abs(a));
-        const edge = smooth(0.962, 0.975, u);
-        const nr = mix(mix(226, 238, moon), 240, edge), ng = mix(mix(170, 212, moon), 230, edge), nb = mix(mix(160, 200, moon), 212, edge);
-        r = mix(r, nr, nail);
-        g = mix(g, ng, nail);
-        b = mix(b, nb, nail);
-        h += 0.08 * Math.sin(a * 60) * nail * (1 - edge); // faint ridges along the nail
+      if (u > 0.74) {
+        const nail = smooth(root, root + 0.01, u) * side * smooth(0.995, 0.985, u);
+        const fold = gauss(u - root + 0.003, 0.005) * foldSide + foldEdge * smooth(root - 0.01, root + 0.02, u) * smooth(1, 0.97, u);
+        h += 0.9 * nail - 0.7 * fold;
+        redK += 0.25 * fold;
+        if (nail > 0) {
+          const moon = smooth(root + 0.03, root + 0.012, u) * moonSide;
+          const edge = smooth(0.962, 0.975, u);
+          const nr = mix(mix(226, 238, moon), 240, edge), ng = mix(mix(170, 212, moon), 230, edge), nb = mix(mix(160, 200, moon), 212, edge);
+          r = mix(r, nr, nail);
+          g = mix(g, ng, nail);
+          b = mix(b, nb, nail);
+          h += 0.08 * Math.sin(a * 60) * nail * (1 - edge); // faint ridges along the nail
+        }
       }
-      r = mix(r, red[0], clamp(redK, 0, 1));
-      g = mix(g, red[1], clamp(redK, 0, 1));
-      b = mix(b, red[2], clamp(redK, 0, 1));
+      const k = clamp(redK, 0, 1);
+      r = mix(r, red[0], k);
+      g = mix(g, red[1], k);
+      b = mix(b, red[2], k);
       const m = 0.94 + 0.12 * mott;
       col[o * 4] = clamp(r * m, 0, 255);
       col[o * 4 + 1] = clamp(g * m, 0, 255);
@@ -529,29 +548,29 @@ function paintFinger(): [THREE.DataTexture, THREE.DataTexture] {
       ht[o] = h;
     }
   }
-  return [dataTex(W, H, col, true), normalTex(W, H, ht, 1.6, false)];
+  return [dataTex(W, H, col, true), normalTex(W, H, ht, 0.8, false)];
 }
 
 /** The bare forearm, a repeating patch about 5 cm square: freckles, pores and a few fine hairs lying along the arm. */
 function paintArm(): [THREE.DataTexture, THREE.DataTexture] {
-  const S = 256;
+  const S = 128;
   const col = new Uint8Array(S * S * 4), ht = new Float32Array(S * S);
   const base = [192, 136, 104];
   const tone = new Float32Array(S * S);
   for (let y = 0; y < S; y++)
     for (let x = 0; x < S; x++) {
       const o = y * S + x;
-      tone[o] = 0.93 + 0.1 * fbm(x / 32, y / 32, S / 32, S / 32, 21, 3) - 0.08 * Math.max(0, vnoise(x / 3, y / 3, S / 3, S / 3, 5) - 0.82) * 5;
-      ht[o] = (vnoise(x, y, S, S, 9) - 0.5) * 0.3;
+      tone[o] = 0.93 + 0.1 * fbm(x / 16, y / 16, S / 16, S / 16, 21, 3) - 0.08 * Math.max(0, vnoise(x / 1.5, y / 1.5, S / 1.5, S / 1.5, 5) - 0.82) * 5;
+      ht[o] = (hash(x, y, 9) - 0.5) * 0.3;
     }
   // fine hairs, lying along the arm (u)
   for (let k = 0; k < 220; k++) {
-    const x0 = hash(k, 1, 77) * S, y0 = hash(k, 2, 77) * S, len = 7 + hash(k, 3, 77) * 10, ang = (hash(k, 4, 77) - 0.5) * 0.7;
+    const x0 = hash(k, 1, 77) * S, y0 = hash(k, 2, 77) * S, len = 4 + hash(k, 3, 77) * 5, ang = (hash(k, 4, 77) - 0.5) * 0.7;
     for (let s = 0; s < len; s += 0.5) {
       const px = Math.floor(x0 + Math.cos(ang) * s + S) % S, py = Math.floor(y0 + Math.sin(ang) * s + S) % S;
       const o = py * S + px;
-      tone[o] *= 0.93;
-      ht[o] += 0.12;
+      tone[o] *= 0.95;
+      ht[o] += 0.08;
     }
   }
   for (let o = 0; o < S * S; o++) {
@@ -560,7 +579,7 @@ function paintArm(): [THREE.DataTexture, THREE.DataTexture] {
     col[o * 4 + 2] = clamp(base[2] * tone[o], 0, 255);
     col[o * 4 + 3] = 255;
   }
-  return [dataTex(S, S, col, true), normalTex(S, S, ht, 1.2)];
+  return [dataTex(S, S, col, true), normalTex(S, S, ht, 0.8)];
 }
 
 /** A small repeating patch of cloth: height `fn`, grey tone for the colour map. */
@@ -622,6 +641,82 @@ function paintDial(): THREE.Texture {
   return t;
 }
 
+/**
+ * The back of the glove, fitted to the palm's skin (u round the hand from the middle of the back toward the little
+ * finger, v from the wrist to the knuckles): heathered knit, stitched seams down both sides and across the knuckles,
+ * a darker wrist panel and a small rubber badge.
+ */
+function paintBack(): THREE.Texture {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  if (!g) return new THREE.Texture();
+  g.fillStyle = '#e4e4e4';
+  g.fillRect(0, 0, S, S);
+  // heather: short flecks along the knit
+  for (let k = 0; k < 2600; k++) {
+    const v = hash(k, 5, 41);
+    g.fillStyle = v < 0.5 ? `rgba(255,255,255,${0.15 + 0.2 * v})` : `rgba(60,60,60,${0.1 + 0.15 * (v - 0.5)})`;
+    g.fillRect(hash(k, 1, 41) * S, hash(k, 2, 41) * S, 1, 2 + 2 * hash(k, 3, 41));
+  }
+  // y down the picture is v; flip so the wrist is at the bottom of the canvas (v = 0)
+  const Y = (v: number): number => S * (1 - v);
+  // the wrist panel and the knuckle band, a shade darker
+  g.fillStyle = 'rgba(0,0,0,0.28)';
+  g.fillRect(0, Y(0.13), S, S);
+  g.fillRect(0, 0, S, Y(0.86));
+  const stitches = (pts: [number, number][], col: string): void => {
+    g.strokeStyle = col;
+    g.lineWidth = 1.7;
+    g.setLineDash([4, 3]);
+    g.beginPath();
+    pts.forEach(([u, v], i) => (i ? g.lineTo(u * S, Y(v)) : g.moveTo(u * S, Y(v))));
+    g.stroke();
+  };
+  const thread = 'rgba(196,202,208,1)';
+  for (const v of [0.13, 0.86]) {
+    // a seam across, double stitched, bowed a little toward the fingers in the middle of the back
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 32; i++) {
+      const u = i / 32;
+      pts.push([u, v + 0.03 * Math.cos(2 * Math.PI * u) * (v > 0.5 ? 1 : -1)]);
+    }
+    stitches(pts, thread);
+    stitches(pts.map(([u, w]) => [u, w + (v > 0.5 ? -0.025 : 0.025)]), thread);
+  }
+  // the side seams, where the back meets the palm
+  for (const u of [0.25, 0.75]) {
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.fillRect(u * S - 2, 0, 4, S);
+    stitches([[u - 0.012, 0], [u - 0.012, 1]], thread);
+    stitches([[u + 0.012, 0], [u + 0.012, 1]], thread);
+  }
+  // a small rubber badge near the wrist, on the thumb side of the back
+  g.setLineDash([]);
+  g.save();
+  g.translate(0.9 * S, Y(0.3));
+  g.fillStyle = '#5c6670';
+  g.beginPath();
+  g.ellipse(0, 0, 14, 8, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#c9d0d6';
+  g.beginPath();
+  g.ellipse(-2, 0, 7, 3.2, 0, 0, Math.PI * 2);
+  g.moveTo(4, 0);
+  g.lineTo(10, -4);
+  g.lineTo(10, 4);
+  g.closePath();
+  g.fill();
+  g.restore();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.channel = 1;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
 function paint(): Pictures {
   if (pictures) return pictures;
   const [skin, skinN] = paintFinger();
@@ -668,13 +763,13 @@ function paint(): Pictures {
     0.9,
   );
   const cloth = greyTex(128, clothH, 205, 255);
-  pictures = { skin, skinN, arm, armN, knitN, knit, suedeN, padN, strapN, cloth, clothN, dial: paintDial() };
+  pictures = { skin, skinN, arm, armN, knitN, knit, suedeN, padN, strapN, cloth, clothN, dial: paintDial(), back: paintBack() };
   return pictures;
 }
 
 interface Materials {
-  skin: THREE.MeshStandardMaterial;
-  armSkin: THREE.MeshStandardMaterial;
+  skin: THREE.MeshPhysicalMaterial;
+  armSkin: THREE.MeshPhysicalMaterial;
   knit: THREE.MeshPhysicalMaterial;
   suede: THREE.MeshStandardMaterial;
   pad: THREE.MeshStandardMaterial;
@@ -683,6 +778,7 @@ interface Materials {
   band: THREE.MeshStandardMaterial;
   steel: THREE.MeshStandardMaterial;
   dial: THREE.MeshStandardMaterial;
+  back: THREE.MeshPhysicalMaterial;
 }
 let materials: Materials | null = null;
 function makeMaterials(): Materials {
@@ -690,16 +786,18 @@ function makeMaterials(): Materials {
   const p = paint();
   const n = (s: number): THREE.Vector2 => new THREE.Vector2(s, s);
   materials = {
-    skin: new THREE.MeshStandardMaterial({ map: p.skin, normalMap: p.skinN, normalScale: n(0.9), roughness: 0.58, vertexColors: true }),
-    armSkin: new THREE.MeshStandardMaterial({ map: p.arm, normalMap: p.armN, normalScale: n(0.6), roughness: 0.62, vertexColors: true }),
-    knit: new THREE.MeshPhysicalMaterial({ color: 0x2a2d31, map: p.knit, normalMap: p.knitN, normalScale: n(0.7), roughness: 0.84, sheen: 0.5, sheenColor: new THREE.Color(0x5d646c), sheenRoughness: 0.5, vertexColors: true }),
-    suede: new THREE.MeshStandardMaterial({ color: 0x232120, normalMap: p.suedeN, normalScale: n(0.8), roughness: 0.92, vertexColors: true }),
-    pad: new THREE.MeshStandardMaterial({ color: 0x1d1f22, normalMap: p.padN, normalScale: n(0.45), roughness: 0.62, vertexColors: true }),
+    // (a red sheen at the edges stands in for light passing through skin)
+    skin: new THREE.MeshPhysicalMaterial({ map: p.skin, normalMap: p.skinN, normalScale: n(0.9), roughness: 0.55, sheen: 0.7, sheenColor: new THREE.Color(0xc4503a), sheenRoughness: 0.5, vertexColors: true }),
+    armSkin: new THREE.MeshPhysicalMaterial({ map: p.arm, normalMap: p.armN, normalScale: n(0.6), roughness: 0.6, sheen: 0.6, sheenColor: new THREE.Color(0xb8583e), sheenRoughness: 0.55, vertexColors: true }),
+    knit: new THREE.MeshPhysicalMaterial({ color: 0x33383e, map: p.knit, normalMap: p.knitN, normalScale: n(0.7), roughness: 0.84, sheen: 0.5, sheenColor: new THREE.Color(0x5d646c), sheenRoughness: 0.5, vertexColors: true }),
+    suede: new THREE.MeshStandardMaterial({ color: 0x3a3531, normalMap: p.suedeN, normalScale: n(0.8), roughness: 0.92, vertexColors: true }),
+    pad: new THREE.MeshStandardMaterial({ color: 0x18191b, normalMap: p.padN, normalScale: n(0.45), roughness: 0.5, vertexColors: true }),
     strap: new THREE.MeshStandardMaterial({ color: 0x1b1d20, normalMap: p.strapN, normalScale: n(0.7), roughness: 0.7, vertexColors: true }),
     sleeve: new THREE.MeshPhysicalMaterial({ color: 0x5f6647, map: p.cloth, normalMap: p.clothN, normalScale: n(0.55), roughness: 0.9, sheen: 0.45, sheenColor: new THREE.Color(0xa4aa88), sheenRoughness: 0.7, vertexColors: true }),
     band: new THREE.MeshStandardMaterial({ color: 0x1a1b1d, normalMap: p.strapN, normalScale: n(0.4), roughness: 0.6, vertexColors: true }),
     steel: new THREE.MeshStandardMaterial({ color: 0xb4b8bc, metalness: 0.9, roughness: 0.32 }),
     dial: new THREE.MeshStandardMaterial({ map: p.dial, roughness: 0.25, metalness: 0.1 }),
+    back: new THREE.MeshPhysicalMaterial({ color: 0x3a4047, map: p.back, normalMap: p.knitN, normalScale: n(0.7), roughness: 0.84, sheen: 0.5, sheenColor: new THREE.Color(0x5d646c), sheenRoughness: 0.5, vertexColors: true }),
   };
   return materials;
 }
@@ -850,6 +948,8 @@ function settle(vals: number[], lo: number[], hi: number[], cost: (v: number[]) 
   }
 }
 
+/** For the jaw: how far above the chin the jaw is, and how far the thumb goes in past its front (hand units). */
+const JAW_BELOW = -0.002, JAW_IN = 0.022, JAW_SLANT = 0.35;
 interface GripDef {
   line: Line;
   pose: Pose;
@@ -869,19 +969,33 @@ function solveGrip(kind: Grip, r: number): GripDef {
   if (kind === 'rod') {
     // across the palm on the slant, from the heel of the hand toward the first finger's knuckle; the rod's butt
     // runs back under the wrist, so the forearm lies along it
-    line = { P: new THREE.Vector3(0.002, 0.058, -0.0175 - r), D: new THREE.Vector3(-0.77, 0.64, 0).normalize(), U: new THREE.Vector3(), F: new THREE.Vector3(0.62, -0.72, 0.3).normalize(), r, up: 0.35 };
+    line = { P: new THREE.Vector3(0.002, 0.058, -0.0175 - r), D: new THREE.Vector3(-0.77, 0.64, 0).normalize(), U: new THREE.Vector3(), F: new THREE.Vector3(0.62, -0.72, 0.3).normalize(), r, up: 0.35, H: new THREE.Vector3() };
     touch = [[2.0, 2.5, 3.0, 3.6], [2.0, 2.5, 3.0, 3.6], [2.0, 2.5, 3.0, 3.6], [2.0, 2.5, 3.0, 3.6]];
     thumbTouch = [1.6, 2.1, 2.6];
     pose.t = [0.35, 0.75, 0.35, 0.3, 0.2];
     pose.cup = 0.6;
     pose.f = [[0.04, 0.9, 1.3, 0.7], [0.0, 0.9, 1.3, 0.7], [-0.05, 0.9, 1.3, 0.7], [-0.1, 0.9, 1.3, 0.7]];
+  } else if (kind === 'jaw') {
+    // lipping a fish: the front of its lower jaw pinched between the pad of the first finger, curled under the chin,
+    // and the thumb, pressed down on the jaw inside the mouth; the other fingers tucked under its throat
+    pose.f = [[0.02, 0.55, 0.95, 0.35], [-0.02, 1.0, 1.35, 0.7], [-0.06, 1.15, 1.45, 0.75], [-0.12, 1.25, 1.5, 0.8]];
+    pose.cup = 0.45;
+    pose.t = [0.85, 0.75, 0.55, 0.15, 0.1];
+    rig.set(pose);
+    const ch = rig.fingers[0];
+    ch.sample(3.45, sp, sq);
+    digitSection(ch, 3.45, false, sec);
+    // the pad's way out, and the jaw lying on it, square to the finger
+    const n = new THREE.Vector3(0, 0, -1).applyQuaternion(sq);
+    const P = sp.clone().addScaledVector(n, sec.hp - sec.dz + r);
+    const D = new THREE.Vector3(0, 1, 0).applyQuaternion(sq).cross(n).normalize();
+    line = { P, D, U: new THREE.Vector3(), F: new THREE.Vector3(0.12, -0.95, 0.28).normalize(), r, up: 2.5, H: new THREE.Vector3() };
+    touch = [[], [], [], []];
+    thumbTouch = [2.6, 2.8];
   } else {
-    // a pinch, as a key is held: the jaw (or the reel's knob) between the thumb's pad and the side of the curled
-    // first finger, the other fingers closed below. For the jaw the thumb is in the mouth and the finger under the chin.
-    const jaw = kind === 'jaw';
-    pose.f = jaw
-      ? [[0.06, 0.7, 1.35, 0.55], [0.0, 1.0, 1.5, 0.75], [-0.04, 1.2, 1.6, 0.8], [-0.08, 1.3, 1.65, 0.85]]
-      : [[0.06, 0.55, 1.2, 0.5], [0.0, 0.85, 1.35, 0.65], [-0.04, 1.05, 1.45, 0.7], [-0.08, 1.15, 1.5, 0.75]];
+    // a pinch, as a key is held: the reel's knob between the thumb's pad and the side of the curled first finger,
+    // the other fingers closed below
+    pose.f = [[0.06, 0.55, 1.2, 0.5], [0.0, 0.85, 1.35, 0.65], [-0.04, 1.05, 1.45, 0.7], [-0.08, 1.15, 1.5, 0.75]];
     pose.cup = 0.4;
     pose.t = [0.3, 0.4, 0.5, 0.2, 0.25];
     rig.set(pose);
@@ -890,7 +1004,7 @@ function solveGrip(kind: Grip, r: number): GripDef {
     digitSection(ch, 2.5, false, sec);
     sd.set(-1, 0, -0.25).normalize().applyQuaternion(sq);
     const P = sp.clone().addScaledVector(sd, sec.w + r * 0.9);
-    line = { P, D: new THREE.Vector3(0, 0, 1), U: new THREE.Vector3(), F: new THREE.Vector3(0.12, -0.95, 0.28).normalize(), r, up: jaw ? 1.2 : 0.4 };
+    line = { P, D: new THREE.Vector3(0, 0, 1), U: new THREE.Vector3(), F: new THREE.Vector3(0.12, -0.95, 0.28).normalize(), r, up: 0.4, H: new THREE.Vector3() };
     touch = [[], [], [], []];
     thumbTouch = [2.55, 2.75];
   }
@@ -925,6 +1039,21 @@ function solveGrip(kind: Grip, r: number): GripDef {
   rig.thumb.sample(2.6, sp, sq);
   line.U.subVectors(sp, line.P);
   line.U.addScaledVector(line.D, -line.U.dot(line.D)).normalize();
+  line.H.copy(line.P);
+  if (kind === 'jaw') {
+    // the fish lies the way the thumb's end points (the thumb goes straight into its mouth), its back on the thumb's
+    // side. The hand is told where the fish's chin is: the jaw it pinches is above that, and the thumb and finger
+    // reach on past the front of the jaw, into the mouth and under the chin.
+    sd.copy(rig.thumb.D[2]).addScaledVector(line.D, -rig.thumb.D[2].dot(line.D)).normalize();
+    hv.crossVectors(line.D, sd);
+    if (hv.dot(line.U) < 0) hv.negate();
+    line.U.copy(hv);
+    // the jaw is taken on the slant, the knuckles turned a little toward the fish's near side, so the back of the
+    // hand shows when the fish is held side on to him (rather than its edge)
+    line.D.applyAxisAngle(line.U, JAW_SLANT);
+    sd.applyAxisAngle(line.U, JAW_SLANT);
+    line.H.addScaledVector(line.U, -JAW_BELOW).addScaledVector(sd, -JAW_IN);
+  }
   const def = { line, pose };
   solved.set(key, def);
   return def;
@@ -934,13 +1063,13 @@ function solveGrip(kind: Grip, r: number): GripDef {
 // One hand
 // ---------------------------------------------------------------------------------------------------------------
 /** Where the rings go along a finger (u), along the thumb, and along the glove over them. */
-const FINGER_SKIN = [1.3, 1.5, 1.68, 1.8, 1.9, 1.97, 2.03, 2.1, 2.22, 2.4, 2.58, 2.75, 2.87, 2.95, 3.02, 3.1, 3.25, 3.45, 3.62, 3.76, 3.87, 3.94, 3.98, 4.0];
+const FINGER_SKIN = [1.3, 1.55, 1.75, 1.88, 1.97, 2.05, 2.15, 2.35, 2.58, 2.78, 2.9, 2.98, 3.06, 3.2, 3.42, 3.62, 3.78, 3.9, 3.97, 4.0];
 const FINGER_GLOVE = [0.0, 0.45, 0.75, 0.88, 0.96, 1.04, 1.13, 1.25, 1.38, 1.48, 1.535, 1.56];
-const THUMB_SKIN = [1.3, 1.5, 1.68, 1.82, 1.93, 2.0, 2.08, 2.2, 2.36, 2.52, 2.66, 2.78, 2.88, 2.95, 2.985, 3.0];
+const THUMB_SKIN = [1.3, 1.52, 1.72, 1.86, 1.96, 2.05, 2.2, 2.38, 2.56, 2.72, 2.85, 2.94, 2.985, 3.0];
 const THUMB_GLOVE = [0.0, 0.3, 0.6, 0.82, 0.95, 1.05, 1.16, 1.27, 1.34, 1.36, 1.375];
 /** Rings of the palm loft. */
 const PALM_RINGS = PALM_Y;
-const NF = 10, NFG = 12, NT = 10, NTG = 12, NP = 20, NA = 18, NW = 10;
+const NF = 10, NFG = 12, NT = 10, NTG = 12, NP = 20, NA = 18, NS = 26, NW = 10;
 /** Cloth thickness of the glove over the skin, and the rolled hem at the end of each glove finger. */
 const GLOVE = 0.0013;
 
@@ -949,23 +1078,25 @@ const CUFF = [-0.02, -0.012, 0.0, 0.014, 0.03, 0.042, 0.048, 0.0505, 0.0525];
 const STRAP = [0.012, 0.0126, 0.016, 0.022, 0.028, 0.034, 0.0374, 0.038];
 const ARM = [0.044, 0.052, 0.064, 0.076, 0.088, 0.1, 0.115, 0.13];
 const BAND = [0.062, 0.0626, 0.068, 0.074, 0.0794, 0.08];
-const ROLL = [0.112, 0.1135, 0.117, 0.122, 0.128, 0.134, 0.141, 0.148, 0.155, 0.161, 0.167];
-const SLEEVE_FAR = [0.04, 0.1, 0.17, 0.26, 0.37, 0.5, 0.65, 0.82, 1];
+const ROLL = [0.112, 0.1135, 0.117, 0.122, 0.1265, 0.1295, 0.1325, 0.138, 0.144, 0.15, 0.1545, 0.158, 0.163, 0.167];
+const SLEEVE_FAR = [0.025, 0.055, 0.09, 0.13, 0.18, 0.24, 0.31, 0.39, 0.5, 0.63, 0.8, 1];
 const ROLL_SHAPE = [
   [0.112, 0.0004],
-  [0.1135, 0.0042],
-  [0.117, 0.0082],
-  [0.122, 0.0098],
-  [0.127, 0.0088],
-  [0.132, 0.0078],
-  [0.137, 0.0094],
-  [0.142, 0.01],
-  [0.147, 0.0091],
-  [0.152, 0.0079],
-  [0.157, 0.0084],
-  [0.162, 0.0076],
-  [0.167, 0.007],
-];
+  [0.1135, 0.0058],
+  [0.117, 0.0112],
+  [0.122, 0.0132],
+  [0.127, 0.0118],
+  [0.1295, 0.0104],
+  [0.132, 0.0112],
+  [0.137, 0.0128],
+  [0.142, 0.0132],
+  [0.147, 0.0122],
+  [0.152, 0.0106],
+  [0.1545, 0.0098],
+  [0.157, 0.0104],
+  [0.162, 0.0094],
+  [0.167, 0.0066],
+]
 
 /** The parts of a hand, for shading where they touch: 0..3 fingers, 4 thumb, 5 palm, 6 the web of the thumb. */
 const PALM_PART = 5, THUMB_PART = 4, WEB_PART = 6;
@@ -973,9 +1104,7 @@ const PALM_PART = 5, THUMB_PART = 4, WEB_PART = 6;
 const hq = new THREE.Quaternion(), hp = new THREE.Vector3(), hv = new THREE.Vector3(), hw = new THREE.Vector3();
 
 export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
-  const T0 = performance.now();
   const mats = makeMaterials();
-  const T1 = performance.now();
   const flip = side < 0;
   const group = new THREE.Group();
   group.name = side > 0 ? 'hand:right' : 'hand:left';
@@ -990,7 +1119,8 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
   const glove = new Sheet();
   // groups: 0 knit (back), 1 suede (palm side), 2 rubber pads (over the knuckles)
   const palmSide = (n: number) => (_i: number, j: number) => (Math.cos((2 * Math.PI * (j + 0.5)) / n) < 0 ? 1 : 0);
-  const palmLoft = glove.add(PALM_RINGS.length, NP, palmSide(NP));
+  // (group 3: the back of the hand, its seams and badge painted to fit it)
+  const palmLoft = glove.add(PALM_RINGS.length, NP, (_i, j) => (Math.cos((2 * Math.PI * (j + 0.5)) / NP) < 0 ? 1 : 3));
   const fingerGlove = FINGERS.map(() =>
     glove.add(FINGER_GLOVE.length, NFG, (i, j) => {
       const a = (2 * Math.PI * (j + 0.5)) / NFG;
@@ -1001,9 +1131,9 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
   );
   const thumbGlove = glove.add(THUMB_GLOVE.length, NTG, palmSide(NTG));
   const web = glove.add(7, NW, palmSide(NW));
-  glove.finish(3, flip);
+  glove.finish(4, flip);
   const skinMesh = new THREE.Mesh(skin.geo, mats.skin);
-  const gloveMesh = new THREE.Mesh(glove.geo, [mats.knit, mats.suede, mats.pad]);
+  const gloveMesh = new THREE.Mesh(glove.geo, [mats.knit, mats.suede, mats.pad, mats.back]);
   pivot.add(skinMesh, gloveMesh);
 
   // --- the forearm (in world space, rebuilt every time): glove cuff, strap, bare skin, (watch band), rolled sleeve
@@ -1011,9 +1141,10 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
   const cuff = arm.add(CUFF.length, NA, () => 0);
   const strap = arm.add(STRAP.length, NA, () => 1);
   const bare = arm.add(ARM.length, NA, () => 2);
-  const sleeve = arm.add(ROLL.length + SLEEVE_FAR.length, NA, () => 3);
+  const sleeve = arm.add(ROLL.length + SLEEVE_FAR.length, NS, () => 3);
   const band = flip ? arm.add(BAND.length, NA, () => 4) : null;
-  arm.finish(5, flip);
+  // the arm's rings run back from the wrist, the other way from the fingers', so its faces turn the other way
+  arm.finish(5, !flip);
   const armMesh = new THREE.Mesh(arm.geo, [mats.knit, mats.strap, mats.armSkin, mats.sleeve, mats.band]);
   group.add(armMesh);
   // the watch, on the left wrist
@@ -1043,12 +1174,10 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
   watch?.traverse((o) => ((o as THREE.Mesh).castShadow = true));
 
   // --- the grips, worked out once
-  const grips: Record<Grip, GripDef> = { rod: solveGrip('rod', grip), reel: solveGrip('reel', Math.min(grip, 0.009)), jaw: solveGrip('jaw', Math.min(grip, 0.012)) };
-  const T2 = performance.now();
-  console.log('TIMES', T1 - T0, T2 - T1);
+  const grips: Record<Grip, GripDef> = { rod: solveGrip('rod', grip), reel: solveGrip('reel', Math.min(grip, 0.009)), jaw: solveGrip('jaw', Math.min(grip, 0.0055)) };
   const rig = new Rig();
   const pose = copyPose(RELAXED);
-  const line: Line = { P: new THREE.Vector3(), D: new THREE.Vector3(), U: new THREE.Vector3(), F: new THREE.Vector3(), r: 0, up: 0 };
+  const line: Line = { P: new THREE.Vector3(), D: new THREE.Vector3(), U: new THREE.Vector3(), F: new THREE.Vector3(), r: 0, up: 0, H: new THREE.Vector3() };
   let lastKey = '';
 
   // --- reading what the left hand is doing, when it is not told
@@ -1137,6 +1266,8 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
         gP[o * 3 + 2] = hv.z;
         gU[o * 2] = y / 0.02;
         gU[o * 2 + 1] = (j / NP) * 12;
+        glove.uv1[o * 2] = j / NP;
+        glove.uv1[o * 2 + 1] = (y - PALM_Y[0]) / (PALM_Y[PALM_Y.length - 1] - PALM_Y[0]);
         glove.part[o] = PALM_PART;
       }
     }
@@ -1281,8 +1412,17 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
       C[o * 3 + 2] = t;
     }
   };
-  const sleeveFold = (s: number, a: number): number =>
-    0.6 * Math.sin(3 * a + 70 * s + 0.5) + 0.45 * Math.sin(5 * a - 46 * s + 2.1) + 0.3 * Math.sin(2 * a + 120 * s + 4) + 0.25 * Math.sin(7 * a + 31 * s);
+  /**
+   * How far the sleeve stands off the arm at w (hand units back from the wrist) and angle a: pushed up above the roll
+   * it bunches into rings of folds, which give way toward the elbow to long folds twisting round the arm.
+   */
+  const sleeveFold = (w: number, a: number): number => {
+    const near = 1 - smooth(0.17, 0.34, w);
+    const wave = Math.sin((2 * Math.PI * (w - 0.167)) / 0.026 + 1.1 * Math.sin(2 * a + 1) + 0.6 * Math.sin(3 * a + 0.4));
+    const ridge = near * 0.0085 * Math.max(0, wave) ** 2 - near * 0.002;
+    const twist = (0.45 + 0.55 * (1 - near)) * (0.0052 * Math.sin(2 * a + 17 * w + 0.7) + 0.0036 * Math.sin(3 * a - 26 * w + 2) + 0.002 * Math.sin(5 * a + 41 * w + 4.2));
+    return ridge + twist;
+  };
   const shapeArm = (q: THREE.Quaternion, wrist: THREE.Vector3, elbow: THREE.Vector3, scale: number): void => {
     wristScale = scale;
     bendLen = 0.055 * scale;
@@ -1308,12 +1448,12 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
     CUFF.forEach((sh, i) => {
       const last = i === CUFF.length - 1;
       const hem = gauss(sh - 0.049, 0.0022) * 0.0012;
-      writeRing(cuff, i, sh * scale, sh, () => (i === 0 ? -0.004 : last ? 0.0002 : 0.0016 + hem), 0.02 * scale, 6, (a) => 1 - 0.12 * gauss(Math.abs(Math.cos(a)), 0.2));
+      writeRing(cuff, i, sh * scale, sh, () => (i === 0 ? -0.004 : last ? 0.0002 : 0.0012 + hem), 0.02 * scale, 6, (a) => 1 - 0.12 * gauss(Math.abs(Math.cos(a)), 0.2));
     });
     // the strap: a band round the wrist, its end lapped over on the little-finger side
     STRAP.forEach((sh, i) => {
       const edge = i === 0 || i === STRAP.length - 1;
-      writeRing(strap, i, sh * scale, sh, (a) => (edge ? 0.0017 : 0.0034 + 0.0008 * smooth(0.6, 0.9, a) * smooth(2.1, 1.8, a)), 0.012 * scale, 8, (a) => (edge ? 0.8 : 1) + 0.08 * smooth(0.6, 0.9, a) * smooth(2.1, 1.8, a));
+      writeRing(strap, i, sh * scale, sh, (a) => (edge ? 0.0013 : 0.0026 + 0.0008 * smooth(0.6, 0.9, a) * smooth(2.1, 1.8, a)), 0.012 * scale, 8, (a) => (edge ? 0.8 : 1) + 0.08 * smooth(0.6, 0.9, a) * smooth(2.1, 1.8, a));
     });
     // bare skin from inside the cuff to inside the sleeve; darker where the cuff and the roll shade it
     ARM.forEach((sh, i) =>
@@ -1321,27 +1461,32 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
     );
     // the watch strap
     if (band) BAND.forEach((sh, i) => writeRing(band, i, sh * scale, sh, () => (i === 0 || i === BAND.length - 1 ? 0.0006 : 0.0026), 0.01 * scale, 6, () => 1));
-    // the rolled sleeve, then the sleeve itself in loose folds to the elbow
+    // the rolled sleeve, then the sleeve itself in folds to the elbow, shaded where it folds in
     const rolls = ROLL.length;
     for (let i = 0; i < sleeve.rings; i++) {
       const roll = i < rolls;
       const sh = roll ? ROLL[i] : 0.167;
       const s = roll ? sh * scale : 0.167 * scale + (armLen + 0.08 - 0.167 * scale) * SLEEVE_FAR[i - rolls];
-      const thick = roll ? table(ROLL_SHAPE, sh, row)[0] : 0.0068;
-      const loose = roll ? 0.35 : 1 - 0.5 * smooth(0.25, 0.7, s);
+      const w = roll ? sh : 0.167 + (s - 0.167 * scale) / size;
+      const thick = roll ? table(ROLL_SHAPE, sh, row)[0] : 0.0066 + 0.004 * smooth(0.2, 0.45, w);
+      // the roll is lumpy round the arm, and the turned-over cloth shows a crease between its turns
+      const lump = (a: number): number => (roll && i > 1 ? 0.0016 * Math.sin(3 * a + 1.3) + 0.001 * Math.sin(5 * a + 0.4) + 0.0007 * Math.sin(8 * a + 2) : 0);
       writeRing(
         sleeve,
         i,
         s,
-        roll ? sh : s / scale,
-        (a) => thick * (roll && i < 2 ? 1 : 1 + 0.12 * Math.sin(3 * a + 1.3) + 0.08 * Math.sin(5 * a + 0.4)) + 0.0042 * loose * sleeveFold(s, a),
+        roll ? sh : w,
+        (a) => thick + lump(a) + (roll ? 0 : sleeveFold(w, a)),
         0.03,
         5,
-        (a) => (roll ? 0.92 + 0.08 * Math.sin(3 * a + 1.3) - (i === 0 ? 0.3 : 0) : 1 - 0.14 * Math.max(0, -sleeveFold(s, a)) * loose),
+        (a) =>
+          roll
+            ? 0.9 + 60 * lump(a) - (i === 0 ? 0.35 : 0) - 0.18 * gauss(sh - 0.1295, 0.002) - 0.12 * gauss(sh - 0.1545, 0.002)
+            : clamp(0.88 + 55 * sleeveFold(w, a) - 0.3 * gauss(w - 0.169, 0.006), 0.5, 1.1),
       );
     }
     for (const l of arm.lofts) {
-      l.normals(flip);
+      l.normals(!flip);
       l.seam();
     }
     arm.changed();
@@ -1357,6 +1502,7 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
 
   // --- placing the hand on what it holds
   const tryQ = new THREE.Quaternion(), q0 = new THREE.Quaternion(), qr = new THREE.Quaternion(), bestQ = new THREE.Quaternion();
+  const upWant = new THREE.Vector3(0, 1, 0);
   const Pm = new THREE.Vector3(), Dm = new THREE.Vector3(), Um = new THREE.Vector3(), Fm = new THREE.Vector3(), target = new THREE.Vector3();
   const cost = (q: THREE.Quaternion, at: THREE.Vector3, elbow: THREE.Vector3, scale: number): number => {
     // where the elbow would be, from the thing held, with the wrist at ease
@@ -1364,14 +1510,15 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
     const lf = hv.length() / scale;
     hv.normalize();
     hw.copy(Fm).multiplyScalar(lf).sub(Pm).applyQuaternion(q).normalize();
-    let c = Math.acos(clamp(hw.dot(hv), -1, 1));
+    // (squared, so the wrist and the thumb each give a little)
+    let c = Math.acos(clamp(hw.dot(hv), -1, 1)) ** 2;
     hw.copy(Um).applyQuaternion(q);
-    c += line.up * Math.acos(clamp(hw.dot(UP), -1, 1));
-    if (prevQ) c += 0.5 * 2 * Math.acos(clamp(Math.abs(q.dot(prevQ)), 0, 1));
+    c += line.up * Math.acos(clamp(hw.dot(upWant), -1, 1)) ** 2;
+    if (prevQ) c += 0.3 * (2 * Math.acos(clamp(Math.abs(q.dot(prevQ)), 0, 1))) ** 2;
     return c;
   };
   const place = (at: THREE.Vector3, axis: THREE.Vector3, elbow: THREE.Vector3, scale: number, bothWays: boolean): void => {
-    Pm.copy(line.P).setX(line.P.x * side);
+    Pm.copy(line.H).setX(line.H.x * side);
     Dm.copy(line.D).setX(line.D.x * side);
     Um.copy(line.U).setX(line.U.x * side);
     Fm.copy(line.F).setX(line.F.x * side);
@@ -1411,7 +1558,8 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
   const blendLine = (a: Line, b: Line, k: number): void => void mixLine(a, b, k, line);
   return {
     group,
-    hold(at, axis, elbow, open = 0, big = 1, want?: Grip) {
+    hold(at, axis, elbow, open = 0, big = 1, want?: Grip, up?: THREE.Vector3) {
+      upWant.copy(up ?? UP).normalize();
       const scale = size * big;
       // what is held
       let kind: Grip;

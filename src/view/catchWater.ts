@@ -34,14 +34,16 @@ void main() {
   vec3 along = (v - dot(v, vd) * vd) * uStretch;
   float L = length(along);
   vec3 ax = L > 1.0e-5 ? along / L : vec3(0.0, 1.0, 0.0);
-  vec3 side = normalize(cross(ax, vd));
+  vec3 side = normalize(cross(vd, ax)); // (this way round the quad faces the eye)
   // never thinner than about a pixel: a drop smaller than that is drawn fainter instead
-  float rad = max(iPos.w, uPx * -c.z * 0.6);
+  float rad = max(iPos.w, uPx * -c.z * 0.9);
   float hl = L * 0.5;
   vec3 p = c - along * 0.5 + side * position.x * rad + ax * position.y * (hl + rad);
   vQ = vec2(position.x, position.y * (hl + rad) / rad);
   vLen = hl / rad;
   vA = iVel.w * (0.45 + 0.55 * iPos.w / rad) / (1.0 + vLen * 0.04);
+  // (one flying right past the eye would be a big white blot: gone before it gets there)
+  vA *= smoothstep(0.2, 0.6, -c.z);
   gl_Position = uHide > 0.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * vec4(p, 1.0);
 }`;
 
@@ -54,10 +56,10 @@ void main() {
   float d = length(vec2(vQ.x, dy));
   float body = 1.0 - smoothstep(0.45, 1.0, d);
   if (body <= 0.0) discard;
-  // a drop is a little lens: a bright core, a darker rim
-  float core = 1.0 - smoothstep(0.0, 0.55, d);
-  vec3 col = uLight * (0.55 + 0.9 * core * clamp(vA * 1.4, 0.0, 1.0));
-  gl_FragColor = vec4(col, body * clamp(vA, 0.0, 1.0) * (0.55 + 0.45 * core));
+  // a drop is a little lens: a hot glint in the middle, its rim darker than what is behind it
+  float core = 1.0 - smoothstep(0.0, 0.6, d);
+  vec3 col = uLight * mix(0.4, 2.2, core * core * clamp(vA * 1.4, 0.0, 1.0));
+  gl_FragColor = vec4(col, body * clamp(vA, 0.0, 1.0) * (0.6 + 0.4 * core));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -202,8 +204,8 @@ export class CatchWater {
   spray(x: number, y: number, z: number, n: number, power: number, spread = 0.12): void {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, d = Math.random();
-      const big = Math.random() < 0.15;
-      const r = big ? 0.003 + Math.random() * 0.005 : 0.0008 + Math.random() * Math.random() * 0.0028;
+      const big = Math.random() < 0.25;
+      const r = big ? 0.003 + Math.random() * 0.005 : 0.001 + Math.random() * Math.random() * 0.003;
       // (the fine ones fly faster and further)
       const s = power * (big ? 0.6 : 1) * (0.5 + Math.random());
       this.drop(x + Math.cos(a) * d * spread, y + 0.01, z + Math.sin(a) * d * spread, Math.cos(a) * (0.3 + d) * s, (1.4 + Math.random() * 2.4) * s, Math.sin(a) * (0.3 + d) * s, r, 0.45 + Math.random() * 0.55, big && Math.random() < 0.5);
@@ -217,7 +219,7 @@ export class CatchWater {
   crown(x: number, y: number, z: number, len: number, dx: number, dz: number, lift: number): void {
     const l = Math.hypot(dx, dz) || 1;
     const ax = dx / l, az = dz / l;
-    for (let i = 0; i < 150; i++) {
+    for (let i = 0; i < 220; i++) {
       const a = Math.random() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       // a point on an oval round the body, and the way out from it
       const ex = c * len * 0.5, ez = s * len * 0.14;
@@ -226,7 +228,7 @@ export class CatchWater {
       const sheet = Math.random() < 0.35; // carried up with the fish
       const sp = sheet ? 0.15 + Math.random() * 0.3 : 0.4 + Math.random() * 0.9;
       const up = sheet ? lift * (0.5 + Math.random() * 0.6) : 1.2 + Math.random() * 1.8;
-      const r = Math.random() < 0.18 ? 0.003 + Math.random() * 0.005 : 0.0008 + Math.random() * 0.0022;
+      const r = Math.random() < 0.3 ? 0.003 + Math.random() * 0.006 : 0.001 + Math.random() * 0.0025;
       this.drop(wx, y + 0.01, wz, ox * sp, up, oz * sp, r, 0.5 + Math.random() * 0.5, r > 0.002 && Math.random() < 0.3);
     }
     this.addRing(x, z, 1.4 + len * 0.4);

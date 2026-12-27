@@ -31,12 +31,13 @@ const ST = [0, 0.01, 0.02, 0.03, 0.045, 0.06, 0.08, 0.1, 0.125, 0.15, 0.175, 0.2
 const TAIL_BASE = [0.765, 0.78, 0.785, 0.79, 0.83];
 type Five = [number, number, number, number, number];
 /** Height of the back above the tip of the snout, at each station and then at the tail base. Under the fins
- *  the back was carried on smoothly from either side. */
+ *  the back was carried on smoothly from either side. The Supermassive's picture is cut off at the snout, so its
+ *  first four stations are drawn as the round dome the rest of its head implies. */
 const TOP: Five[] = [
-  [0.011, 0.01, 0.011, 0.011, 0.014],
-  [0.016, 0.014, 0.014, 0.015, 0.021],
-  [0.024, 0.021, 0.022, 0.022, 0.033],
-  [0.03, 0.026, 0.027, 0.028, 0.042],
+  [0.011, 0.01, 0.011, 0.011, 0.026],
+  [0.016, 0.014, 0.014, 0.015, 0.035],
+  [0.024, 0.021, 0.022, 0.022, 0.042],
+  [0.03, 0.026, 0.027, 0.028, 0.048],
   [0.037, 0.033, 0.034, 0.037, 0.055],
   [0.044, 0.04, 0.042, 0.045, 0.067],
   [0.053, 0.048, 0.051, 0.055, 0.079],
@@ -60,10 +61,10 @@ const TOP: Five[] = [
 ];
 /** Height of the belly line (negative: below the tip of the snout). */
 const BOT: Five[] = [
-  [-0.011, -0.01, -0.011, -0.011, -0.014],
-  [-0.017, -0.015, -0.016, -0.016, -0.024],
-  [-0.025, -0.023, -0.024, -0.024, -0.039],
-  [-0.032, -0.029, -0.03, -0.03, -0.05],
+  [-0.011, -0.01, -0.011, -0.011, -0.03],
+  [-0.017, -0.015, -0.016, -0.016, -0.043],
+  [-0.025, -0.023, -0.024, -0.024, -0.054],
+  [-0.032, -0.029, -0.03, -0.03, -0.065],
   [-0.05, -0.046, -0.045, -0.05, -0.085],
   [-0.06, -0.057, -0.06, -0.062, -0.108],
   [-0.068, -0.066, -0.073, -0.076, -0.13],
@@ -85,7 +86,12 @@ const BOT: Five[] = [
   [-0.025, -0.032, -0.038, -0.039, -0.072],
   [-0.022, -0.029, -0.03, -0.027, -0.046],
 ];
-const outlineOf = (rows: Five[], k: number): Pts => [...ST, TAIL_BASE[k]].map((s, i) => [s, rows[i][k]] as [number, number]);
+/** The outline of class k. In front of s = 0.03 the measured outline is filled out toward its height there, so
+ *  the kit's rounded snout tip (`snout`) makes a blunt round nose, as the shading in the pictures shows, instead
+ *  of a cone. */
+const BLUNT = [0.72, 0.84, 0.93];
+const outlineOf = (rows: Five[], k: number): Pts =>
+  [...ST, TAIL_BASE[k]].map((s, i) => [s, i < 3 ? Math.max(Math.abs(rows[i][k]), BLUNT[i] * Math.abs(rows[3][k])) * Math.sign(rows[3][k]) : rows[i][k]] as [number, number]);
 
 export const SHARK: SpeciesDef = {
   name: 'Brackwater Bull Shark',
@@ -122,7 +128,7 @@ export const SHARK: SpeciesDef = {
     const mouthS1 = g.per(0.096, 0.09, 0.1, 0.1, 0.104);
     /** The pectoral fin: where its base starts, its length, how far it hangs. */
     const pectS = g.per(0.238, 0.215, 0.232, 0.235, 0.252);
-    const pectL = g.per(0.19, 0.19, 0.19, 0.19, 0.18);
+    const pectL = g.per(0.2, 0.205, 0.2, 0.2, 0.185);
     /** The first dorsal: start of its base, its peak (s, height above the back), the free rear tip. */
     const d0 = g.per(0.3, 0.29, 0.3, 0.3, 0.35);
     const dA = g.per(0.44, 0.41, 0.425, 0.425, 0.448);
@@ -139,7 +145,7 @@ export const SHARK: SpeciesDef = {
     const fork: [number, number] = g.per([0.832, -0.004], [0.852, -0.008], [0.857, -0.008], [0.858, -0.008], [0.895, -0.03]);
     const tipL: [number, number] = g.per([0.866, -0.124], [0.872, -0.128], [0.89, -0.122], [0.893, -0.123], [0.948, -0.165]);
     /** Half the width as a share of the depth through the trunk (the big ones are barrels). */
-    const girth = g.per(0.4, 0.41, 0.42, 0.42, 0.46);
+    const girth = g.per(0.36, 0.37, 0.38, 0.38, 0.42);
     /** Colour: the grey of the back, and how dark it goes on the top (the Supermassive is charcoal). */
     const greyHex = g.per(0x7c7773, 0x77726e, 0x726d69, 0x6e6965, 0x56534f);
 
@@ -269,15 +275,15 @@ export const SHARK: SpeciesDef = {
     // 3. The skin
     // =====================================================================
     const GREY = srgb(greyHex);
-    const GREY_TOP = mulC(GREY, 0.86);
+    const GREY_TOP = mulC(GREY, 0.8);
     const GREY_BROWN = mulC(srgb(0x7a6e64), (greyHex & 255) / 0x6e);
     const WHITE = srgb(g.per(0xe2dcd2, 0xded8ce, 0xdcd5ca, 0xdad3c8, 0xcfc6ba));
     const CREAM = srgb(0xd4c6b6);
     const PINK = srgb(0xc9a89a);
-    const SLIT = srgb(0x6a3e3a);
-    const SLIT_DEEP = srgb(0x32191a);
+    const SLIT = srgb(0x6a4e4a);
+    const SLIT_DEEP = srgb(0x3a2422);
     const PORE = srgb(0x4a403c);
-    const LINE_LO = g.per(-0.08, -0.1, -0.12, -0.12, -0.08);
+    const LINE_LO = g.per(-0.08, -0.1, -0.12, -0.12, -0.3);
     const gillS = [0, 1, 2, 3, 4].map((i) => mix(gill0, gill1, i / 4 - (i === 4 ? 0.03 : 0)));
     const eyeUp = upOf(eyeS, eyeY);
     const NOSE_S = g.per(0.028, 0.026, 0.026, 0.026, 0.024);
@@ -318,7 +324,7 @@ export const SHARK: SpeciesDef = {
         const ds = s - sx;
         // shallow at both ends, deepest a little below the middle
         const along = smooth(-0.12, 0.2, t) * smooth(1.12, 0.8, t);
-        const w = Math.max(0.0009, px * 1.1);
+        const w = Math.max(0.0013, px * 1.2);
         core = Math.max(core, smooth(w, 0.15 * w, Math.abs(ds)) * along);
         lip = Math.max(lip, smooth(-0.0075, -0.0004, ds) * smooth(0.0003, -0.0003, ds) * along);
         hollow = Math.max(hollow, smooth(0, 0.0012, ds) * smooth(0.0065, 0.0012, ds) * along);
@@ -331,12 +337,16 @@ export const SHARK: SpeciesDef = {
       const fine = smooth(0.0016, 0.0005, p.px);
       // grey above, white below
       const l = lineAt(s, x, y + z);
-      const white = smooth(l + 0.13, l - 0.11, u);
-      let col: C3 = mixC(GREY, GREY_TOP, smooth(0.2, 0.95, u));
+      // a wide soft change, not a band: the last of the grey fades out slowly toward the belly
+      // (on the narrow snout the change is spread wider, so the nose shades round instead of meeting in an edge)
+      const kw = Math.max(1, 0.035 / hh(s));
+      const wl = smooth(l + 0.24 * kw, l - 0.16 * kw, u);
+      const white = wl * wl * (1.6 - 0.6 * wl);
+      let col: C3 = mixC(GREY, GREY_TOP, smooth(0.05, 0.97, u));
       // a faint warm brown cast in patches on the back
       col = mixC(col, GREY_BROWN, 0.35 * smooth(0.45, 0.7, fbm(x * 5 + 11, (y + z) * 5, 75, 3)));
       // a slightly darker seam just above the line, and a paler streak on the flank toward the tail
-      col = mulC(col, 1 - 0.07 * smooth(l + 0.32, l + 0.12, u) * smooth(l + 0.02, l + 0.12, u));
+      col = mulC(col, 1 - 0.035 * smooth(l + 0.4, l + 0.18, u) * smooth(l + 0.02, l + 0.18, u));
       col = mixC(col, mixC(GREY, WHITE, 0.45), 0.5 * smooth(0.42, 0.6, s) * smooth(TB + 0.02, 0.65, s) * smooth(l + 0.3, l + 0.12, u) * smooth(l + 0.02, l + 0.1, u));
       let bel: C3 = mixC(WHITE, CREAM, 0.4 * smooth(0.4, 0.75, fbm(x * 14, (y + z) * 14, 77, 2)));
       // the throat and the underside of the snout a little warmer
@@ -350,7 +360,9 @@ export const SHARK: SpeciesDef = {
       const blot = fbm(x * 28 + 4, (y + z) * 28, 81, 2);
       // (the denticles' grain runs a little along the body)
       const grain = noise3(x * 500, y * 1000, z * 1000, 83);
-      col = mulC(col, (0.91 + 0.18 * cloud) * (0.95 + 0.1 * blot) * (0.96 + 0.08 * grain * fine));
+      // faint fibrous streaks in the hide, running back and a little down along the body
+      const streak = fbm(x * 110 + (y + z) * 40, (y + z) * 240 - x * 60, 99, 3);
+      col = mulC(col, (0.91 + 0.18 * cloud) * (0.95 + 0.1 * blot) * (0.96 + 0.08 * grain * fine) * (0.965 + 0.07 * streak));
       // the hide is not a smooth balloon: low uneven swellings a few denticle-rows across break up the light
       const ripple = fbm(x * 70 + 7, (y + z) * 70 + y * 20, 97, 3);
       // a faint cooler or warmer cast here and there
@@ -362,7 +374,7 @@ export const SHARK: SpeciesDef = {
       const coarse = smooth(0.0016, 0.004, p.px);
       gs.core *= 1 - 0.55 * coarse;
       col = mulC(col, 1 + 0.05 * gs.lip - 0.06 * gs.hollow);
-      col = mixC(col, mixC(SLIT, SLIT_DEEP, gs.core * gs.core), 0.8 * gs.core);
+      col = mixC(col, mixC(SLIT, SLIT_DEEP, gs.core * gs.core), 0.42 * gs.core * gs.core);
 
       // the pores of the sense organs: fine dark pinpricks over the snout, thickest under it
       let pore = 0;
@@ -381,7 +393,7 @@ export const SHARK: SpeciesDef = {
         const r = Math.hypot(a, b * 2.6);
         nose = smooth(1.05, 0.7, r);
         const flap = smooth(1.5, 1.0, r) * smooth(-0.6, 0.3, b);
-        col = mixC(col, PORE, 0.75 * nose * smooth(0.2, -0.5, b));
+        col = mixC(col, PORE, 0.55 * nose * smooth(0.2, -0.5, b));
         col = mulC(col, 1 + 0.06 * flap * (1 - nose));
         bump = -0.0008 * nose * smooth(0.3, -0.4, b) + 0.0003 * flap * (1 - nose);
       }
@@ -396,11 +408,11 @@ export const SHARK: SpeciesDef = {
       }
 
       // the denticles: a fine even grain like sandpaper, matte
-      const h = bump + 0.00006 * grain * fine - 0.0016 * gs.core + 0.0011 * gs.lip - 0.0004 * gs.hollow - 0.00015 * pore + 0.00012 * (cloud - 0.5) + 0.00022 * (blot - 0.5) + 0.00034 * (ripple - 0.5);
+      const h = bump + 0.00006 * grain * fine - 0.0022 * gs.core + 0.0024 * gs.lip - 0.0011 * gs.hollow - 0.00015 * pore + 0.00012 * (cloud - 0.5) + 0.00022 * (blot - 0.5) + 0.00045 * (ripple - 0.5) + 0.00018 * (streak - 0.5);
       return {
         col,
         h,
-        rough: 0.6 + 0.1 * blot - 0.08 * white + 0.15 * gs.core,
+        rough: 0.76 + 0.08 * blot - 0.06 * white + 0.1 * gs.core,
         metal: 0,
       };
     };
@@ -415,12 +427,12 @@ export const SHARK: SpeciesDef = {
       // the root takes the body's colour; the bottom fins are pale at the root
       let col: C3 = mixC(GREY, mixC(GREY, WHITE, 0.55), lower * smooth(0.35, 0, v));
       // dusky toward the free edge and the tip, a thin lighter rim right on the edge
-      col = mulC(col, 1 - 0.18 * smooth(0.45, 1, v));
+      col = mulC(col, 1 - 0.18 * smooth(0.45, 1, v) - 0.08 * smooth(0.55, 1, u) * smooth(0.2, 0.9, v));
       col = mixC(col, mulC(GREY, 1.12), 0.4 * smooth(0.95, 1, v));
       // faint streaks running out along the fin (the fibres inside it)
       const fib = noise(u * p.rays * 3, v * 3, 95 + seed);
       col = mulC(col, (0.92 + 0.14 * cloud) * (0.97 + 0.06 * grain) * (0.97 + 0.05 * fib * smooth(0.15, 0.5, v)));
-      return { col, h: 0.00003 * grain + 0.00006 * fib, rough: 0.62 + 0.08 * cloud, metal: 0 };
+      return { col, h: 0.00003 * grain + 0.00006 * fib, rough: 0.74 + 0.08 * cloud, metal: 0 };
     };
     const FIN_TOP = finPainter(1, 0);
     const FIN_LOW = finPainter(5, 1);
@@ -429,7 +441,7 @@ export const SHARK: SpeciesDef = {
     // =====================================================================
     // 4. Trophy marks: healed bites, drawn as a chain of short scars along each crescent
     // =====================================================================
-    const SCAR = 0xcbaaa0;
+    const SCAR = 0xb48c84;
     /** A healed bite: a chain of short scars along a crescent (s, y), with the tooth marks as small nicks on its inner side. */
     const bite = (pts: Pts, w: number, centre: [number, number]): Mark[] => {
       const out: Mark[] = [];
@@ -466,9 +478,9 @@ export const SHARK: SpeciesDef = {
       crescent(0.528, 0.03, 0.04, 0.048, 1.45, -1.55, 0.0034),
       // Supermassive: many old bites and slashes
       [
-        ...crescent(0.548, 0.016, 0.052, 0.066, 1.5, -1.45, 0.004, 7),
-        ...crescent(0.44, -0.035, 0.05, 0.055, -0.35, -2.5, 0.0036),
-        ...crescent(0.33, 0.07, 0.035, 0.05, 2.2, 3.9, 0.003, 4),
+        ...crescent(0.548, 0.016, 0.052, 0.066, 1.5, -1.45, 0.0055, 7),
+        ...crescent(0.44, -0.035, 0.05, 0.055, -0.35, -2.5, 0.005),
+        ...crescent(0.33, 0.07, 0.035, 0.05, 2.2, 3.9, 0.0045, 4),
         scar([0.105, upOf(0.105, 0.058)], [0.14, upOf(0.14, 0.073)], 0.003, SCAR),
         scar([0.1, upOf(0.1, 0.018)], [0.135, upOf(0.135, 0.032)], 0.003, SCAR),
         scar([0.12, upOf(0.12, -0.085)], [0.15, upOf(0.15, -0.07)], 0.0028, SCAR),
@@ -484,7 +496,7 @@ export const SHARK: SpeciesDef = {
       // a rounded back and a flatter underside, the head broad and flat below
       boxTop: BOX_TOP,
       boxBelly: [[0, 2.7], [0.1, 2.6], [0.2, 2.3], [0.4, 2.1], [TB, 2.0]],
-      snout: { len: 0.02, round: 0.5 },
+      snout: { len: g.per(0.034, 0.034, 0.036, 0.036, 0.042), round: 0.5 },
       tailBase: TB,
 
       head: {
@@ -497,18 +509,19 @@ export const SHARK: SpeciesDef = {
           cut: 0.0006,
           open: {
             // parted just enough to show the teeth, as in the pictures
-            gape: g.per(12, 12, 12, 13, 16),
-            inside: 0x8c5652,
-            throat: 0x3a1614,
-            depth: 0.7,
+            gape: g.per(9, 8, 7, 6, 8),
+            inside: 0x74504c,
+            throat: 0x2a1412,
+            depth: 0.5,
             teeth: [
               // the upper teeth: broad triangles; the lower: narrower and more upright
-              { jaw: 'upper', from: mouthS0 + 0.006, to: mouthS1 - 0.006, n: 12, len: [0.0115, 0.0065], width: 0.95, curve: 0, lean: -8, splay: -2, jitter: 0.12, colour: 0xeee6d6 },
-              { jaw: 'lower', from: mouthS0 + 0.008, to: mouthS1 - 0.008, n: 12, len: [0.0095, 0.0055], width: 0.4, curve: 0, lean: 2, splay: 0, jitter: 0.12, colour: 0xeee6d6 },
+              { jaw: 'upper', from: mouthS0 + 0.007, to: mouthS1 - 0.008, n: 8, len: [0.0145, 0.0075], width: 0.85, curve: 0.05, lean: -10, splay: -5, inset: 0.0002, jitter: 0.35, colour: 0xe4dac6 },
+              { jaw: 'lower', from: mouthS0 + 0.009, to: mouthS1 - 0.01, n: 9, len: [0.011, 0.006], width: 0.42, curve: 0.1, lean: 3, splay: 0, jitter: 0.35, colour: 0xe4dac6 },
             ],
           },
         },
-        eye: { at: [eyeS, eyeUp], r: eyeR, pupil: 0.52, iris: 0x7e7c44, ring: 0x5e5c34 },
+        // a dull dark olive iris, no bright ring
+        eye: { at: [eyeS, eyeUp], r: eyeR, pupil: 0.48, iris: 0x6c6a3e, ring: 0x5a5836 },
         nostrils: [],
       },
 
@@ -544,16 +557,17 @@ export const SHARK: SpeciesDef = {
               [0, 0.042],
             ],
             rays: 24,
-            thick: 0.009,
+            thick: 0.012,
             paint: FIN_TOP,
           },
           {
             name: 'pelvic',
-            base: [[pv, -0.86], [pv + 0.035, -0.96]],
-            dir: [1, -0.55, 0.45],
-            edge: [[0, -0.01], [0.025, -0.012], [0.05, -0.004], [0.058, 0.004], [0.045, 0.014], [0.02, 0.022], [0.012, 0.02], [0, 0.012]],
-            rays: 12,
-            thick: 0.0035,
+            // a broad low triangle hanging down and back, its free rear corner pointed
+            base: [[pv, -0.84], [pv + 0.045, -0.95]],
+            dir: [0.85, -0.85, 0.4],
+            edge: [[0, -0.014], [0.03, -0.016], [0.062, -0.006], [0.074, 0.006], [0.058, 0.018], [0.028, 0.028], [0.016, 0.03], [0, 0.016]],
+            rays: 14,
+            thick: 0.0045,
             paint: FIN_LOW,
           },
         ],

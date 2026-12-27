@@ -253,29 +253,37 @@ export const MAHI: SpeciesDef = {
 
     // Fins. The dorsal: deep royal blue, its rays lit blue-green. The pectoral: olive gold, clear between
     // rays that run blue toward its edge. The rest: yellow, the anal edged blue along its base.
-    const DORSAL = mahiFin({ web: g.per(0x1c4c9c, 0x1a4aa4, 0x1844a8, 0x1840a8, 0x1a3c9c), ray: g.per(0x2a7ab8, 0x2a72c0, 0x2a68c4, 0x2a62c4, 0x2a5cb8), base: g.per(0x1f6c8c, 0x1d5e98, 0x1a50a0, 0x1a4aa4, 0x1a4698), edge: g.per(0x163c80, 0x16388a, 0x14348c, 0x14308c, 0x142e84), flesh: 0.08, streak: 0.35, rayWide: 1.3, rayShow: 0.8, relief: 0.55, rough: 0.5 }, { glint: 0x4aa8c8, glintK: 0.14, seed: 3 });
+    const DORSAL = mahiFin({ web: g.per(0x1a4690, 0x18429a, 0x163c9c, 0x16389c, 0x183690), ray: g.per(0x2a7ab8, 0x2a72c0, 0x2a68c4, 0x2a62c4, 0x2a5cb8), base: g.per(0x1f6c8c, 0x1d5e98, 0x1a50a0, 0x1a4aa4, 0x1a4698), edge: g.per(0x163c80, 0x16388a, 0x14348c, 0x14308c, 0x142e84), flesh: 0.08, streak: 0.12, rayWide: 1.3, rayShow: 0.85, relief: 0.6, rough: 0.5 }, { glint: 0x3c9cc8, glintK: 0.16, seed: 3 });
     const PECT = mahiFin({ web: 0x9aa858, ray: 0x4a8478, base: 0xc8b448, edge: 0x5a90b8, flesh: 0.12, streak: 0.4, rayWide: 1.4, rayShow: 0.85, relief: 0.6, rough: 0.42 }, { glint: 0x4aa8d8, glintK: 0.25, edgeBlue: 0.55, seed: 5 });
-    const PELV = mahiFin({ web: 0xe8c838, ray: 0xd8b02a, base: 0xe8c840, edge: 0xd8c860, flesh: 0.14, streak: 0.3, rayWide: 1.2, relief: 0.5, rough: 0.48 }, { glint: 0x58a0c8, glintK: 0.12, lead: 0x3a78b8, seed: 7 });
-    const ANAL = mahiFin({ web: 0xe6c430, ray: 0xd4aa28, base: 0xe0bc34, edge: 0xdcc65a, flesh: 0.1, streak: 0.3, rayWide: 1.3, relief: 0.55, rough: 0.46 }, { glint: 0x4c90c8, glintK: 0.12, baseBlue: 0.6, lead: 0x3a78b8, seed: 9 });
-    const TAIL = mahiFin({ web: 0xe6c42c, ray: 0xd2a424, base: 0xd8b838, edge: 0xd8c050, flesh: 0.1, streak: 0.3, rayWide: 1.3, relief: 0.6, rough: 0.44 }, { glint: 0x50a8b0, glintK: 0.12, baseBlue: 0.35, seed: 11 });
+    const PELV = mahiFin({ web: 0xe4c02c, ray: 0xd2a822, base: 0xe8c840, edge: 0xd8c860, flesh: 0.14, streak: 0.15, rayWide: 1.2, relief: 0.5, rough: 0.48 }, { glint: 0xfff0a0, glintK: 0.14, lead: 0x3a78b8, seed: 7 });
+    const ANAL = mahiFin({ web: 0xe2bc26, ray: 0xcea220, base: 0xe0bc34, edge: 0xdcc65a, flesh: 0.1, streak: 0.15, rayWide: 1.3, relief: 0.55, rough: 0.46 }, { glint: 0xfff0a0, glintK: 0.14, baseBlue: 0.6, lead: 0x3a78b8, seed: 9 });
+    const TAIL = mahiFin({ web: 0xe2b822, ray: 0xcc9c1c, base: 0xd8b02c, edge: 0xd8c050, flesh: 0.1, streak: 0.15, rayWide: 1.3, relief: 0.6, rough: 0.44 }, { glint: 0xfff0a0, glintK: 0.14, baseBlue: 0.35, seed: 11 });
 
     // =====================================================================
     // 3. The skin
     // =====================================================================
     const C = srgb;
-    const BLUE_TOP = mixC(C(0x1f6e88), C(0x1a44b0), blue); // along the dorsal's base
-    const BLUE = mixC(C(0x238c8c), C(0x1e62c0), blue); // the back
+    const BLUE_TOP = mixC(C(0x1c5e7c), C(0x163a98), blue); // along the dorsal's base
+    const BLUE = mixC(C(0x1f8084), C(0x1a56b0), blue); // the back
     const TEAL = mixC(C(0x2a9a78), C(0x1f88a8), blue * 0.7); // the upper side
-    const GREEN = C(0x58a838); // green scales where the back meets the gold
+    const GREEN = C(0x4aa64e); // green scales where the back meets the gold
     const OLIVE = C(0x8aa828);
-    const GOLD = C(0xe8be1e);
-    const GOLD_WARM = C(0xe09a14);
-    const YELLOW = C(0xf2d22e);
-    const CREAM = C(0xf2e294);
+    const GOLD = C(0xe0aa12);
+    const GOLD_WARM = C(0xdc8a0e);
+    const YELLOW = C(0xe8c218);
+    const CREAM = C(0xecd468);
     const SPOT = [C(0x1a3cd0), C(0x1430a8), C(0x1d56c8), C(0x10288a)];
     const SPECK = C(0x2a6a48);
+    const FLECK_G = C(0x5cb860);
+    const FLECK_C = C(0x3aa890);
     const BAR = C(0x2c7a50);
     const G = 900; // fineness of the grain
+    /** Lighter or darker by `k`, the way gold skin does it: darker gold runs toward amber, not toward olive. */
+    const warmK = (c: C3, k: number, goldness: number): C3 => {
+      if (k >= 1 || goldness <= 0) return mulC(c, k);
+      const w = goldness;
+      return [c[0] * mix(k, Math.sqrt(k), w), c[1] * k, c[2] * mix(k, k * k, w)];
+    };
 
     /** The colour of the skin at height `u` on the side (before spots), and how green-blue it is (0 gold .. 1 blue). */
     const ground = (u: number, s: number, id: number, cloud: number, cloud2: number, aa: number): { col: C3; dark: number } => {
@@ -283,12 +291,12 @@ export const MAHI: SpeciesDef = {
       const b = band + 0.1 * (cloud - 0.5) - 0.06 * smooth(0.55, 0.8, s) + 0.06 * smooth(0.3, 0.18, s);
       // each scale decides for itself near the edge of the gold (a mosaic), blending to a smooth mix where scales are too small to draw
       const t = smooth(b - 0.1, b + 0.22, u);
-      const pick = smooth(-0.3, 0.3, t - id);
+      const pick = smooth(id - 0.1, id + 0.1, 1.2 * t - 0.1);
       const green = mix(pick, t, smooth(0.12, 0.45, aa));
       // gold side: lemon below, a warm orange-gold band along the middle, gold above
       let gold = mixC(YELLOW, GOLD, smooth(-0.35, 0.15, u + 0.1 * (cloud2 - 0.5)));
       gold = mixC(gold, GOLD_WARM, warm * smooth(-0.45, -0.1, u) * smooth(0.35, 0.0, u) * (0.6 + 0.6 * cloud2) * 0.55);
-      gold = mixC(gold, CREAM, smooth(-0.62, -0.95, u) * 0.75);
+      gold = mixC(gold, CREAM, smooth(-0.65, -0.97, u) * 0.6);
       gold = mixC(gold, OLIVE, smooth(b - 0.35, b, u) * 0.35);
       // blue-green side: green at the edge of the gold, teal above, blue along the top
       let bg = mixC(GREEN, TEAL, smooth(b - 0.05, b + 0.25, u + 0.12 * (id - 0.5)));
@@ -336,7 +344,7 @@ export const MAHI: SpeciesDef = {
       // spots from the lower edge of the blue back down past the middle of the side, fewer low down
       const where = smooth(-0.6, -0.2, u) * smooth(band + 0.35, band + 0.05, u) * smooth(0.06, 0.1, s) * smooth(0.8, 0.7, s);
       if (where <= 0) return col;
-      const [m, id] = spotsAt(x, y, 0.0115, 71, 0.55 * where * (1 - 0.35 * onHead), 0.1, 0.42, px);
+      const [m, id] = spotsAt(x, y, 0.0092, 71, 0.6 * where * (1 - 0.35 * onHead), 0.12, 0.34, px);
       if (m > 0) {
         const sc = SPOT[Math.min(3, Math.floor(id * 4))];
         // a faint pale rim, and a slightly darker heart
@@ -359,15 +367,18 @@ export const MAHI: SpeciesDef = {
       const sharp = smooth(0.3, 0.1, aa);
 
       // the mosaic of tiny scales: green and gold side by side where the back meets the flank
-      const cell = cells3(p.x * 420, p.y * 420, p.z * 420, 17);
+      const cell = cells3(p.x * 300, p.y * 300, p.z * 300, 17);
       const pebble = smooth(0.0, 0.55, cell[0]) * fine;
-      const gr = ground(u, s, cell[1], cloud, cloud2, p.px * 420);
+      const gr = ground(u, s, cell[1], cloud, cloud2, p.px * 300);
       let col = gr.col;
       // each scale a touch lighter or darker, and shifted a little toward gold, green or blue: the living shimmer
+      // on the blue back, scattered single scales catch the light green, cyan or gold: the fine mosaic of the pictures
       const shift = hash(Math.floor(cell[1] * 9973), 3, 5);
-      const iri = shift < 0.33 ? GOLD : shift < 0.66 ? TEAL : BLUE;
-      col = mixC(col, iri, 0.12 * gr.dark * sharp);
-      col = mulC(col, (0.96 + 0.08 * cell[1] * fine + 0.04 * (1 - fine)) * (0.95 + 0.1 * cloud) * (1 - 0.04 * pebble));
+      const iri = shift < 0.3 ? FLECK_G : shift < 0.55 ? FLECK_C : shift < 0.62 ? GOLD : BLUE_TOP;
+      const fleck = gr.dark * (0.18 + 0.42 * smooth(0.6, 0.85, hash(Math.floor(cell[1] * 7919), 5, 9))) * mix(1, 0.55, smooth(0.8, 1, u));
+      col = mixC(col, iri, fleck * mix(0.45, 1, sharp));
+      const goldish = 1 - gr.dark;
+      col = warmK(col, (0.96 + 0.08 * cell[1] * fine + 0.04 * (1 - fine)) * (0.95 + 0.1 * cloud) * (1 - 0.04 * pebble), goldish);
       // the baby's bars: soft dark green bands down the side, fading below the middle
       if (bars > 0) {
         const BARS = [0.26, 0.346, 0.418, 0.514, 0.594, 0.685];
@@ -381,13 +392,13 @@ export const MAHI: SpeciesDef = {
       }
       col = spotted(col, p.x, p.y, u, s, p.px, 0);
       // the scales themselves: tiny, a soft shadow under each rim and a faint lit edge, barely there
-      col = mulC(col, 1 - 0.05 * sc.under * sharp);
+      col = warmK(col, 1 - 0.05 * sc.under * sharp, goldish);
       col = mulC(col, 1 + 0.03 * smooth(0.6, 0.95, d) * smooth(-0.2, 0.5, sc.lx) * sharp);
       // countershading: the top of the back a shade darker, the belly a shade lighter
-      col = mulC(col, 1 - 0.14 * smooth(0.6, 1, p.up) + 0.1 * smooth(-0.4, -1, p.up));
+      col = mulC(col, 1 - 0.2 * smooth(0.55, 1, p.up) + 0.08 * smooth(-0.4, -1, p.up));
       // older fish: a little duller and blotchier
-      col = mulC(col, 1 - age * 0.12 * smooth(0.45, 0.75, cloud2));
-      col = mulC(col, 0.97 + 0.06 * grain * fine);
+      col = warmK(col, 1 - age * 0.12 * smooth(0.45, 0.75, cloud2), goldish);
+      col = warmK(col, 0.97 + 0.06 * grain * fine, goldish);
       // the last scales run onto the root of the tail fin
       col = mixC(col, mixC(GOLD, TEAL, smooth(-0.2, 0.6, p.up)), smooth(TAIL_BASE - 0.025, TAIL_BASE, s) * 0.35);
 
@@ -395,8 +406,8 @@ export const MAHI: SpeciesDef = {
       return {
         col,
         h: sc.h * 0.2 + 0.00003 * pebble + 0.00002 * grain * fine,
-        rough: mix(0.3, 0.24, blueness) + 0.06 * sc.under + 0.04 * cloud2,
-        metal: mix(0.1, 0.38, blueness) * (0.85 + 0.3 * id) * (1 - 0.5 * smooth(-0.6, -0.95, p.up)),
+        rough: mix(0.33, 0.3, blueness) + 0.06 * sc.under + 0.05 * cloud2 + 0.1 * smooth(0.7, 1, p.up),
+        metal: mix(0.1, 0.26, blueness) * (0.8 + 0.4 * id) * (1 - 0.5 * smooth(-0.6, -0.95, p.up)),
       };
     };
 
@@ -406,9 +417,9 @@ export const MAHI: SpeciesDef = {
     const D = top(gill) - bottom(gill);
     const H = (a: number, b: number): [number, number] => [eyeS + a * (gill - eyeS), eyeY + b * D];
     /** The preopercle: an arc down behind the eye and forward under the cheek. */
-    const PREOP: Pts = [H(0.33, 0.16), H(0.52, 0.02), H(0.6, -0.08), H(0.56, -0.2), H(0.42, -0.27), H(0.18, -0.3), H(0.02, -0.28)];
+    const PREOP: Pts = smoothLine([H(0.33, 0.16), H(0.52, 0.02), H(0.6, -0.08), H(0.56, -0.2), H(0.42, -0.27), H(0.18, -0.3), H(0.02, -0.28)]);
     /** The upper jaw bone's upper edge: from the snout back above the mouth to its broad rounded end. */
-    const MAX_TOP: Pts = [
+    const MAX_TOP: Pts = smoothLine([
       [0.008, mouthY(0.008) + 0.013],
       [0.03, mouthY(0.03) + 0.014],
       [mouthEndS - 0.008, mouthEndY + 0.017],
@@ -416,14 +427,14 @@ export const MAHI: SpeciesDef = {
       [mouthEndS + 0.011, mouthEndY + 0.002],
       [mouthEndS + 0.008, mouthEndY - 0.006],
       [mouthEndS, mouthEndY - 0.008],
-    ];
+    ]);
     /** The lower edge of the lower jaw, chin to under the corner of the mouth. */
-    const JAW_FOOT: Pts = [
+    const JAW_FOOT: Pts = smoothLine([
       [0.004, mouthY(0.004) - 0.012],
       [0.03, mouthY(0.03) - 0.016],
       [mouthEndS, mouthEndY - 0.024],
       [mouthEndS + 0.03, mouthEndY - 0.036],
-    ];
+    ]);
     const polyD = (pts: Pts, s: number, y: number): number => {
       let best = 9;
       for (let i = 0; i + 1 < pts.length; i++) {
@@ -478,15 +489,20 @@ export const MAHI: SpeciesDef = {
       // The ground colour, as on the body but with the green reaching lower over the head (to the eye).
       const cell = cells3(p.x * 420, p.y * 420, p.z * 420, 17);
       const aaC = p.px * 420;
-      // height on the head measured against the whole depth of the head behind the forehead, so the tall
-      // blunt face is gold and green below its blue crown rather than blue all down its front
-      const sTop = Math.max(s, eyeS + 0.02);
-      const hy = (2 * y - top(sTop) - bottom(s)) / Math.max(0.01, top(sTop) - bottom(s));
+      // On the head the blue-green comes down the whole tall forehead to just above the eye, and the cheek and
+      // jaws below are gold: height is measured from that line (band at it, +1 on top, -1 underneath).
       const near = smooth(edge - 0.035, edge, s);
-      const hu = mix(Math.min(u, hy) - 0.16 * smooth(gill - 0.04, eyeS, s) - 0.04, u, near);
+      const yb = mix(eyeY + 0.9 * eyeR, cen(s) + band * hh(s), smooth(eyeS + 0.02, edge, s)) + 0.004 * (cloud - 0.5);
+      const hHead = y > yb ? band + ((1 - band) * (y - yb)) / Math.max(0.004, top(s) - yb) : band - ((1 + band) * (yb - y)) / Math.max(0.004, yb - bottom(s));
+      // the face stays green-teal up its front; the full blue only comes in over the crown toward the nape
+      const hc = hHead > band ? band + (hHead - band) * mix(0.62, 1, smooth(eyeS, edge + 0.02, s)) : hHead;
+      const hu = mix(hc, u, near);
       const gr = ground(hu, s, cell[1], cloud, cloud2, aaC);
       let col = gr.col;
-      col = mixC(col, HEAD_TOP, smooth(0.55, 0.95, u + 0.1 * (cloud - 0.5)) * 0.6);
+      // gold and green scales scattered through the teal of the forehead (the face's mosaic)
+      const fl = hash(Math.floor(cell[1] * 7919), 7, 3);
+      col = mixC(col, fl < 0.5 ? HEAD_GREEN : GOLD, gr.dark * smooth(0.45, 0.8, Math.abs(fl - 0.5) * 2) * 0.55 * smooth(1.0, 0.6, hu) * smooth(0.0012, 0.0004, p.px));
+      col = mixC(col, HEAD_TOP, smooth(0.6, 0.98, hu + 0.1 * (cloud - 0.5)) * 0.6);
       col = mixC(col, HEAD_GREEN, smooth(0.1, 0.45, u) * smooth(0.85, 0.55, u) * smooth(gill, eyeS, s) * 0.25);
       // the dark teal streak through the eye, toward the snout (clearest on the young)
       const ys = mix(eyeY, mouthY(0.01) + 0.01, smooth(eyeS, 0.01, s));
@@ -500,7 +516,7 @@ export const MAHI: SpeciesDef = {
       const cheek = smooth(0.2, -0.1, u) * smooth(eyeS - 0.01, eyeS + 0.02, s) * (1 - throat);
       col = mixC(col, CHEEK, cheek * 0.35);
       col = mixC(col, JAW, below * 0.6);
-      col = mixC(col, THROAT, throat * 0.7);
+      col = mixC(col, THROAT, throat * 0.7 * (1 - near));
       const maxSide = polySide(MAX_TOP, s, y);
       const onMax = smooth(0.0015, -0.0015, maxSide) * smooth(yM - 0.001, yM + 0.002, y) * smooth(mouthEndS + 0.013, mouthEndS + 0.008, s);
       col = mixC(col, LIP_UP, onMax * 0.45);
@@ -526,18 +542,20 @@ export const MAHI: SpeciesDef = {
       const brow = smooth(0.5, 0, Math.abs(eyeD - 1.75)) * smooth(-0.2, 0.6, ey / Math.max(1e-6, eyeD));
       // pebbly skin, as on the body
       const pebble = smooth(0.0, 0.5, cell[0]) * fine;
-      col = mulC(col, 1 - 0.16 * preG + 0.1 * preLip - 0.14 * maxEdge - 0.1 * jawFoot - 0.07 * folds + 0.05 * dome);
-      col = mulC(col, (0.93 + 0.14 * cell[1]) * (0.95 + 0.1 * cloud) * (0.97 + 0.06 * grain * fine));
-      col = mulC(col, 1 - 0.08 * pebble);
+      const goldish = 1 - gr.dark;
+      col = warmK(col, 1 - 0.16 * preG + 0.1 * preLip - 0.14 * maxEdge - 0.1 * jawFoot - 0.07 * folds + 0.05 * dome, goldish);
+      col = warmK(col, (0.95 + 0.1 * cell[1]) * (0.95 + 0.1 * cloud) * (0.97 + 0.06 * grain * fine), goldish);
+      col = warmK(col, 1 - 0.06 * pebble, goldish);
       // the skin right round the eye a little darker (the bone of the socket)
-      col = mulC(col, 1 - 0.18 * smooth(1.9, 1.15, eyeD));
+      col = mixC(col, mulC(HEAD_GREEN, 0.8), 0.45 * smooth(1.9, 1.2, eyeD));
+      col = mulC(col, 1 - 0.1 * smooth(1.5, 1.1, eyeD));
       return {
         col,
         h:
           0.0022 * dome + 0.0016 * cheekB + 0.0012 * onMax - 0.0011 * preG + 0.0005 * preLip - 0.001 * maxEdge - 0.0008 * jawFoot + 0.0006 * jawBulge -
           0.00045 * folds + 0.0006 * brow + 0.00004 * pebble + 0.00002 * grain * fine,
-        rough: 0.3 + 0.06 * cloud2 + 0.06 * throat + 0.08 * pebble,
-        metal: mix(0.18, 0.38, gr.dark) * (1 - 0.5 * throat),
+        rough: 0.34 + 0.06 * cloud2 + 0.06 * throat + 0.08 * pebble,
+        metal: mix(0.12, 0.26, gr.dark) * (1 - 0.5 * throat),
       };
     };
 
@@ -560,9 +578,9 @@ export const MAHI: SpeciesDef = {
           lipColour: g.per(0xb8b464, 0xb4b060, 0xb0aa5c, 0xaca458, 0xa69c54),
           cut: 0.0016,
           open: {
-            gape: g.per(5, 5, 6, 6, 6),
-            inside: 0x9a5652,
-            throat: 0x2a1010,
+            gape: g.per(14, 15, 16, 18, 18),
+            inside: 0x8c4842,
+            throat: 0x1c0808,
             depth: 0.85,
             teeth: [
               { jaw: 'upper', from: 0.006, to: mouthEndS - 0.012, n: 18, len: [0.0016, 0.001], width: 0.45, curve: 0.4, colour: 0xd8d0bc, jitter: 0.4 },
@@ -573,9 +591,9 @@ export const MAHI: SpeciesDef = {
         eye: {
           at: spot(eyeS, eyeY),
           r: eyeR,
-          pupil: 0.5,
-          iris: g.per(0xb07a24, 0xb47622, 0xb87020, 0xb86c1e, 0xb0661c),
-          ring: g.per(0xf2c858, 0xf2c450, 0xf0bc48, 0xeeb440, 0xe8ac3c),
+          pupil: 0.46,
+          iris: g.per(0xc89428, 0xcc9226, 0xd08e24, 0xd08a22, 0xc88420),
+          ring: g.per(0xf4d060, 0xf4cc58, 0xf2c650, 0xf0c04a, 0xecb844),
         },
         nostrils: [
           { at: spot(eyeS * 0.58, eyeY + 0.003), r: 0.0009 },
@@ -617,13 +635,13 @@ export const MAHI: SpeciesDef = {
             base: [spot(gill + 0.004, mix(bottom(gill + 0.004), top(gill + 0.004), 0.02)), spot(gill + 0.02, mix(bottom(gill + 0.02), top(gill + 0.02), 0.05))],
             dir: [1, -1, 0.25],
             edge: [
-              [0, -0.009],
-              [0.3 * pelv, -0.015],
-              [0.7 * pelv, -0.012],
-              [pelv, 0.0],
-              [0.85 * pelv, 0.012],
-              [0.45 * pelv, 0.018],
-              [0, 0.009],
+              [0, -0.011],
+              [0.3 * pelv, -0.02],
+              [0.7 * pelv, -0.017],
+              [pelv, -0.002],
+              [0.85 * pelv, 0.014],
+              [0.45 * pelv, 0.022],
+              [0, 0.011],
             ],
             rays: 6,
             thick: 0.0028,
@@ -640,10 +658,28 @@ export const MAHI: SpeciesDef = {
       // =====================================================================
       // 4. Trophy marks: the Supermassive's long healed slash across the forehead
       // =====================================================================
-      marks: g.per([], [], [], [], [scar(spot(0.168, 0.176), spot(0.03, 0.074), 0.0055, 0xb8968c)]),
+      marks: g.per([], [], [], [], [scar(spot(0.168, 0.176), spot(0.03, 0.074), 0.007, 0x9a7268)]),
     };
   },
 };
+
+/** A polyline through the points, rounded off (Catmull-Rom, eight pieces between each pair). */
+function smoothLine(pts: Pts): Pts {
+  const out: Pts = [];
+  const P = (i: number): [number, number] => pts[Math.max(0, Math.min(pts.length - 1, i))];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [a, b, c, d] = [P(i - 1), P(i), P(i + 1), P(i + 2)];
+    for (let k = 0; k < 8; k++) {
+      const t = k / 8;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const f = (j: 0 | 1): number => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t3);
+      out.push([f(0), f(1)]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
 
 // ---------------------------------------------------------------------------
 // The fins' painter
@@ -671,19 +707,24 @@ function mahiFin(look: FinLook, o: MahiFin): FinPainter {
   return (p: FinPoint): Skin => {
     const sk = base(p);
     let col = sk.col;
-    // long streaks of reflected colour wandering along the rays
+    // each ray a rounded rod: its crest catches the light in long runs, the web either side stays dark
     const n = p.rays;
-    const str = noise(p.u * n + o.seed, p.v * 3, o.seed) * 0.6 + noise(p.u * n * 2.3, p.v * 8, o.seed + 1) * 0.4;
-    const streak = smooth(0.55, 0.85, str);
-    col = mixC(col, glint, streak * o.glintK);
-    if (o.edgeBlue) col = mixC(col, BLUE, smooth(0.55, 0.95, p.v) * o.edgeBlue * (0.7 + 0.3 * str));
+    const cell = p.u * n;
+    const t = cell - Math.floor(cell) - 0.5;
+    const id = Math.floor(cell);
+    const aa = Math.max(p.du * n, 0.02);
+    const crest = smooth(0.2 + aa, 0.04, Math.abs(t + 0.04)) * Math.min(1, 0.25 / aa);
+    const run = smooth(0.35, 0.75, noise(id * 2.7 + o.seed, p.v * 2.5, o.seed) * 0.7 + noise(id * 5.1, p.v * 9, o.seed + 1) * 0.3);
+    const streak = crest * (0.35 + 0.65 * run);
+    col = mixC(col, glint, streak * o.glintK * 2.2);
+    if (o.edgeBlue) col = mixC(col, BLUE, smooth(0.55, 0.95, p.v) * o.edgeBlue * (0.7 + 0.3 * run));
     if (o.baseBlue) {
       // blue speckles crowding toward the base
       const sp = smooth(0.62, 0.75, noise((p.u * p.span) / 0.004, (p.v * p.len) / 0.004, o.seed + 7));
       col = mixC(col, BLUE, Math.max(smooth(0.25, 0.05, p.v) * 0.35, sp * smooth(0.5, 0.1, p.v)) * o.baseBlue);
     }
     if (lead) col = mixC(col, lead, smooth(0.06, 0.015, p.u) * 0.6);
-    col = mulC(col, 0.94 + 0.12 * noise(p.u * 4 + o.seed, p.v * 3, o.seed + 2));
+    col = mulC(col, (0.95 + 0.1 * noise(p.u * 4 + o.seed, p.v * 3, o.seed + 2)) * (1 - 0.12 * smooth(0.1, 0.4, Math.abs(t)) * Math.min(1, 0.25 / aa)));
     return { ...sk, col, metal: 0.03 + 0.08 * streak, rough: sk.rough - 0.05 * streak };
   };
 }
