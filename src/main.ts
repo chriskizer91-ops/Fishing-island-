@@ -213,6 +213,7 @@ function arrive(): void {
     boat.group.scale.setScalar(ANGLER_SIZE);
     world.scene.add(boat.group);
   }
+  setCloseBoat(from);
   for (const st of structures) world.scene.remove(st.view.group);
   structures.length = 0;
   trip(from).structure.forEach((st, i) => {
@@ -405,7 +406,7 @@ setTimeout(() => {
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
   loadFisherman(bytes.buffer).then((m) => {
     stage.setMan(m);
-    setTimeout(warmLanding, 600);
+    setTimeout(() => { unpacked = true; warmLanding(); }, 600);
   }).catch((e) => console.error('the fisherman did not load', e));
 }, 250);
 interface Landing { landed: Landed; obj: THREE.Group }
@@ -511,6 +512,12 @@ function warmLanding(): void {
     hidden.dispose();
   };
   next();
+}
+/** The boat of the close-up is the one under his feet; it is made ready as soon as he steps aboard. */
+let unpacked = false;
+function setCloseBoat(from: TripId): void {
+  stage.setBoat(from === 'beach' ? null : from);
+  if (unpacked) warmLanding();
 }
 /** Clear the close-up away and put the view from above back as it was. */
 function clearLanding(): Landing | null {

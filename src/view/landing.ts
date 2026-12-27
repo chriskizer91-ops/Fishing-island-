@@ -13,7 +13,8 @@ import * as THREE from 'three';
 import type { Fisherman } from '../props/fisherman';
 import { GRIPS, around, cradle, type Side } from '../props/fisherman';
 import type { RodModel } from '../props/rod';
-import { createCatchRail, createCatchRock, createShoal } from '../props/closeup';
+import { catchBoat, type BoatKind, type CatchBoat } from '../props/catchBoats';
+import { createCatchRock, createShoal } from '../props/closeup';
 import { CatchWater } from './catchWater';
 import { wiggle } from './models';
 
@@ -163,8 +164,8 @@ function girthOf(fish: THREE.Group): Girth | null {
 
 export class LandingScene {
   readonly water: CatchWater;
-  private readonly rail = createCatchRail();
-  private readonly far = this.rail.clone();
+  /** The boat he is on (null = on foot), as it is seen close up. */
+  private boat: CatchBoat | null = null;
   private readonly shoal = createShoal();
   private readonly rocks = [31, 47, 59, 83, 97, 113].map((seed, i) => createCatchRock(seed, 0.75 + (i % 3) * 0.25));
   private readonly dressing: THREE.Object3D[];
@@ -207,7 +208,7 @@ export class LandingScene {
   constructor(private readonly s: Stage) {
     this.water = new CatchWater(s.scene, s.renderer, (x, z) => s.waterHeight(x, z));
     this.sun = s.scene.getObjectByName('sun') as THREE.DirectionalLight;
-    this.dressing = [this.rail, this.far, this.shoal, ...this.rocks];
+    this.dressing = [this.shoal, ...this.rocks];
     for (const o of this.dressing) { o.visible = false; s.scene.add(o); }
   }
 
@@ -228,6 +229,13 @@ export class LandingScene {
   get winding(): boolean { return this.on && this.t < SHOT1 - REACH; }
   get done(): boolean { return this.t >= SHOT1 + this.lift + this.hold; }
 
+  /** Which boat he fishes from now (null = the beach). */
+  setBoat(kind: BoatKind | null): void {
+    if (this.boat) this.s.scene.remove(this.boat.group);
+    this.boat = kind ? catchBoat(kind) : null;
+    if (this.boat) this.s.scene.add(this.boat.group);
+  }
+
   /** The man's pictures, for sending to the graphics chip ahead of time. */
   pictures(): THREE.Texture[] {
     const all = new Set<THREE.Texture>();
@@ -240,6 +248,7 @@ export class LandingScene {
   /** Everything of the close-up in view at once, for building its drawing programs ahead of time. */
   showAll(on: boolean): void {
     for (const o of this.dressing) o.visible = on;
+    if (this.boat) this.boat.group.visible = on;
     if (this.man) this.man.group.visible = on;
     if (on) this.water.begin(this.s.camera.position);
     else this.water.end();
@@ -286,13 +295,11 @@ export class LandingScene {
     m.visible = true;
     this.man.gloves = this.stays || this.giant;
     for (const o of this.dressing) o.visible = true;
-    this.rail.visible = this.far.visible = this.shoal.visible = c.afloat;
-    // (the rail's rod holder is where the rod stands once it is out of his hands, off to one side)
-    this.rail.position.set(RODX + 0.12, this.base + RAIL, this.edgeZ);
-    this.far.position.set(0, this.base + RAIL, this.edgeZ + 2.75);
-    this.far.rotation.y = Math.PI;
-    // (long enough for the widest picture)
-    this.rail.scale.x = this.far.scale.x = this.stays ? 2 : 1;
+    this.shoal.visible = c.afloat;
+    if (this.boat) {
+      this.boat.group.visible = c.afloat;
+      this.boat.group.position.set(0, this.base + RAIL, this.edgeZ);
+    }
     this.shoal.position.set(0, 0, this.edgeZ - 1.5);
     ROCKS_AT.forEach(([x, dz], i) => {
       const z = this.edgeZ - 0.6 + dz;
@@ -310,8 +317,7 @@ export class LandingScene {
     sun.position.copy(sun.target.position).add(from);
     this.span(3.6);
     this.water.begin(s.camera.position);
-    if (c.afloat) this.water.hull(this.edgeZ + 0.06, this.edgeZ + 2.69);
-    else this.water.hull(0, 0);
+    this.water.hull(c.afloat && this.boat ? this.boat.plan : null, this.edgeZ);
     this.ride(1);
   }
   /** The boat rides the swell, and he and all in it with it. */
@@ -319,7 +325,7 @@ export class LandingScene {
     if (!this.c?.afloat || !this.man) return;
     this.base += (this.s.waterHeight(0, this.edgeZ) - 0.02 - this.base) * k;
     this.man.group.position.y = this.base;
-    this.rail.position.y = this.far.position.y = this.base + RAIL;
+    if (this.boat) this.boat.group.position.y = this.base + RAIL;
   }
   /** The close-up model of the fish has been painted: carry on with it. */
   setFish(fish: THREE.Group): void {
@@ -350,6 +356,7 @@ export class LandingScene {
     this.s.scene.remove(this.c.rod.group);
     this.c = null;
     for (const o of this.dressing) o.visible = false;
+    if (this.boat) this.boat.group.visible = false;
     if (this.man) this.man.group.visible = false;
     this.sun.position.copy(this.sunWas.x);
     this.sun.target.position.copy(this.sunWas.t);
@@ -693,7 +700,8 @@ export class LandingScene {
   private restRod(c: Catch): void {
     c.rod.setBend(0.02);
     if (c.afloat) {
-      c.rod.group.position.set(RODX, this.base + RAIL - 0.2, this.edgeZ + 2.62);
+      const at = this.boat?.holder ?? V(RODX, -0.2, 2.62);
+      c.rod.group.position.set(at.x, this.base + RAIL + at.y, this.edgeZ + at.z);
       c.rod.group.quaternion.setFromUnitVectors(V(1, 0, 0), V(0.12, 1, 0.2).normalize());
     } else {
       c.rod.group.position.set(RODX, this.shoreY - 0.06, this.shoreZ);

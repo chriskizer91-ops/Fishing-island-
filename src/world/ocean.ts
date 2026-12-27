@@ -218,7 +218,8 @@ uniform vec4 uFoams[FOAMS]; // x, z, age (s), size
 uniform vec4 uDome; // x, z, radius, height
 uniform vec4 uShade; // x, z, half length, strength
 uniform vec2 uShadeDir;
-uniform vec2 uHull; // the inside of the boat in the landing: from this z to that one there is no sea
+uniform vec4 uHull; // the inside of the boat in the landing, where there is no sea: its middle (z), half its beam (0 = no boat), its transom's share of that, and how far in from its rail the water stops
+uniform vec4 uHullX; // its bow, where its sides start to draw in to it, where they start to draw in to the stern, its stern (x)
 varying vec3 vWorld;
 varying float vH;
 varying float vViewZ;
@@ -334,7 +335,11 @@ vec2 bankMirror(vec3 p, vec3 r) {
 }
 
 void main() {
-  if (uFx > 0.5 && vWorld.z > uHull.x && vWorld.z < uHull.y) discard;
+  if (uFx > 0.5 && uHull.y > 0.0 && vWorld.x > uHullX.x && vWorld.x < uHullX.w) {
+    // (the same sum as hullShare in src/props/catchBoats/hull.ts)
+    float b = max(0.0, (uHullX.y - vWorld.x) / (uHullX.y - uHullX.x)), s = max(0.0, (vWorld.x - uHullX.z) / (uHullX.w - uHullX.z));
+    if (abs(vWorld.z - uHull.x) < uHull.y * (1.0 - pow(b, 2.2)) * (1.0 - (1.0 - uHull.z) * s * s) - uHull.w) discard;
+  }
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);
   vec3 V = toCam / dist;
@@ -594,7 +599,8 @@ export class Ocean {
       uDome: { value: new THREE.Vector4(0, 0, 1, 0) },
       uShade: { value: new THREE.Vector4() },
       uShadeDir: { value: new THREE.Vector2(1, 0) },
-      uHull: { value: new THREE.Vector2() },
+      uHull: { value: new THREE.Vector4() },
+      uHullX: { value: new THREE.Vector4() },
     };
     const mat = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { RINGS: CLOSE_RINGS, FOAMS: CLOSE_FOAMS } });
     this.mesh = new THREE.Mesh(geo, mat);

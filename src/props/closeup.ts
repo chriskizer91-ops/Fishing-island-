@@ -15,7 +15,7 @@ function hash3(x: number, y: number, z: number, s: number): number {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
-function noise3(x: number, y: number, z: number, s = 0): number {
+export function noise3(x: number, y: number, z: number, s = 0): number {
   const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
   const fx = x - xi, fy = y - yi, fz = z - zi;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = fz * fz * (3 - 2 * fz);
@@ -25,7 +25,7 @@ function noise3(x: number, y: number, z: number, s = 0): number {
   const b = (b0 + (b1 - b0) * u) * (1 - v) + (b2 + (b3 - b2) * u) * v;
   return a + (b - a) * w;
 }
-function fbm3(x: number, y: number, z: number, s: number, oct: number): number {
+export function fbm3(x: number, y: number, z: number, s: number, oct: number): number {
   let sum = 0, amp = 0.5, f = 1, norm = 0;
   for (let i = 0; i < oct; i++) {
     sum += amp * noise3(x * f, y * f, z * f, s + i * 17);
@@ -35,7 +35,7 @@ function fbm3(x: number, y: number, z: number, s: number, oct: number): number {
   }
   return sum / norm;
 }
-function seeded(seed: number): () => number {
+export function seeded(seed: number): () => number {
   let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
@@ -45,7 +45,7 @@ function tileNoise(x: number, y: number, P: number, s: number): number {
   return wrapNoise(x * P, y * P, P, P, s);
 }
 /** Value noise on a lattice that wraps every `pu` cells in u and `pv` in v. */
-function wrapNoise(x: number, y: number, pu: number, pv: number, s: number): number {
+export function wrapNoise(x: number, y: number, pu: number, pv: number, s: number): number {
   const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi;
   const h = (a: number, b: number): number => hash3(((a % pu) + pu) % pu, ((b % pv) + pv) % pv, 0, s);
   const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
@@ -53,7 +53,7 @@ function wrapNoise(x: number, y: number, pu: number, pv: number, s: number): num
 }
 
 /** A normal map (tangent space) from a height field that wraps round, into `out`. */
-function normalsInto(h: Float32Array, W: number, H: number, strength: number, out: Uint8Array): void {
+export function normalsInto(h: Float32Array, W: number, H: number, strength: number, out: Uint8Array): void {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const dx = (h[y * W + ((x + 1) % W)] - h[y * W + ((x + W - 1) % W)]) * strength;
     const dy = (h[((y + 1) % H) * W + x] - h[((y + H - 1) % H) * W + x]) * strength;
@@ -64,7 +64,7 @@ function normalsInto(h: Float32Array, W: number, H: number, strength: number, ou
     out[i + 3] = 255;
   }
 }
-function dataTexture(data: Uint8Array, W: number, H: number, srgb: boolean): THREE.DataTexture {
+export function dataTexture(data: Uint8Array, W: number, H: number, srgb: boolean): THREE.DataTexture {
   const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -80,7 +80,7 @@ function dataTexture(data: Uint8Array, W: number, H: number, srgb: boolean): THR
 // game has started, long before the first fish is landed. If one is drawn before then, the rest is painted at once.
 const jobs: Iterator<unknown>[] = [];
 let ticking = false;
-function later(job: Iterator<unknown>): void {
+export function later(job: Iterator<unknown>): void {
   jobs.push(job);
   if (!ticking) {
     ticking = true;
@@ -97,7 +97,7 @@ function finishPainting(): void {
   while (jobs.length) if (jobs[0].next().done) jobs.shift();
 }
 /** Make sure a mesh's textures are painted before it is first drawn. */
-function paintedFirst(m: THREE.Mesh): void {
+export function paintedFirst(m: THREE.Mesh): void {
   m.onBeforeRender = () => {
     if (jobs.length) finishPainting();
   };
@@ -109,7 +109,7 @@ function filled(n: number, [r, g, b, a]: [number, number, number, number]): Uint
   return data;
 }
 /** An empty texture of the right size now, painted later by `paint`, which fills `data` and may yield as it goes. */
-function laterTexture(W: number, H: number, srgb: boolean, fill: [number, number, number, number], paint: (data: Uint8Array) => Generator): THREE.DataTexture {
+export function laterTexture(W: number, H: number, srgb: boolean, fill: [number, number, number, number], paint: (data: Uint8Array) => Generator): THREE.DataTexture {
   const data = filled(W * H, fill);
   const t = dataTexture(data, W, H, srgb);
   later((function* () {
@@ -121,22 +121,22 @@ function laterTexture(W: number, H: number, srgb: boolean, fill: [number, number
 
 /** Linear 0..1 colour to an sRGB byte (from a table: it is called for every texel). */
 const SRGB = new Uint8Array(4096).map((_, i) => Math.round(255 * Math.pow(i / 4095, 1 / 2.2)));
-const srgbByte = (c: number): number => SRGB[c <= 0 ? 0 : c >= 1 ? 4095 : (c * 4095) | 0];
+export const srgbByte = (c: number): number => SRGB[c <= 0 ? 0 : c >= 1 ? 4095 : (c * 4095) | 0];
 
 // ---- the side of the boat ----
 
 /** A cross-section: (z, y) points going anticlockwise seen from +x. */
-type Profile = [number, number][];
+export type Profile = [number, number][];
 
 /** Points round a corner of radius r about (cz, cy), from angle a0 to a1. */
-function arc(out: Profile, cz: number, cy: number, r: number, a0: number, a1: number, n: number): void {
+export function arc(out: Profile, cz: number, cy: number, r: number, a0: number, a1: number, n: number): void {
   for (let i = 0; i <= n; i++) {
     const a = a0 + ((a1 - a0) * i) / n;
     out.push([cz + r * Math.cos(a), cy + r * Math.sin(a)]);
   }
 }
 /** A rectangle with rounded corners, in (z, y). */
-function roundRect(z0: number, y0: number, z1: number, y1: number, r: number, n = 2): Profile {
+export function roundRect(z0: number, y0: number, z1: number, y1: number, r: number, n = 2): Profile {
   const p: Profile = [];
   arc(p, z0 + r, y0 + r, r, Math.PI, Math.PI * 1.5, n);
   arc(p, z1 - r, y0 + r, r, -Math.PI / 2, 0, n);
@@ -148,7 +148,7 @@ function roundRect(z0: number, y0: number, z1: number, y1: number, r: number, n 
  * A closed cross-section drawn along x from x0 to x1, smooth all round. `uv` gets x and the distance round the
  * section (metres). `tint` is a vertex colour for the whole piece.
  */
-function extrude(p: Profile, x0: number, x1: number, uv: (x: number, s: number) => [number, number], tint = 1): THREE.BufferGeometry {
+export function extrude(p: Profile, x0: number, x1: number, uv: (x: number, s: number) => [number, number], tint = 1): THREE.BufferGeometry {
   const n = p.length, pos: number[] = [], nor: number[] = [], uvs: number[] = [], col: number[] = [], idx: number[] = [];
   let s = 0;
   for (let i = 0; i <= n; i++) {
@@ -175,10 +175,10 @@ function extrude(p: Profile, x0: number, x1: number, uv: (x: number, s: number) 
   g.setIndex(idx);
   return g;
 }
-const perimeter = (p: Profile): number => p.reduce((s, q, i) => s + Math.hypot(q[0] - p[(i + 1) % p.length][0], q[1] - p[(i + 1) % p.length][1]), 0);
+export const perimeter = (p: Profile): number => p.reduce((s, q, i) => s + Math.hypot(q[0] - p[(i + 1) % p.length][0], q[1] - p[(i + 1) % p.length][1]), 0);
 
 /** What each row of the cap rail's texture is: how far from the outer edge (m, + down the outside), which way it faces, how rounded. */
-interface CapRow { edge: number; ny: number; nz: number; round: number }
+export interface CapRow { edge: number; ny: number; nz: number; round: number }
 
 /**
  * Teak, painted into two textures `W` by `H` that cover `lenU` by `lenV` metres, grain running along u: growth
@@ -186,7 +186,7 @@ interface CapRow { edge: number; ny: number; nz: number; round: number }
  * cap rail's skin, row by row round its section: scuffed at the rounded edges, wet and dripping down the outside,
  * with screw plugs along the top and a scarf joint.
  */
-function paintWood(W: number, H: number, lenU: number, lenV: number, seed: number, rows?: CapRow[]): { map: THREE.DataTexture; surface: THREE.DataTexture } {
+export function paintWood(W: number, H: number, lenU: number, lenV: number, seed: number, rows?: CapRow[]): { map: THREE.DataTexture; surface: THREE.DataTexture } {
   const data = filled(W * H, [150, 96, 56, 255]), surf = filled(W * H, [128, 110, 0, 255]);
   const map = dataTexture(data, W, H, true), surface = dataTexture(surf, W, H, false);
   later(paint());
@@ -337,7 +337,7 @@ function paintWood(W: number, H: number, lenU: number, lenV: number, seed: numbe
 }
 
 /** A turned stainless fitting: `pts` are (radius, height) from the bottom up; `dark` is how dark each ring is. */
-function lathe(pts: [number, number, number][], seg: number): THREE.BufferGeometry {
+export function lathe(pts: [number, number, number][], seg: number): THREE.BufferGeometry {
   const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
   g.deleteAttribute('uv');
   // (LatheGeometry goes up each line of the profile, one line after the next round the turn)

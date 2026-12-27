@@ -11,6 +11,7 @@
  * there is no landing. The spray is one extra draw.
  */
 import * as THREE from 'three';
+import type { HullPlan } from '../props/catchBoats/hull';
 import { CLOSE_FOAMS, CLOSE_RINGS } from '../world/ocean';
 
 interface Ring { x: number; z: number; age: number; size: number }
@@ -276,9 +277,12 @@ export class CatchWater {
   }
 
   /** Light and exposure for the close-up (undone by `end`). */
-  /** Keep the sea out of the boat: there is none between these two (z); equal = no boat. */
-  hull(from: number, to: number): void {
-    (this.u.uHull.value as THREE.Vector2).set(from, to);
+  /** Keep the sea out of the boat, whose rail's outer edge is at z = `edge` (null = no boat). */
+  hull(p: HullPlan | null, edge = 0): void {
+    const h = this.u.uHull.value as THREE.Vector4;
+    if (!p) return void h.set(0, 0, 0, 0);
+    h.set(edge + p.beam / 2, p.beam / 2, p.transom, 0.06);
+    (this.u.uHullX.value as THREE.Vector4).set(p.bow + 0.05, p.bowFrom, p.sternFrom, p.stern - 0.05);
   }
   /** Turn the close-up's soft light to shine from `from` on `at`. */
   light(from: THREE.Vector3, at: THREE.Vector3, strength: number): void {
