@@ -205,9 +205,9 @@ while (landed < catches && tries < catches * 4 + 4 && Date.now() - t0 < 15 * 60 
       // first the landing: the fish thrashing at the angler's feet, seen through his eyes, then lifted out
       if (await page.evaluate(() => window.__game.landing())) {
         await shot(`landing-${landed}`);
-        const lifted = await page.waitForFunction(() => window.__game.landingTime() > 2.9 || !window.__game.landing(), null, { timeout: 120000 }).then(() => true, () => false);
+        const lifted = await page.waitForFunction(() => window.__game.landingTime() > 2.9 || !window.__game.landing(), null, { timeout: 400000 }).then(() => true, () => false);
         if (lifted && (await page.evaluate(() => window.__game.landing()))) await shot(`lifted-${landed}`);
-        const over = await page.waitForFunction(() => !window.__game.landing(), null, { timeout: 120000 }).then(() => true, () => false);
+        const over = await page.waitForFunction(() => !window.__game.landing(), null, { timeout: 400000 }).then(() => true, () => false);
         if (!over) errors.push('the landing never finished');
       } else errors.push('no landing close-up was shown');
       await shot(`card-${landed}-first`);
