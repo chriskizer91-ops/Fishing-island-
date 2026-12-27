@@ -95,6 +95,12 @@
     - Which fish are gripped before the tail depends on whether a hand can close round it there; thicker ones are cradled with both hands.
     - `tools/hold-look.mjs` photographs his hands close up for this comparison.
 
+39. **Each boat has its own look when a fish is landed** (owner, 2026-12-27: "Do the boats next"). It replaces the one wooden side of decision 31. Modelled in code from openly licensed photographs of real boats (not kept in the repo: some show people), in the colours of the boats seen from above:
+    - Row boat: overlapping planks in chipped teal paint, a worn pale rail, ribs, seats, oars, a red bucket, a coil of rope; its pointed bow and square stern show.
+    - Sailboat: glossy white hull with a blue stripe, teak deck, posts and safety lines with a gap where he leans out, winch, tiller, cabin, the sail under a blue cover.
+    - Yacht: varnished teak along the top of the sides, padded white sides, navy band, rods with gold reels, the fighting chair, a cabin with dark glass.
+    - In code: `src/props/catchBoats/` (one file each; `hull.ts` says what space a boat must leave him, `light.ts` is the sky they shine with). `tools/boat-look.mjs` photographs them.
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
