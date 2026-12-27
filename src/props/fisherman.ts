@@ -164,6 +164,22 @@ export class Fisherman {
     }
   }
 
+  /** Where the wrist must be for the middle of the palm to be at `at`. */
+  private wristFor(m: Arm, turnH: THREE.Quaternion, at: THREE.Vector3): THREE.Vector3 {
+    // (the palm's middle is most of the way to the knuckles, and a little out from the bones)
+    const palmAt = v().copy(m.K).sub(m.W).multiplyScalar(0.72).addScaledVector(m.palm, 0.026);
+    return v().copy(at).sub(palmAt.applyQuaternion(turnH));
+  }
+  /** How far out of his reach a hold is as he stands now (0 or less = he can). Quick: nothing is moved. */
+  beyond(s: Side, at: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3): number {
+    const m = this.arms[s];
+    const wrist = this.wristFor(m, turn(m.fingers, m.palm, fingers, palm, q()), at);
+    // (the shoulder joint as it would be with the collarbone at rest, plus what a stretch of the shoulder gives)
+    const chest = this.turned['spine01'];
+    const S = v().copy(this.rest[`upperarm01.${s}`]).sub(this.rest['spine01']).applyQuaternion(chest).add(this.at('spine01', d));
+    return wrist.distanceTo(S) - (m.upper + m.fore) * 0.985 - 0.04;
+  }
+
   /**
    * Send a hand to hold something. `at` is where the middle of the palm goes (his own space), `fingers` the way the
    * hand points from wrist to knuckles, `palm` the way the palm faces, `elbow` the way the elbow should stick out.
@@ -172,9 +188,7 @@ export class Fisherman {
   hand(s: Side, at: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3, elbow: THREE.Vector3, grip: Grip): number {
     const m = this.arms[s];
     const turnH = turn(m.fingers, m.palm, fingers, palm, q());
-    // the palm's middle is most of the way to the knuckles, and a little out from the bones
-    const palmAt = v().copy(m.K).sub(m.W).multiplyScalar(0.72).addScaledVector(m.palm, 0.026);
-    const wrist = v().copy(at).sub(palmAt.applyQuaternion(turnH));
+    const wrist = this.wristFor(m, turnH, at);
     // the shoulder goes a little way with a long reach
     const chest = this.turned['spine01'];
     this.set(`clavicle.${s}`, chest);
@@ -257,6 +271,11 @@ function bend2(from: THREE.Vector3, to: THREE.Vector3, l1: number, l2: number, o
 
 /** Unpack him from the file's bytes. */
 export async function loadFisherman(bytes: ArrayBuffer): Promise<Fisherman> {
-  const g = await new GLTFLoader().parseAsync(bytes, '');
+  // (his pictures are loaded as plain pictures: the page he is shown on may not allow any other way)
+  const loader = new GLTFLoader().register((parser) => {
+    parser.textureLoader = new THREE.TextureLoader(parser.options.manager) as never;
+    return { name: 'plain pictures' };
+  });
+  const g = await loader.parseAsync(bytes, '');
   return new Fisherman(g.scene);
 }

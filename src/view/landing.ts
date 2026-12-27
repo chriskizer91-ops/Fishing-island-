@@ -66,20 +66,30 @@ function along(keys: [number, number][], k: number): number {
 
 /** The shape of a fish's middle, measured once from its mesh (its own units): half its width, and its belly line. */
 interface Girth { half: number; belly(s: number): number; /** The top of its back there, and at its deepest, fins left out. */ top(s: number): number; back: number; /** Half its width there. */ wide(s: number): number }
-function girthOf(fish: THREE.Group): Girth {
+function girthOf(fish: THREE.Group): Girth | null {
   const len = fish.userData.length as number;
-  const geo = (fish.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined)?.geometry;
-  const p = geo?.getAttribute('position');
-  if (!p) return { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len };
+  const mesh = fish.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
+  const p = mesh?.geometry.getAttribute('position');
+  if (!mesh || !p) return null; // (a picture fish whose picture is still being unpacked)
+  mesh.updateMatrix();
   const BINS = 40;
-  const low = new Array<number>(BINS).fill(0), wide = new Array<number>(BINS).fill(0), high = new Array<number>(BINS).fill(0);
+  const list = (): number[] => new Array<number>(BINS).fill(0);
+  const low = list(), wide = list(), high = list(), low2 = list(), high2 = list();
+  const v = V();
   for (let i = 0; i < p.count; i++) {
-    const s = 0.5 - p.getX(i) / len, z = Math.abs(p.getZ(i)), y = p.getY(i);
+    v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrix);
+    const s = 0.5 - v.x / len, z = Math.abs(v.z), y = v.y;
     const b = Math.floor(s * BINS);
     // (thin fins hanging below are no wider than a hand's edge; fins sticking out sideways are low down)
     if (b < 0 || b >= BINS || z < 0.014 * len) continue;
     if (z < 0.05 * len) { low[b] = Math.min(low[b], y); high[b] = Math.max(high[b], y); }
+    else if (z < 0.085 * len) { low2[b] = Math.min(low2[b], y); high2[b] = Math.max(high2[b], y); }
     if (Math.abs(y) < 0.03 * len) wide[b] = Math.max(wide[b], z);
+  }
+  // (a coarse mesh may have no point in the narrow band under a round belly: then the next one out is used)
+  for (let b = 0; b < BINS; b++) {
+    if (low[b] > 0.6 * low2[b]) low[b] = low2[b];
+    if (high[b] < 0.6 * high2[b]) high[b] = high2[b];
   }
   const half = Math.min((fish.userData.flat ? 0.5 : 0.16) * len, Math.max(...wide.slice(fish.userData.flat ? 0 : 8, 24)));
   const at = (list: number[], s: number): number => {
@@ -124,6 +134,12 @@ export class LandingScene {
   private cut = false;
   private kicks: number[] = [];
   private readonly look = V();
+  private measured = false;
+  /** How he has hold of a monster: how much further he bends, and how far round its back each hand is. It changes smoothly. */
+  private hold1: { bend: number; R: number; L: number } | null = null;
+  private dt = 0;
+  private shoreY = 0;
+  private shoreZ = 0;
   private fov = 60;
 
   constructor(private readonly s: Stage) {
@@ -148,6 +164,15 @@ export class LandingScene {
   get winding(): boolean { return this.on && this.t < SHOT1 - REACH; }
   get done(): boolean { return this.t >= SHOT1 + this.lift + this.hold; }
 
+  /** The man's pictures, for sending to the graphics chip ahead of time. */
+  pictures(): THREE.Texture[] {
+    const all = new Set<THREE.Texture>();
+    for (const s of this.man?.skins ?? []) {
+      const m = s.material as THREE.MeshStandardMaterial;
+      for (const t of [m.map, m.normalMap]) if (t) all.add(t);
+    }
+    return [...all];
+  }
   /** Everything of the close-up in view at once, for building its drawing programs ahead of time. */
   showAll(on: boolean): void {
     for (const o of this.dressing) o.visible = on;
@@ -166,9 +191,12 @@ export class LandingScene {
     this.giant = c.pounds >= GIANT;
     this.lift = this.giant ? 3.4 : 1.25;
     this.hold = this.giant ? 2.6 : 2.2;
-    this.girth = girthOf(c.fish);
-    const k = c.length / c.model;
-    this.monster = this.giant && c.afloat && (this.girth.half * k > 0.17 || (this.girth.back - this.girth.belly(0.42)) * k > 0.52);
+    this.measured = false;
+    const len = c.fish.userData.length as number;
+    this.girth = { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len };
+    this.monster = false;
+    this.hold1 = null;
+    this.measure();
     const up = SHOT1 + this.lift;
     this.kicks = this.giant ? [SHOT1 + this.lift * 0.22, SHOT1 + this.lift * 0.53, up + 0.3, up + 1.0, up + 1.7] : [up + 0.15, up + 0.95];
     // where he stands: on the deck by the rail, or at the water's edge on the sand
@@ -176,13 +204,17 @@ export class LandingScene {
     if (c.afloat) {
       this.edgeZ = -0.6;
       this.manZ = this.edgeZ + STAND;
-      this.base = s.waterHeight(0, 0) + 0.08;
+      this.base = s.waterHeight(0, 0) - 0.02;
     } else {
+      // he has waded in, shin deep, so the fish has water to swim in; the rod waits on the dry sand behind him
       let z = 0;
-      while (z > -9 && (s.ground(0, z) ?? -1) > 0.06) z -= 0.15;
-      this.manZ = z + 0.15;
-      this.edgeZ = z - 0.1;
-      this.base = Math.max(s.ground(0, this.manZ) ?? 0, 0.02);
+      while (z > -9 && (s.ground(RODX, z) ?? -1) > 0.12) z -= 0.1;
+      this.shoreZ = z + 0.3;
+      this.shoreY = s.ground(RODX, this.shoreZ) ?? 0.1;
+      while (z > -14 && (s.bottom(0, z) ?? 0) > -0.24) z -= 0.05;
+      this.manZ = z;
+      this.edgeZ = z - 0.32;
+      this.base = s.bottom(0, z) ?? -0.24;
     }
     const m = this.man.group;
     m.position.set(0, this.base, this.manZ);
@@ -193,8 +225,6 @@ export class LandingScene {
     this.rail.position.set(RODX + 0.12, this.base + RAIL, this.edgeZ);
     this.far.position.set(0, this.base + RAIL, this.edgeZ + 2.75);
     this.far.rotation.y = Math.PI;
-    // (long enough for the widest picture)
-    this.rail.scale.x = this.far.scale.x = this.monster ? 1.6 : 1;
     this.shoal.position.set(0, 0, this.edgeZ - 1.5);
     ROCKS_AT.forEach(([x, dz], i) => {
       const z = this.edgeZ - 0.6 + dz;
@@ -212,6 +242,26 @@ export class LandingScene {
     sun.position.copy(sun.target.position).add(from);
     this.span(3.6);
     this.water.begin(s.camera.position);
+  }
+  /** The close-up model of the fish has been painted: carry on with it. */
+  setFish(fish: THREE.Group): void {
+    if (!this.c) return;
+    this.c.fish = fish;
+    this.measured = false;
+    this.measure();
+  }
+  /** Read the fish's shape, as soon as it has one. */
+  private measure(): void {
+    const c = this.c;
+    if (!c || this.measured) return;
+    const g = girthOf(c.fish);
+    if (!g) return;
+    this.measured = true;
+    this.girth = g;
+    const k = c.length / c.model;
+    this.monster = this.giant && c.afloat && !c.fish.userData.flat && (g.half * k > 0.17 || (g.back - g.belly(0.42)) * k > 0.52);
+    // (long enough for the widest picture)
+    this.rail.scale.x = this.far.scale.x = this.monster ? 1.6 : 1;
   }
   private span(k: number): void {
     const cam = this.sun.shadow.camera;
@@ -239,6 +289,8 @@ export class LandingScene {
     if (!c || !man) return;
     this.t += dt;
     this.clock = time;
+    this.dt = dt;
+    this.measure();
     c.fish.rotation.order = 'YXZ';
     c.fish.scale.setScalar(c.length / c.model);
     man.bones['head'].scale.setScalar(this.t < SHOT1 ? 0.001 : 1); // (his own head is not in his way)
@@ -267,7 +319,9 @@ export class LandingScene {
     const heading = 0.5 - (Math.PI / 2 + 0.5) * ease(0.3, 1.1, t) - (Math.PI / 2) * turn + Math.sin(t * 6.2) * 0.55 * wild;
     const flat = !!c.fish.userData.flat;
     const half = this.halfHeight(c);
-    c.fish.position.set(x, y - half * ((this.monster ? 1.2 : 0.95) + 0.45 * (1 - come)) + Math.sin(t * 7) * 0.45 * half * wild, z);
+    // (never into the bottom, where it is shallow)
+    const floor = c.afloat ? -9 : (s.bottom(x, z) ?? -9) + half * 1.05;
+    c.fish.position.set(x, Math.max(floor, y - half * ((this.monster ? 1.2 : 0.95) + 0.45 * (1 - come)) + Math.sin(t * 7) * 0.45 * half * wild), z);
     c.fish.rotation.set((Math.sin(t * 2.6 + 1) * wild + 0.4 * turn) * (flat ? 0.15 : 0.9), heading, 0);
     this.fx(c, 0, 0);
     wiggle(c.fish, this.clock, 0.5 + 0.7 * wild);
@@ -332,8 +386,9 @@ export class LandingScene {
     const deep = under + this.girth.back * k;
     const holdAt = big ? RAIL + 0.015 : Math.max(0.58, Math.min(this.giant ? 0.86 : mix(1.02, 0.95, weight), 1.3 - deep));
     const squat = this.giant && !big ? ease(0.9, 0.56, holdAt) : 0;
-    const stand = (more: number): void => man.stand({ bow: more + (big ? mix(0.95, 0.42, r) : mix(1.12, upright + 0.3 * squat, r)) + breath, side: sway, twist: 0.05 * Math.sin(this.t * 1.3) * strain, sink: more * 0.3 + (big ? mix(0.36, 0.06, r) + 0.05 * strain * Math.max(0, Math.sin(this.t * 2.6)) : mix(0.46, this.giant ? 0.1 + 0.1 * squat : 0.02, r)), look: V(0.15, 1.5, 3).lerp(V(0, 0.9, 0.9), this.giant ? 1 - 0.7 * ease(0.95, 1.25, u) : 1 - ease(0.8, 1.15, u)) });
-    stand(0);
+    const stand = (more: number): void => man.stand({ bow: more + (big ? mix(0.95, 0.42, r) : mix(c.afloat ? 1.3 : 1.15, upright + 0.3 * squat, r)) + breath, side: sway, twist: 0.05 * Math.sin(this.t * 1.3) * strain, sink: more * 0.3 + (big ? mix(0.36, 0.06, r) + 0.05 * strain * Math.max(0, Math.sin(this.t * 2.6)) : mix(c.afloat ? 0.6 : 0.5, this.giant ? 0.1 + 0.1 * squat : 0.02, r)), look: V(0.15, 1.5, 3).lerp(V(0, 0.9, 0.9), this.giant ? 1 - 0.7 * ease(0.95, 1.25, u) : 1 - ease(0.8, 1.15, u)) });
+    if (big && !this.hold1) this.hold1 = { bend: 0.4, R: -0.4, L: -0.4 };
+    stand(big ? this.hold1!.bend : 0);
     const chest = man.at('spine02');
     const inZ = big ? railOut - 0.08 : Math.max(chest.z, 0) + 0.17 + half * 0.92;
     const outZ = railOut + half + (big ? 0.03 : 0.1);
@@ -343,11 +398,13 @@ export class LandingScene {
     // (a monster is held where its back is low enough for him to be seen over it: the bulkier it is, the nearer its tail)
     let place = 0.52;
     if (big) while (place < 0.8 && under + this.girth.top(place) * k > 0.74) place += 0.02;
+    // (and the deepest hang tail down over the side, or that end would still be at the height of his face)
+    const tip = big && place > 0.54 ? Math.max(0, Math.min(0.36, (RAIL + under + this.girth.top(place) * k - 1.08) / ((place - 0.5) * L))) * ease(0.4, 0.95, r) : 0;
     const shift = big ? (place - 0.5) * L : this.giant ? 0.02 * L : -0.07 * L;
     // (once it is up he holds it out a little, to show it)
     const show = big || this.giant ? 0 : 0.07 * ease(1.15, 1.7, u);
     const pos = V(-shift + tremble.x + sway * 0.6, belly + under + show * 0.5, mix(outZ, inZ, ease(0.45, 0.95, r)) + show);
-    const nose = V(-1, 0.09 + (big ? 0.05 : this.giant ? 0.16 : 0.3) * (1 - r) + 0.04 * Math.sin(this.t * 2.7) * strain, (big ? -0.2 * (1 - ease(0.5, 0.95, r)) : 0) + 0.05 * Math.sin(this.t * 3.1) * strain).normalize();
+    const nose = V(-1, 0.09 + tip + (big ? 0.05 : this.giant ? 0.24 : 0.5) * (1 - ease(0, 0.9, r)) + 0.04 * Math.sin(this.t * 2.7) * strain, (big ? -0.2 * (1 - ease(0.5, 0.95, r)) : 0) + 0.05 * Math.sin(this.t * 3.1) * strain).normalize();
     const back = V(0, 1, 0).addScaledVector(nose, -nose.y).normalize();
     const basis = new THREE.Matrix4().makeBasis(nose, back, V().crossVectors(nose, back));
     const sag = (0.05 + 0.05 * Math.min(1, L / 2) - 0.08 * kick) * ease(0.1, 0.6, r) * (c.fish.userData.flat ? 0.3 : 1);
@@ -360,17 +417,19 @@ export class LandingScene {
     const gap = Math.min(0.4, L * 0.27), cm = 0.5 + shift / L;
     man.group.updateWorldMatrix(true, false);
     c.fish.quaternion.setFromRotationMatrix(basis).premultiply(man.group.quaternion);
-    if (c.fish.userData.flat) this.wings(c, man, pos, half, r);
+    if (c.fish.userData.flat) this.wings(c, man, pos, r);
     else if (big) {
       // his arms thrown over its back, hanging on
       c.fish.position.copy(man.group.localToWorld(pos.clone()));
       c.fish.updateWorldMatrix(true, false);
-      // (bending as far down as it takes while the fish is still low)
-      for (const more of [0, 0.22, 0.44, 0.66]) {
-        if (more) stand(more);
-        const right = this.hug(c, man, 'R', cm, sag), left = this.hug(c, man, 'L', cm, sag);
-        if (right && left) break;
+      // (bending as far down as it takes while the fish is still low. He moves toward the hold he wants at a man's
+      // speed; only at the cut to this shot does he start in it)
+      const first = u * this.lift <= this.dt * 1.5;
+      for (let i = first ? 24 : 1; i > 0; i--) {
+        if (first) stand(this.hold1!.bend);
+        this.grab(c, man, cm, sag, first ? 0.05 : this.dt);
       }
+      for (const side of ['R', 'L'] as const) this.hug(c, man, side, cm, sag, this.hold1![side], true);
     } else for (let i = 0; i < 5; i++) {
       c.fish.position.copy(man.group.localToWorld(pos.clone()));
       c.fish.updateWorldMatrix(true, false);
@@ -385,7 +444,7 @@ export class LandingScene {
       c.rod.group.position.set(RODX, this.base + RAIL - 0.2, this.edgeZ + 2.62);
       c.rod.group.quaternion.setFromUnitVectors(V(1, 0, 0), V(0.12, 1, 0.2).normalize());
     } else {
-      c.rod.group.position.set(RODX, this.base - 0.05, this.manZ + 1.2);
+      c.rod.group.position.set(RODX, this.shoreY - 0.06, this.shoreZ);
       c.rod.group.quaternion.setFromUnitVectors(V(1, 0, 0), V(0.12, 1, 0.1).normalize());
     }
     s.line.setVisible(false);
@@ -433,9 +492,9 @@ export class LandingScene {
   }
 
   /** A ray: held up by its wings, its back turned to us and its tail hanging. */
-  private wings(c: Catch, man: Fisherman, pos: THREE.Vector3, half: number, r: number): void {
+  private wings(c: Catch, man: Fisherman, pos: THREE.Vector3, r: number): void {
     const len = c.fish.userData.length as number, L = c.length;
-    const w = half * 0.93 + 0.01;
+    const w = this.girth.wide(0.32) * (L / len) * 0.95 + 0.01;
     const nose = V(0, 1, 0.25 * (1 - r)).normalize(), back = V(0, -0.12 - 0.25 * (1 - r), 1).normalize();
     c.fish.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(nose, back, V().crossVectors(nose, back))).premultiply(man.group.quaternion);
     // (the middle of its disc, not of its whole length: the tail is half of it)
@@ -449,22 +508,30 @@ export class LandingScene {
     }
   }
 
-  /** A hand over a monster's back, as far round it as his arm can go. */
-  private hug(c: Catch, man: Fisherman, side: Side, middle: number, sag: number): boolean {
+  /** Work his hold on a monster toward the best he can reach: arms as far round its back as they go, bending no more than he must. */
+  private grab(c: Catch, man: Fisherman, middle: number, sag: number, dt: number): void {
+    const h = this.hold1!;
+    let worst = -1;
+    for (const side of ['R', 'L'] as const) {
+      let want = -1.2;
+      for (let a = 1; a >= -1.2; a -= 0.05) if (this.hug(c, man, side, middle, sag, a, false) <= 0) { want = a; break; }
+      h[side] += (want - h[side]) * (1 - Math.exp(-7 * dt));
+      worst = Math.max(worst, this.hug(c, man, side, middle, sag, -0.75, false));
+    }
+    // (too far to get a proper hold: down he goes; reach to spare: up he comes, slower)
+    const to = worst > 0 ? Math.min(0.8, h.bend + worst * 2.5) : worst < -0.05 ? Math.max(0, h.bend + (worst + 0.05) * 2.5) : h.bend;
+    h.bend += (to - h.bend) * (1 - Math.exp(-(worst > 0 ? 9 : 4) * dt));
+  }
+  /** A hand over a monster's back, `a` round it (0 = the ridge, more = down the far side). Puts it there, or only says how far out of reach it is. */
+  private hug(c: Catch, man: Fisherman, side: Side, middle: number, sag: number, a: number, go: boolean): number {
     const len = c.fish.userData.length as number, L = c.length, k = L / c.model;
     const out = side === 'L' ? 1 : -1;
-    // (a shoulder's width and a bit apart, or closer in where the fish is out of reach)
-    for (const apart of [0.36, 0.27, 0.18]) {
-      const s = middle + (out * apart) / L, top = this.girth.top(s) * k, half = this.girth.wide(s) * k;
-      const at = man.group.worldToLocal(c.fish.localToWorld(V((0.5 - s) * len, -sag * len * s * s, 0)));
-      for (const a of [1.0, 0.75, 0.5, 0.25, 0, -0.3, -0.6, -0.9, -1.2]) {
-        // (round the curve of its back: 0 = the ridge, more = down the far side)
-        const q = at.clone().add(V(0, top * Math.cos(a) + 0.004, half * Math.sin(a)));
-        const palm = V(0, -Math.cos(a), -Math.sin(a)), f = V(0.12 * out, -Math.sin(a) - 0.1, Math.cos(a));
-        if (man.hand(side, q, f, palm, V(0.9 * out, 0.1, -0.3), GRIPS.over) < 0.02) return true;
-      }
-    }
-    return false;
+    const s = middle + (out * 0.3) / L, top = this.girth.top(s) * k, half = this.girth.wide(s) * k;
+    const at = man.group.worldToLocal(c.fish.localToWorld(V((0.5 - s) * len, -sag * len * s * s, 0)));
+    at.y += top * Math.cos(a) + 0.004;
+    at.z += half * Math.sin(a);
+    const palm = V(0, -Math.cos(a), -Math.sin(a)), f = V(0.12 * out, -Math.sin(a) - 0.1, Math.cos(a));
+    return go ? man.hand(side, at, f, palm, V(0.9 * out, 0.1, -0.3), GRIPS.over) : man.beyond(side, at, f, palm);
   }
 
   /** Stand the rod in his grip, its reel hanging where he can wind it, bent toward the fish. */
@@ -516,6 +583,9 @@ export class LandingScene {
     const w = this.water, L = c.length, t = this.t, len = c.fish.userData.length as number, s = this.s;
     w.dome(0, 0, 1, 0);
     const p = c.fish.position;
+    // (only where the fish is really in the water: its tail end, or its belly)
+    const tail = c.fish.localToWorld(V(-0.42 * len, this.girth.belly(0.85) - 0.03 * len, 0)), under = c.fish.localToWorld(V(0, this.girth.belly(0.5), 0));
+    const wet = Math.min(tail.y, under.y) < s.waterHeight(p.x, p.z) + 0.05;
     // each heave tears more of it out of the water
     const heaves = this.giant ? [0.03, 0.36, 0.66] : [0.05];
     if (this.burst < heaves.length && u > heaves[this.burst]) {
@@ -527,7 +597,7 @@ export class LandingScene {
       s.splash(0.9 + 0.2 * this.burst);
     }
     // its tail beats the water while it hangs in it
-    if (r < 0.8 && t > this.nextRing) {
+    if (wet && t > this.nextRing) {
       this.nextRing = t + 0.17;
       const q = c.fish.localToWorld(V(-0.42 * len, 0, 0)), y = s.waterHeight(q.x, q.z);
       w.addRing(q.x, q.z, 0.7 + 0.4 * kick);

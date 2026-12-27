@@ -399,11 +399,15 @@ const stage = new LandingScene({
   waterHeight: (x, z) => world.waterHeight(x, z), ground: (x, z) => world.groundHeight(x, z), bottom: (x, z) => world.bottomHeight(x, z),
   splash: (size) => sounds.splash(size),
 });
-// the fisherman unpacks in the background as the game opens
-void loadFisherman(Uint8Array.from(atob((window as unknown as { __ANGLER: string }).__ANGLER), (c) => c.charCodeAt(0)).buffer).then((m) => {
-  stage.setMan(m);
-  setTimeout(warmLanding, 1200);
-});
+// the fisherman unpacks soon after the game has opened (if he cannot, a catch goes straight to its card)
+setTimeout(() => {
+  const text = atob((window as unknown as { __ANGLER: string }).__ANGLER), bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  loadFisherman(bytes.buffer).then((m) => {
+    stage.setMan(m);
+    setTimeout(warmLanding, 600);
+  }).catch((e) => console.error('the fisherman did not load', e));
+}, 250);
 interface Landing { landed: Landed; obj: THREE.Group }
 let landing: Landing | null = null;
 const handRods = new Map<string, RodModel>();
@@ -458,9 +462,10 @@ function startLanding(landed: Landed): void {
       const hero = fishModel(fish.species, cls, 'hero');
       world.scene.remove(mine.obj);
       disposeFish(mine.obj);
-      mine.obj = begin.fish = hero;
+      mine.obj = hero;
       dressFish(hero);
       world.scene.add(hero);
+      stage.setFish(hero);
     });
   }
 }
@@ -476,15 +481,36 @@ function dressFish(obj: THREE.Group): void {
  * not stop to do it. Everything is drawn in two ways: on the screen, and in the hidden picture of what is under water.
  */
 function warmLanding(): void {
-  if (landing) return;
-  stage.showAll(true);
-  const hidden = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-  void renderer.compileAsync(world.scene, closeCam);
-  renderer.setRenderTarget(hidden);
-  void renderer.compileAsync(world.scene, closeCam);
-  renderer.setRenderTarget(null);
-  hidden.dispose();
-  stage.showAll(false);
+  // his pictures go to the graphics chip one at a time
+  const maps = stage.pictures();
+  const next = (): void => {
+    const t = maps.pop();
+    if (t) {
+      renderer.initTexture(t);
+      setTimeout(next, 40);
+    } else void build();
+  };
+  const hidden = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+  const inTurn = (act: () => void): void => {
+    stage.showAll(true);
+    act();
+    renderer.setRenderTarget(null);
+    stage.showAll(false);
+  };
+  const build = async (): Promise<void> => {
+    if (landing) return;
+    const jobs: Promise<unknown>[] = [];
+    inTurn(() => {
+      jobs.push(renderer.compileAsync(world.scene, closeCam));
+      renderer.setRenderTarget(hidden);
+      jobs.push(renderer.compileAsync(world.scene, closeCam));
+    });
+    await Promise.all(jobs);
+    // one small real picture of it, so the shadows are ready too
+    if (!landing) inTurn(() => { renderer.setRenderTarget(hidden); renderer.render(world.scene, closeCam); });
+    hidden.dispose();
+  };
+  next();
 }
 /** Clear the close-up away and put the view from above back as it was. */
 function clearLanding(): Landing | null {

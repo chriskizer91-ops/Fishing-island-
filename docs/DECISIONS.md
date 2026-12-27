@@ -76,6 +76,7 @@
     - **His bones never change length** (`src/props/fisherman.ts`). Where he cannot reach, the fish is brought to his hands.
     - **Two shots** (`src/view/landing.ts`): through his own eyes while he winds it in and reaches down (as in the owner's second video, decision 31), then from just off the boat looking back at him as he hauls it out and holds it up. The second shot is new: from his own eyes no one can see a whole 12 foot fish in a man's arms.
     - **How each is held**: across his chest in both arms; a ray by its wings; a giant (110 lb up) after two heaves that slip back (decision 33); a monster too big for any arms is dragged out whole and across the side of the boat, with him hanging on where its back is low enough to see him.
+    - On the beach he wades in shin deep, so the fish has water to swim in.
     - The hands of decision 32 (`hands.ts`) are gone.
 
 ## Open
