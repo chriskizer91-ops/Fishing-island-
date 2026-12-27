@@ -647,16 +647,17 @@ export class LandingScene {
     const out = side === 'L' ? 1 : -1;
     // (the fingers point forward and a little in toward each other; only their ends show up the near side)
     const f = V(-0.28 * out, 0.1, 1), palm = V(0.08 * out, 1, 0.02), grip = cradle(half);
-    let short = 1;
-    // (under a broad fish the hands come forward, so the fingertips still show round its near side)
-    const first = Math.max(-0.35, 0.45 - Math.max(0, half - 0.05) * 10);
-    for (const inward of [first, (first + 0.7) / 2, 0.7, 0.95, 1.2]) {
+    // (under a broad fish the hands come forward, so the fingertips still show round its near side; back in small steps to
+    // where he can reach, so a hand slides rather than jumps)
+    const place = (inward: number): THREE.Vector3 => {
       const q = at.clone();
       q.z -= half * inward;
       q.y += half * 0.4 * Math.max(0, Math.abs(inward) - 0.2) ** 2 + 0.012; // (following the curve of its side up)
-      short = man.hand(side, q, f, palm, V(0.55 * out, -0.9, -0.3).lerp(V(0.85 * out, 0.1, 0.55), this.over), grip);
-      if (short < 0.012) break;
-    }
+      return q;
+    };
+    let inward = Math.max(-0.35, 0.45 - Math.max(0, half - 0.05) * 10);
+    while (inward < 1.2 && man.beyond(side, place(inward), f, palm) > 0) inward += 0.05;
+    const short = man.hand(side, place(inward), f, palm, V(0.55 * out, -0.9, -0.3).lerp(V(0.85 * out, 0.1, 0.55), this.over), grip);
     return short;
   }
   /** His left hand round the narrow part just before its tail: over the top, the fingers down the near side. */
