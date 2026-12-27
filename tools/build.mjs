@@ -45,7 +45,9 @@ try {
 }
 const packed = 'window.__PICTURE_FISH=' + JSON.stringify(pictures).replace(/</g, '\\u003c') + ';';
 
-const page = readFileSync(join(root, 'src/index.html'), 'utf8').replace('/*__PICTURES__*/', () => packed).replace('/*__APP__*/', () => code);
+// the fisherman of the landing (tools/angler_bake/ makes him)
+const angler = 'window.__ANGLER="' + readFileSync(join(root, 'models/angler/angler.glb')).toString('base64') + '";';
+const page = readFileSync(join(root, 'src/index.html'), 'utf8').replace('/*__PICTURES__*/', () => packed + angler).replace('/*__APP__*/', () => code);
 mkdirSync(join(root, 'dist'), { recursive: true });
 const out = resolve(process.argv.find((a) => a.startsWith('--out='))?.slice(6) ?? join(root, 'dist/fishing-island.html'));
 writeFileSync(out, page);

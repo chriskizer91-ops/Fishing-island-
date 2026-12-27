@@ -1,6 +1,6 @@
 # Handoff for the next session
 
-**Update, 2026-12-27: the landing was rebuilt to look real (decisions 32 and 33), on branch `claude/wizardly-cerf-3p2a0q`.** Ten species are now built in code. Where the notes below disagree with decision 32 (blocky hands and rail, the Tarpon's mouth, how many fish are picture fish), decision 32 is right. Known weak spots of the new landing: skin and eyes are still a little too smooth up close; the shark's mouth is a straight cut along the side; the grip was set by eye and the thumb sits high on some fish; speed on a real phone was not tested.
+**Update, 2026-12-27: the landing was rebuilt twice; decision 34 is how it is now** (a whole fisherman, two shots), on branch `claude/wizardly-cerf-3p2a0q`. Ten species are built in code. Where the notes below disagree with decisions 32 to 34, those are right. Known weak spots: the boats seen from above are plain and do not match the wooden boat side of the landing; every boat shows that same side; his face is a stock face; the straps of his overalls crumple a little when he lifts; speed on a real phone was not tested.
 
 Written 2026-12-10 at the end of a long session. Read `CLAUDE.md` first (who the owner is, the standing rules, the layout), then this. The decisions are in `docs/DECISIONS.md` (numbered 1 to 31, newest last) and the rules in `docs/GAME-RULES.md`; this note only says where things stand and what to do next.
 

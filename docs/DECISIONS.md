@@ -70,6 +70,14 @@
 
 33. **Giants are lifted out whole, and it is a struggle** (owner, 2026-12-27: "Lift the giants out whole but make it look like a struggle"). From 110 lb up. My choices for how, all open to change: he lets the rod down and takes the fish in both arms, one under its throat and one under its belly; two heaves slip back before the third brings it clear; its tail beats the water white and it goes on kicking; his arms shake and the view rocks; the view widens so the whole fish fits; the screen says "Heave!". It takes 3.2 seconds to lift and is held for 2.1 (a smaller fish: 1 and 1.3). In code: `GIANT`, `HEAVES` and `landingFrame` in `src/main.ts`.
 
+34. **The fisherman and the landing were started again from nothing** (owner, 2026-12-27: "The arms get really long and the hand models don't look good... The hand and landing the fish. 3D modeling I think needs to be reworked completely"). The fish models stay. My choices for how, all open to change:
+    - **Why it was wrong**: the view sat at his eyes while the fish was metres away, so his arms were stretched and his hands enlarged to reach it.
+    - **He is a whole man now**, not a pair of hands: `models/angler/angler.glb`, made by `tools/angler_bake/bake.py` from MakeHuman's body, clothes and photographed skin (public domain, CC0; `docs/SOURCES.md`). Bib overalls, white shirt, straw hat, sunglasses. This is a ready-made human body shaped and dyed for the game, not one built from formulas; the fish are still built in code.
+    - **His bones never change length** (`src/props/fisherman.ts`). Where he cannot reach, the fish is brought to his hands.
+    - **Two shots** (`src/view/landing.ts`): through his own eyes while he winds it in and reaches down (as in the owner's second video, decision 31), then from just off the boat looking back at him as he hauls it out and holds it up. The second shot is new: from his own eyes no one can see a whole 12 foot fish in a man's arms.
+    - **How each is held**: across his chest in both arms; a ray by its wings; a giant (110 lb up) after two heaves that slip back (decision 33); a monster too big for any arms is dragged out whole and across the side of the boat, with him hanging on where its back is low enough to see him.
+    - The hands of decision 32 (`hands.ts`) are gone.
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.

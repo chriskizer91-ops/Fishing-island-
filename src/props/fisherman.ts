@@ -1,0 +1,262 @@
+/**
+ * The fisherman seen when a fish is landed: a whole man (`models/angler/angler.glb`, made by `tools/angler_bake/`
+ * from MakeHuman's public-domain body), posed here.
+ *
+ * The one rule: his bones never change length. A hand is told where to go; the arm bends to take it there, the
+ * shoulder leans to help, and if the place is out of reach the hand stops short. So whatever he holds has to be
+ * brought to where a man's arms can hold it.
+ *
+ * Every joint's own axes are the world's axes in the rest pose, so a turn is always "how far from rest".
+ * Rest: feet at the origin, facing +z, his left hand at +x, arms hanging out in front of him.
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export type Side = 'L' | 'R';
+/** Fingers: for index, middle, ring and little: [knuckle, middle joint, end joint] in degrees of curl, and how far they spread; the thumb: [across the palm, toward it, middle joint, end joint]. */
+export interface Grip { f: [number, number, number][]; spread: number; t: [number, number, number, number] }
+
+const same = (a: number, b: number, c: number): [number, number, number][] => [[a, b, c], [a, b, c], [a, b, c], [a, b, c]];
+export const GRIPS: Record<string, Grip> = {
+  rest: { f: [[8, 14, 8], [12, 18, 10], [16, 22, 12], [20, 24, 14]], spread: 0, t: [0, 0, 8, 10] },
+  open: { f: same(0, 6, 4), spread: 9, t: [-14, 0, 0, 0] },
+  /** Round a rod or a butt section. */
+  rod: { f: [[56, 72, 38], [62, 76, 40], [66, 78, 42], [70, 78, 44]], spread: 0, t: [26, 24, 26, 34] },
+  /** A small knob between the thumb and the first two fingers. */
+  knob: { f: [[48, 62, 36], [54, 66, 38], [62, 74, 40], [68, 76, 42]], spread: 0, t: [22, 26, 22, 28] },
+  /** A fish's lower jaw: the thumb inside, the fingers curled up under the chin. */
+  lip: { f: [[48, 58, 26], [54, 62, 28], [60, 66, 30], [66, 70, 32]], spread: 2, t: [18, 20, 26, 22] },
+  /** Flat under a belly, the fingers coming up the far side. */
+  cradle: { f: [[20, 22, 14], [22, 24, 14], [24, 26, 16], [26, 28, 18]], spread: 5, t: [-10, 6, 8, 8] },
+  /** Spread over a big round back, hanging on. */
+  over: { f: [[14, 24, 16], [16, 26, 16], [18, 28, 18], [20, 30, 20]], spread: 7, t: [-8, 4, 8, 10] },
+  /** Round the narrow part in front of a tail. */
+  wrist: { f: [[44, 56, 30], [48, 60, 32], [52, 62, 34], [56, 64, 36]], spread: 1, t: [14, 22, 18, 22] },
+};
+
+const v = () => new THREE.Vector3();
+const q = () => new THREE.Quaternion();
+const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
+const a = v(), b = v(), c = v(), d = v(), e = v();
+/** The turn that takes direction `f0` with side `s0` to `f1` with side `s1`. */
+function turn(f0: THREE.Vector3, s0: THREE.Vector3, f1: THREE.Vector3, s1: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+  const frame = (f: THREE.Vector3, s: THREE.Vector3, m: THREE.Matrix4): THREE.Matrix4 => {
+    a.copy(f).normalize();
+    b.copy(s).addScaledVector(a, -s.dot(a)).normalize();
+    return m.makeBasis(a, b, c.crossVectors(a, b));
+  };
+  frame(f0, s0, m1);
+  frame(f1, s1, m2);
+  return out.setFromRotationMatrix(m2.multiply(m1.transpose()));
+}
+
+interface Arm {
+  /** Rest places of the shoulder, elbow, wrist and middle knuckle (metres). */
+  S: THREE.Vector3; E: THREE.Vector3; W: THREE.Vector3; K: THREE.Vector3;
+  upper: number; fore: number;
+  bend: THREE.Vector3;
+  /** Rest: the way the fingers point, and the way the palm faces. */
+  fingers: THREE.Vector3; palm: THREE.Vector3;
+}
+
+export class Fisherman {
+  readonly group = new THREE.Group();
+  readonly bones: Record<string, THREE.Bone> = {};
+  private readonly rest: Record<string, THREE.Vector3> = {};
+  private readonly turned: Record<string, THREE.Quaternion> = {};
+  private readonly arms: Record<Side, Arm>;
+  readonly skins: THREE.SkinnedMesh[] = [];
+
+  constructor(scene: THREE.Object3D) {
+    this.group.add(scene);
+    scene.updateWorldMatrix(true, true);
+    scene.traverse((o) => {
+      if ((o as THREE.Bone).isBone) {
+        // (the loader drops the dot from a joint's name)
+        const n = o.name.replace(/([LR])$/, '.$1').replace('..', '.');
+        this.bones[n] = o as THREE.Bone;
+        this.rest[n] = o.getWorldPosition(v());
+        this.turned[n] = q();
+      }
+      const s = o as THREE.SkinnedMesh;
+      if (s.isSkinnedMesh) {
+        s.castShadow = s.receiveShadow = true;
+        s.frustumCulled = false;
+        this.skins.push(s);
+      }
+    });
+    const arm = (s: Side): Arm => {
+      const at = (n: string): THREE.Vector3 => this.rest[`${n}.${s}`];
+      const S = at('upperarm01'), E = at('lowerarm01'), W = at('wrist'), K = at('finger3-1');
+      const fingers = K.clone().sub(W).normalize();
+      const palm = v().crossVectors(at('finger2-1').clone().sub(W), at('finger5-1').clone().sub(W)).normalize().multiplyScalar(s === 'L' ? 1 : -1);
+      return { S, E, W, K, upper: S.distanceTo(E), fore: E.distanceTo(W), bend: v().crossVectors(E.clone().sub(S), W.clone().sub(E)).normalize(), fingers, palm };
+    };
+    this.arms = { L: arm('L'), R: arm('R') };
+  }
+
+  /** How far his hand's middle can be from his shoulder (metres). */
+  get reach(): number {
+    const l = this.arms.L;
+    return l.upper + l.fore + l.W.distanceTo(l.K);
+  }
+
+  /** Turn a joint to `w` (its whole turn from rest, seen from his own space). Parents first. */
+  private set(n: string, w: THREE.Quaternion): void {
+    const o = this.bones[n];
+    this.turned[n].copy(w);
+    const p = this.nameOf(o.parent);
+    if (p) o.quaternion.copy(this.turned[p]).invert().multiply(w);
+    else o.quaternion.copy(w);
+  }
+  private nameOf(o: THREE.Object3D | null): string | null {
+    return o && (o as THREE.Bone).isBone ? o.name.replace(/([LR])$/, '.$1') : null;
+  }
+  /** Where a joint is now, in his own space. */
+  at(n: string, out = v()): THREE.Vector3 {
+    this.bones[n].updateWorldMatrix(true, false);
+    return this.group.worldToLocal(out.setFromMatrixPosition(this.bones[n].matrixWorld));
+  }
+
+  /**
+   * How he stands. `bow` leans his back forward, `side` to his left, `twist` turns his shoulders to his left (radians);
+   * `sink` bends his knees (metres); `look` is where his face points (his own space).
+   */
+  stand(o: { bow?: number; side?: number; twist?: number; sink?: number; look?: THREE.Vector3 } = {}): void {
+    const { bow = 0, side = 0, twist = 0, sink = 0, look } = o;
+    for (const n in this.turned) this.turned[n].identity();
+    const root = this.bones['root'];
+    root.position.copy(this.rest['root']);
+    root.position.y -= sink;
+    root.position.z -= 0.16 * Math.sin(Math.max(0, bow)) + sink * 0.25;
+    const w = q(), eu = new THREE.Euler();
+    this.set('root', w.setFromEuler(eu.set(bow * 0.35, twist * 0.2, -side * 0.25)));
+    const back = ['spine05', 'spine04', 'spine03', 'spine02', 'spine01'];
+    back.forEach((n, i) => {
+      const k = (i + 1) / back.length;
+      this.set(n, w.setFromEuler(eu.set(bow * (0.35 + 0.65 * k), twist * (0.2 + 0.8 * k), -side * (0.25 + 0.75 * k), 'YXZ')));
+    });
+    // the head: most of the way toward what he looks at
+    const chest = this.turned['spine01'];
+    const hd = q();
+    if (look) {
+      d.copy(look).sub(this.at('head', e));
+      const yaw = THREE.MathUtils.clamp(Math.atan2(d.x, d.z), -1.1, 1.1), pitch = THREE.MathUtils.clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.6, 0.75);
+      hd.setFromEuler(eu.set(pitch, yaw, -side * 0.3, 'YXZ'));
+    } else hd.copy(chest);
+    this.set('neck01', w.copy(chest).slerp(hd, 0.35));
+    this.set('neck02', w.copy(chest).slerp(hd, 0.65));
+    this.set('head', hd);
+    // the legs: feet stay where they are, knees go forward
+    for (const s of ['L', 'R'] as const) {
+      this.set(`pelvis.${s}`, this.turned['root']);
+      const hip = this.at(`upperleg01.${s}`, v()), foot = this.rest[`foot.${s}`], H0 = this.rest[`upperleg01.${s}`], K0 = this.rest[`lowerleg01.${s}`];
+      const l1 = H0.distanceTo(K0), l2 = K0.distanceTo(foot);
+      const { mid } = bend2(hip, foot, l1, l2, d.set(s === 'L' ? 0.12 : -0.12, 0, 1));
+      const x = v().set(1, 0, 0);
+      const up = turn(v().copy(K0).sub(H0), x, v().copy(mid).sub(hip), x, q());
+      const lo = turn(v().copy(foot).sub(K0), x, v().copy(foot).sub(mid), x, q());
+      this.set(`upperleg01.${s}`, up);
+      this.set(`upperleg02.${s}`, up);
+      this.set(`lowerleg01.${s}`, lo);
+      this.set(`lowerleg02.${s}`, lo);
+      this.set(`foot.${s}`, w.identity());
+    }
+  }
+
+  /**
+   * Send a hand to hold something. `at` is where the middle of the palm goes (his own space), `fingers` the way the
+   * hand points from wrist to knuckles, `palm` the way the palm faces, `elbow` the way the elbow should stick out.
+   * Returns how far short the hand stopped (0 = it got there).
+   */
+  hand(s: Side, at: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3, elbow: THREE.Vector3, grip: Grip): number {
+    const m = this.arms[s];
+    const turnH = turn(m.fingers, m.palm, fingers, palm, q());
+    // the palm's middle is most of the way to the knuckles, and a little out from the bones
+    const palmAt = v().copy(m.K).sub(m.W).multiplyScalar(0.72).addScaledVector(m.palm, 0.026);
+    const wrist = v().copy(at).sub(palmAt.applyQuaternion(turnH));
+    // the shoulder goes a little way with a long reach
+    const chest = this.turned['spine01'];
+    this.set(`clavicle.${s}`, chest);
+    this.set(`shoulder01.${s}`, chest);
+    let S = this.at(`upperarm01.${s}`, v());
+    const full = m.upper + m.fore;
+    const far = wrist.distanceTo(S);
+    const hitch = THREE.MathUtils.clamp((far - full * 0.86) / (full * 0.3), 0, 1);
+    if (hitch > 0) {
+      const root = this.at(`clavicle.${s}`, v());
+      const from = v().copy(S).sub(root), to = v().copy(wrist).sub(root).normalize().multiplyScalar(from.length());
+      const w = q().setFromUnitVectors(v().copy(from).normalize(), v().copy(from).lerp(to, 0.42 * hitch).normalize()).multiply(chest);
+      this.set(`clavicle.${s}`, w);
+      this.set(`shoulder01.${s}`, w);
+      S = this.at(`upperarm01.${s}`, v());
+    }
+    const { mid, end, short } = bend2(S, wrist, m.upper, m.fore, elbow);
+    const n = v().crossVectors(v().copy(mid).sub(S), v().copy(end).sub(mid));
+    if (n.lengthSq() < 1e-8) n.crossVectors(v().copy(end).sub(S), elbow).negate();
+    n.normalize();
+    const up = turn(v().copy(m.E).sub(m.S), m.bend, v().copy(mid).sub(S), n, q());
+    const lo = turn(v().copy(m.W).sub(m.E), m.bend, v().copy(end).sub(mid), n, q());
+    this.set(`upperarm01.${s}`, up);
+    this.set(`upperarm02.${s}`, q().copy(up).slerp(lo, 0.12));
+    this.set(`lowerarm01.${s}`, lo);
+    // the forearm's two bones roll with the hand
+    const axis = v().copy(end).sub(mid).normalize();
+    const rel = q().copy(turnH).multiply(q().copy(lo).invert());
+    const p = rel.x * axis.x + rel.y * axis.y + rel.z * axis.z;
+    const twist = 2 * Math.atan2(p, rel.w);
+    const tw = Math.atan2(Math.sin(twist), Math.cos(twist));
+    this.set(`lowerarm02.${s}`, q().setFromAxisAngle(axis, tw * 0.62).multiply(lo));
+    this.set(`wrist.${s}`, turnH);
+    this.fingers(s, grip);
+    return short;
+  }
+
+  private fingers(s: Side, g: Grip): void {
+    const m = this.arms[s];
+    const R = Math.PI / 180;
+    const sign = s === 'L' ? 1 : -1;
+    const across = v().crossVectors(m.fingers, m.palm).normalize();
+    const w = q(), k = q();
+    for (let i = 0; i < 4; i++) {
+      const mc = `metacarpal${i + 1}.${s}`;
+      this.bones[mc].quaternion.identity();
+      this.turned[mc].copy(this.turned[`wrist.${s}`]);
+      // each finger bends about the line across its own length
+      const f = i + 2;
+      const along = v().copy(this.rest[`finger${f}-2.${s}`]).sub(this.rest[`finger${f}-1.${s}`]).normalize();
+      const hinge = v().crossVectors(along, m.palm).normalize();
+      const fan = (1.5 - i) * g.spread * R * sign;
+      for (let j = 0; j < 3; j++) {
+        w.setFromAxisAngle(hinge, g.f[i][j] * R);
+        if (j === 0) w.premultiply(k.setFromAxisAngle(m.palm, fan));
+        this.bones[`finger${f}-${j + 1}.${s}`].quaternion.copy(w);
+      }
+    }
+    // the thumb: swings across in front of the palm, turns in toward it, and bends
+    const along = v().copy(this.rest[`finger1-2.${s}`]).sub(this.rest[`finger1-1.${s}`]).normalize();
+    const hinge = v().crossVectors(along, v().copy(m.palm).addScaledVector(across, 0)).normalize();
+    w.setFromAxisAngle(m.fingers, -sign * g.t[0] * R).multiply(k.setFromAxisAngle(hinge, g.t[1] * R));
+    this.bones[`finger1-1.${s}`].quaternion.copy(w);
+    this.bones[`finger1-2.${s}`].quaternion.setFromAxisAngle(hinge, g.t[2] * R);
+    this.bones[`finger1-3.${s}`].quaternion.setFromAxisAngle(hinge, g.t[3] * R);
+  }
+}
+
+/** Two bones from `from` toward `to`: where the middle joint goes, bending the way `out` points; `end` is where the far end really gets to. */
+function bend2(from: THREE.Vector3, to: THREE.Vector3, l1: number, l2: number, out: THREE.Vector3): { mid: THREE.Vector3; end: THREE.Vector3; short: number } {
+  const dir = v().copy(to).sub(from);
+  const far = dir.length();
+  dir.multiplyScalar(1 / Math.max(1e-6, far));
+  const D = THREE.MathUtils.clamp(far, Math.abs(l1 - l2) * 1.05 + 0.02, (l1 + l2) * 0.985);
+  const side = v().copy(out).addScaledVector(dir, -out.dot(dir)).normalize();
+  const x = (l1 * l1 - l2 * l2 + D * D) / (2 * D);
+  const mid = v().copy(from).addScaledVector(dir, x).addScaledVector(side, Math.sqrt(Math.max(0, l1 * l1 - x * x)));
+  return { mid, end: v().copy(from).addScaledVector(dir, D), short: Math.max(0, far - D) };
+}
+
+/** Unpack him from the file's bytes. */
+export async function loadFisherman(bytes: ArrayBuffer): Promise<Fisherman> {
+  const g = await new GLTFLoader().parseAsync(bytes, '');
+  return new Fisherman(g.scene);
+}
