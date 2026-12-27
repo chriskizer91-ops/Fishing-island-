@@ -79,6 +79,8 @@
     - On the beach he wades in shin deep, so the fish has water to swim in.
     - The hands of decision 32 (`hands.ts`) are gone.
 
+35. **The outside view of the lift stays** (owner, 2026-12-27: "Keep the outside view", after seeing it in the demo and on film). The fish is wound in through his eyes, then he is seen from just off the boat as he hauls it out and holds it up. This settles the second shot of decision 34; the rest of that decision is still my choices.
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
