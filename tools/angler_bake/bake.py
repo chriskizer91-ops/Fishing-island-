@@ -310,6 +310,38 @@ def gaiter():
     return mesh(p3, w, np.array(quads), np.array(uvq), np.array(uvs))
 
 
+def gloves():
+    """Cotton deck gloves with a rubber-dipped palm and fingers, worn for big fish: his own hands, a few millimetres larger."""
+    out = []
+    B, faces = V[:BODY], base['faceVerts'].reshape(-1, 4).astype(int)
+    n = np.zeros_like(B)
+    fn = np.cross(B[faces[:, 2]] - B[faces[:, 0]], B[faces[:, 3]] - B[faces[:, 1]])
+    for i in range(4): np.add.at(n, faces[:, i], fn)
+    n /= np.maximum(1e-9, np.linalg.norm(n, axis=1))[:, None]
+    hand = np.zeros(BODY)
+    palm = np.zeros(BODY)
+    for s in 'LR':
+        own = W[:BODY, [slot[k] for k in keep if k.endswith('.' + s) and k.split('.')[0].rstrip('0123456789-') in ('wrist', 'metacarpal', 'finger')]].sum(1)
+        S0, E0, W0 = (joint(f'{j}.{s}____head') for j in ('upperarm01', 'lowerarm01', 'wrist'))
+        along = W0 - E0; far = np.linalg.norm(along); along /= far
+        up = (B - W0) @ along  # (how far past the wrist, decimetres)
+        arm = W[:BODY, ARM[s]].sum(1) > 0.5
+        cuff = arm & (up > -0.45)
+        hand = np.where(cuff, 1, hand)
+        a, b, c = joint(f'finger2-1.{s}____head') - W0, joint(f'finger5-1.{s}____head') - W0, 0
+        pn = np.cross(a, b); pn /= np.linalg.norm(pn); pn *= 1 if s == 'L' else -1
+        knuckle = (joint(f'finger3-1.{s}____head') - W0) @ along
+        palm = np.where(cuff, np.maximum(np.clip((n @ pn) * 1.6 + 0.35, 0, 1) * np.clip((up + 0.1) / 0.3, 0, 1), np.clip((up - knuckle * 0.92) / 0.12, 0, 1)), palm)
+        # knitted cloth is thicker at the cuff
+        thick = 0.028 + 0.03 * np.clip((-0.05 - up) / 0.2, 0, 1)
+        B = np.where(cuff[:, None], B + n * thick[:, None], B)
+    knit, rubber = np.array([128, 140, 146]), np.array([205, 92, 26])
+    # (colours painted on the points are read as light, not as a picture's values)
+    col = (((knit * (1 - palm[:, None]) + rubber * palm[:, None]) / 255) ** 2.2 * 255).astype('u1')
+    ok = hand > 0
+    return mesh(B, W[:BODY], base['faceVerts'], base['faceUVs'], base['uvs'], keepface=lambda q: ok[q].all(1), colour=col)
+
+
 def cloth(size=512):
     """The gaiter's cloth: sea blue fading to pale, printed with faint fish scales, finely knitted."""
     y, x = np.mgrid[0:size, 0:size] / size
@@ -327,6 +359,7 @@ def cloth(size=512):
 
 
 wrap = gaiter()
+mitts = gloves()
 skin = mesh(V[:BODY], W[:BODY], base['faceVerts'], base['faceUVs'], base['uvs'], drop=drop)
 
 
@@ -454,9 +487,10 @@ mats = [
     ('shades', shades, None, None, 0.08, 'OPAQUE', True),
     ('rims', rims, None, None, 0.45, 'OPAQUE', True),
     ('gaiter', wrap, cloth(), None, 0.82, 'OPAQUE', True),
+    ('gloves', mitts, None, relief(SKIN, 512, 7), 0.86, 'OPAQUE', True),
     ('boots', boots, tex('outfit_shoes01.jpg', 512, q=78), None, 0.6, 'OPAQUE', True),
 ]
-PLAIN = {'eyes': [0.75, 0.72, 0.68], 'shades': [0.02, 0.025, 0.03], 'rims': [0.03, 0.03, 0.035]}
+PLAIN = {'gloves': [1, 1, 1], 'eyes': [0.75, 0.72, 0.68], 'shades': [0.02, 0.025, 0.03], 'rims': [0.03, 0.03, 0.035]}
 # ---- write the glb --------------------------------------------------------------------------------------------------
 blob, views, accs, images, textures, materials, meshes, nodes = b'', [], [], [], [], [], [], []
 

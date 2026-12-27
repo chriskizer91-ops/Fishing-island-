@@ -26,13 +26,20 @@ export const GRIPS: Record<string, Grip> = {
   knob: { f: [[48, 62, 36], [54, 66, 38], [62, 74, 40], [68, 76, 42]], spread: 0, t: [22, 26, 22, 28] },
   /** A fish's lower jaw: the thumb inside, the fingers curled up under the chin. */
   lip: { f: [[48, 58, 26], [54, 62, 28], [60, 66, 30], [66, 70, 32]], spread: 2, t: [18, 20, 26, 22] },
-  /** Flat under a belly, the fingers coming up the far side. */
-  cradle: { f: [[20, 22, 14], [22, 24, 14], [24, 26, 16], [26, 28, 18]], spread: 5, t: [-10, 6, 8, 8] },
+  /** Under a belly, palm pressed up against it, the fingertips curled up the near side (see `cradle` for one to fit). */
+  cradle: { f: [[34, 34, 20], [36, 36, 20], [38, 38, 22], [40, 40, 24]], spread: 2, t: [-12, 4, 10, 10] },
   /** Spread over a big round back, hanging on. */
   over: { f: [[14, 24, 16], [16, 26, 16], [18, 28, 18], [20, 30, 20]], spread: 7, t: [-8, 4, 8, 10] },
   /** Round the narrow part in front of a tail. */
   wrist: { f: [[44, 56, 30], [48, 60, 32], [52, 62, 34], [56, 64, 36]], spread: 1, t: [14, 22, 18, 22] },
 };
+
+/** A hand under a fish of this half width (metres): a slim fish is wrapped, a broad one only cupped. */
+export function cradle(half: number): Grip {
+  const k = Math.max(0, Math.min(1, (half - 0.03) / 0.13));
+  const c = (slim: number, broad: number): number => slim + (broad - slim) * k;
+  return { f: [0, 1, 2, 3].map((i) => [c(54, 24) + i * 2, c(52, 26) + i * 2, c(30, 14) + i]) as [number, number, number][], spread: c(0, 5), t: [-14, 2, 10, 10] };
+}
 
 const v = () => new THREE.Vector3();
 const q = () => new THREE.Quaternion();
@@ -93,6 +100,11 @@ export class Fisherman {
       return { S, E, W, K, upper: S.distanceTo(E), fore: E.distanceTo(W), bend: v().crossVectors(E.clone().sub(S), W.clone().sub(E)).normalize(), fingers, palm };
     };
     this.arms = { L: arm('L'), R: arm('R') };
+  }
+
+  /** His deck gloves, for big fish. */
+  set gloves(on: boolean) {
+    for (const s of this.skins) if (s.name.includes('gloves')) s.visible = on;
   }
 
   /** How far his hand's middle can be from his shoulder (metres). */

@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { Fisherman } from '../props/fisherman';
-import { GRIPS, type Side } from '../props/fisherman';
+import { GRIPS, cradle, type Side } from '../props/fisherman';
 import type { RodModel } from '../props/rod';
 import { createCatchRail, createCatchRock, createShoal } from '../props/closeup';
 import { CatchWater } from './catchWater';
@@ -44,6 +44,8 @@ export interface Catch {
 /** A fish about as long as he is tall, or heavier than he is, is not lifted: it stays in the water (metres, pounds). */
 const HIS_HEIGHT = 1.6;
 const HIS_WEIGHT = 200;
+/** Where the front of a shark's back fin meets its back (share of its length). */
+const FIN = 0.355;
 /** Fish with a bill to hold on to. */
 const BILLED = new Set<string>(['marlin', 'sailfish']);
 /** Getting a big one's head up: [how far through it, how far up]. */
@@ -73,7 +75,7 @@ function along(keys: [number, number][], k: number): number {
 }
 
 /** The shape of a fish's middle, measured once from its mesh (its own units): half its width, and its belly line. */
-interface Girth { half: number; belly(s: number): number; /** The top of its back there, and at its deepest, fins left out. */ top(s: number): number; back: number; /** Half its width there. */ wide(s: number): number; /** The middle of it there, top to bottom, thin parts and all. */ mid(s: number): number; /** Its lips, for a fish made from a picture (whose whiskers or bill may reach far past them). */ lips: THREE.Vector3 | null }
+interface Girth { half: number; belly(s: number): number; /** The top of its back there, and at its deepest, fins left out. */ top(s: number): number; back: number; /** Half its width there. */ wide(s: number): number; /** The middle of it there, top to bottom, thin parts and all. */ mid(s: number): number; /** Its very top there, fins and all. */ peak(s: number): number; /** Its lips, for a fish made from a picture (whose whiskers or bill may reach far past them). */ lips: THREE.Vector3 | null }
 function girthOf(fish: THREE.Group): Girth | null {
   const len = fish.userData.length as number;
   const mesh = fish.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh | undefined;
@@ -126,6 +128,10 @@ function girthOf(fish: THREE.Group): Girth | null {
       const b = Math.max(0, Math.min(FINE - 1, Math.floor(s * FINE)));
       return hi[b] >= lo[b] ? (hi[b] + lo[b]) / 2 : 0;
     },
+    peak: (s) => {
+      const b = Math.max(0, Math.min(FINE - 1, Math.floor(s * FINE)));
+      return hi[b] >= lo[b] ? hi[b] : 0;
+    },
     lips,
     wide: (s) => Math.max(0.012 * len, Math.min(half, at(wide, s))),
     top: (s) => Math.max(0.02 * len, Math.min(0.24 * len, at(high, s))),
@@ -145,7 +151,7 @@ export class LandingScene {
   private readonly sunWas = { x: V(), t: V(), span: 0 };
   private man: Fisherman | null = null;
   private c: Catch | null = null;
-  private girth: Girth = { half: 0, belly: () => 0, top: () => 0, back: 0, wide: () => 0, mid: () => 0, lips: null };
+  private girth: Girth = { half: 0, belly: () => 0, top: () => 0, back: 0, wide: () => 0, mid: () => 0, peak: () => 0, lips: null };
   /** Seconds since it began. */
   t = 0;
   private clock = 0;
@@ -229,7 +235,7 @@ export class LandingScene {
     this.hold = this.stays ? 3.2 : this.giant ? 2.6 : 2.2;
     this.measured = false;
     const len = c.fish.userData.length as number;
-    this.girth = { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len, mid: () => 0, lips: null };
+    this.girth = { half: 0.05 * len, belly: () => -0.09 * len, top: () => 0.09 * len, back: 0.09 * len, wide: () => 0.05 * len, mid: () => 0, peak: () => 0, lips: null };
     this.bend = 0.3;
     this.raise = 0;
     this.measure();
@@ -255,6 +261,7 @@ export class LandingScene {
     const m = this.man.group;
     m.position.set(0, this.base, this.manZ);
     m.visible = true;
+    this.man.gloves = this.stays || this.giant;
     for (const o of this.dressing) o.visible = true;
     this.rail.visible = this.far.visible = this.shoal.visible = c.afloat;
     // (the rail's rod holder is where the rod stands once it is out of his hands, off to one side)
@@ -426,7 +433,7 @@ export class LandingScene {
     const railOut = this.manZ - this.edgeZ;
     // (a deep fish is held lower, so his face shows over its back; never lower than just clear of the rail)
     const deep = under + this.girth.back * k;
-    const holdAt = Math.max(0.58, Math.min(this.giant ? 0.86 : mix(1.02, 0.95, weight), 1.3 - deep));
+    const holdAt = Math.max(0.58, Math.min(this.giant ? 0.9 : mix(1.08, 1.0, weight), 1.36 - deep));
     const squat = this.giant ? ease(0.9, 0.56, holdAt) : 0;
     man.stand({ bow: mix(c.afloat ? 1.3 : 1.15, upright + 0.3 * squat, r) + breath, side: sway, twist: 0.05 * Math.sin(this.t * 1.3) * strain, sink: mix(c.afloat ? 0.6 : 0.5, this.giant ? 0.1 + 0.1 * squat : 0.02, r), look: V(0.15, 1.5, 3).lerp(V(0, 0.9, 0.9), this.giant ? 1 - 0.7 * ease(0.95, 1.25, u) : 1 - ease(0.8, 1.15, u)) });
     const chest = man.at('spine02');
@@ -435,7 +442,7 @@ export class LandingScene {
     const water = s.waterHeight(0, this.edgeZ - 0.4) - this.base;
     const belly = mix(water - 0.35 * under, holdAt, rise) + tremble.y + 0.008 * Math.sin(this.t * 2.1 - 0.6);
     // (balanced on its heavier front half)
-    const shift = this.giant ? 0.02 * L : -0.07 * L;
+    const shift = ((this.giant || L > 0.8 ? 0.55 : 0.47) - 0.5) * L; // (its place in front of him: between his hands)
     // (once it is up he holds it out a little, to show it)
     const show = this.giant ? 0 : 0.07 * ease(1.15, 1.7, u);
     const pos = V(-shift + tremble.x + sway * 0.6, belly + under + show * 0.5, mix(outZ, inZ, ease(0.45, 0.95, r)) + show);
@@ -448,14 +455,16 @@ export class LandingScene {
     wiggle(c.fish, this.clock, 0.12 + 0.55 * fight + 0.9 * kick);
     // his hands: one under its throat, one under its belly, palms up, the fingers coming up the near side to us.
     // Where an arm cannot reach, the fish comes to the hand, never the hand to the fish
-    const gap = Math.min(0.4, L * 0.27), cm = 0.5 + shift / L;
+    // (as people do: one hand behind the gills; the other near the tail, or on a heavy fish gripping it just before the tail)
+    const byTail = !c.fish.userData.flat && L > 0.8 && L < 1.5;
+    const sR = 0.27, sL = byTail ? 0.83 : Math.min(0.68, sR + 0.62 / L);
     man.group.updateWorldMatrix(true, false);
     c.fish.quaternion.setFromRotationMatrix(basis).premultiply(man.group.quaternion);
     if (c.fish.userData.flat) this.wings(c, man, pos, r);
     else for (let i = 0; i < 5; i++) {
       c.fish.position.copy(man.group.localToWorld(pos.clone()));
       c.fish.updateWorldMatrix(true, false);
-      const short = Math.max(this.cradle(c, man, 'R', cm - gap / L, half, sag), this.cradle(c, man, 'L', cm + gap / L, half, sag));
+      const short = Math.max(this.cradle(c, man, 'R', sR, sag), byTail ? this.tailGrip(c, man, sL, sag) : this.cradle(c, man, 'L', sL, sag));
       if (short < 0.012) break;
       pos.y += short * 0.9;
       pos.z -= Math.min(short * 0.5, Math.max(0, pos.z - (r < 0.5 ? railOut + half * 0.6 : inZ)));
@@ -499,11 +508,13 @@ export class LandingScene {
     const railOut = this.manZ - this.edgeZ;
     const roll = 0.1 * Math.sin(this.t * 2.3) * pull + 0.16 * kick * Math.sin(this.t * 17);
     const tilt = mix(0.02, 0.05 + 0.32 / L, up) + this.raise / (0.47 * L) + 0.02 * Math.sin(this.t * 1.7) - 0.03 * kick;
-    const place = 0.15; // (he is level with the back of its head)
+    const kind = (c.fish.userData.kind as string) ?? '';
+    const bill = BILLED.has(kind), shark = kind === 'shark';
+    const place = bill ? 0.09 : shark ? 0.27 : 0.15; // (what he is level with: the bill, the fin, or the back of its head)
     const x = (0.5 - place) * L;
     // (a broad fish is turned a little, nose to the boat, so its jaw is by the side where he can reach it)
-    const turnIn = Math.max(0.03, Math.min(0.36, (half + 0.06 - 0.17) / (0.36 * L)));
-    const pos = V(x + 0.05 * Math.sin(this.t * 1.3) * pull + shakeX, 0, railOut + half + 0.06 + 0.1 * L * turnIn + 0.05 * kick);
+    const turnIn = shark ? 0.05 : Math.max(0.03, Math.min(0.36, (half + 0.06 - 0.17) / (0.36 * L)));
+    const pos = V(x + 0.05 * Math.sin(this.t * 1.3) * pull + shakeX, 0, railOut + Math.max(half, 0.12) + 0.06 + 0.1 * L * turnIn + 0.05 * kick);
     const seaAt = man.group.localToWorld(pos.clone());
     const sea = s.waterHeight(seaAt.x, seaAt.z) - this.base;
     pos.y = sea + 0.36 * (under + back) - back + 0.03 * Math.sin(this.t * 1.9) + shakeY;
@@ -517,13 +528,21 @@ export class LandingScene {
     c.fish.updateWorldMatrix(true, false);
     // his hands: the right has it by the bill or the lower jaw, the left is spread on its back behind the head
     const mouth = this.lips(c);
-    const bill = BILLED.has((c.fish.userData.kind as string) ?? '');
     const his = (q: THREE.Vector3): THREE.Vector3 => man.group.worldToLocal(c.fish.localToWorld(q));
-    const gripR = bill ? his(V(0.435 * len, this.girth.mid(0.065), 0)) : his(mouth.clone().add(V(-0.02 * len, -0.012 * len, 0)));
-    const fR = bill ? V(0.1, -0.35, 1) : V(0.75, -0.3, 0.6), pR = bill ? V(-0.05, -1, -0.3) : V(0.5, 0.75, 0.1);
-    const sL = Math.min(0.3, place + 0.34 / L), a = -0.35;
-    const gripL = his(V((0.5 - sL) * len, 0, 0)).add(V(0, this.girth.top(sL) * k * Math.cos(a) + 0.004, this.girth.wide(sL) * k * Math.sin(a)));
-    const fL = V(0.12, -Math.sin(a) - 0.25, Math.cos(a)), pL = V(0, -Math.cos(a), -Math.sin(a));
+    // a bill is held in both fists near its root, the thumbs toward each other; other jaws in the right hand, the left
+    // on the nape; a shark never near its mouth: a hand flat behind its head, the other on the front of its fin
+    const onBack = (s: number, a: number): THREE.Vector3 => his(V((0.5 - s) * len, 0, 0)).add(V(0, this.girth.top(s) * k * Math.cos(a) + 0.004, this.girth.wide(s) * k * Math.sin(a)));
+    const a = -0.35, flatF = V(0, -Math.sin(a) - 0.25, Math.cos(a)), flatP = V(0, -Math.cos(a), -Math.sin(a));
+    const sL = Math.min(0.3, place + 0.34 / L);
+    const root = Math.min(0.1, 0.05 + 0.12 / L);
+    // (its half thickness where there is no lower jaw under it yet; the fists close over the top of it)
+    const billR = Math.max(0.006, (this.girth.peak(0.02) - this.girth.mid(0.02)) * k);
+    const billAt = (s: number): THREE.Vector3 => his(V((0.5 - s) * len, this.girth.peak(s), 0)).add(V(0, -Math.min(billR, 0.024), 0));
+    const down = V(0, -0.8, 0.6).normalize();
+    const gripR = bill ? billAt(Math.max(0.03, root - 0.11 / L)).addScaledVector(down, -0.008) : shark ? onBack(0.16, a).add(V(0, -0.02, 0)) : his(mouth.clone().add(V(-0.02 * len, -0.012 * len, 0)));
+    const gripL = bill ? billAt(root).addScaledVector(down, -0.012) : shark ? his(V((0.5 - FIN) * len, this.girth.top(FIN), 0)).add(V(-0.015, 0.075, -0.015)) : onBack(sL, a);
+    const pR = bill ? down : shark ? flatP : V(0.5, 0.75, 0.1), fR = bill ? wrap('R', down, V(1, 0, 0)) : shark ? flatF : V(0.75, -0.3, 0.6);
+    const pL = bill ? down : shark ? V(0.9, -0.15, 0.35) : flatP, fL = bill ? wrap('L', down, V(-1, 0, 0)) : shark ? V(-0.25, 0.1, 1) : flatF;
     // him: bent over the side as far as it takes to keep hold, and never faster than a man moves
     const stand = (): void => man.stand({
       // (his hips against the rail, his legs straight behind the side of the boat, his chest out beyond it so his arms hang down outside)
@@ -537,8 +556,8 @@ export class LandingScene {
       const to = worst > 0 ? Math.min(0.75, this.bend + worst * 2.5) : worst < -0.05 ? Math.max(0, this.bend + (worst + 0.05) * 2.5) : this.bend;
       this.bend += (to - this.bend) * (1 - Math.exp(-(worst > 0 ? 9 : 4) * (first ? 0.05 : this.dt)));
     }
-    this.short = man.hand('R', gripR, fR, pR, V(-0.8, 0.1, 0.55), bill ? GRIPS.rod : GRIPS.lip);
-    man.hand('L', gripL, fL, pL, V(0.8, 0.1, 0.55), GRIPS.over);
+    this.short = man.hand('R', gripR, fR, pR, V(-0.8, 0.1, 0.55), bill ? GRIPS.rod : shark ? GRIPS.over : GRIPS.lip);
+    man.hand('L', gripL, fL, pL, V(0.8, 0.1, 0.55), bill ? GRIPS.rod : shark ? GRIPS.wrist : GRIPS.over);
     // (still short: he gets its head up higher)
     this.raise += (Math.min(0.8, this.raise + this.short * 1.5) - this.raise) * (1 - Math.exp(-8 * (first ? 0.4 : this.dt)));
     this.restRod(c);
@@ -587,23 +606,31 @@ export class LandingScene {
   }
 
   /** A hand under the fish at `s` (share of its length from the nose), as far under as his arm can go. */
-  private cradle(c: Catch, man: Fisherman, side: Side, s: number, half: number, sag: number): number {
-    const len = c.fish.userData.length as number;
+  private cradle(c: Catch, man: Fisherman, side: Side, s: number, sag: number): number {
+    const len = c.fish.userData.length as number, k = c.length / c.model, half = this.girth.wide(s) * k;
     const p = V((0.5 - s) * len, this.girth.belly(s) - sag * len * s * s, 0);
     const at = man.group.worldToLocal(c.fish.localToWorld(p));
     const out = side === 'L' ? 1 : -1;
-    const f = V(-0.12 * out, 0.12, 1), palm = V(0.1 * out, 1, -0.1);
+    // (the fingers point forward and a little in toward each other; only their ends show up the near side)
+    const f = V(-0.28 * out, 0.1, 1), palm = V(0.08 * out, 1, 0.02), grip = cradle(half);
     let short = 1;
-    for (const inward of [0, 0.35, 0.7, 1.0]) {
+    for (const inward of [0.45, 0.7, 0.95, 1.2]) {
       const q = at.clone();
       q.z -= half * inward;
-      q.y += half * 0.45 * inward * inward; // (following the curve of its side up)
-      q.y -= 0.004;
-      short = man.hand(side, q, f, palm, V(0.75 * out, -0.75, -0.35), GRIPS.cradle);
+      q.y += half * 0.4 * Math.max(0, inward - 0.2) ** 2 + 0.012; // (following the curve of its side up)
+      short = man.hand(side, q, f, palm, V(0.55 * out, -0.9, -0.3), grip);
       if (short < 0.012) break;
     }
     return short;
   }
+  /** His left hand round the narrow part just before its tail: over the top, the fingers down the near side. */
+  private tailGrip(c: Catch, man: Fisherman, s: number, sag: number): number {
+    const len = c.fish.userData.length as number, k = c.length / c.model;
+    const at = man.group.worldToLocal(c.fish.localToWorld(V((0.5 - s) * len, this.girth.mid(s) - sag * len * s * s, 0)));
+    const palm = V(0.05, -0.55, 0.85).normalize(), r = Math.min(0.05, Math.max(this.girth.wide(s), this.girth.top(s)) * k);
+    return man.hand('L', at.addScaledVector(palm, -r * 0.7), wrap('L', palm, V(-1, 0.1, 0)), palm, V(0.85, -0.5, -0.3), GRIPS.wrist);
+  }
+
 
   /** A ray: held up by its wings, its back turned to us and its tail hanging. */
   private wings(c: Catch, man: Fisherman, pos: THREE.Vector3, r: number): void {
