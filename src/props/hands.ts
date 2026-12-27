@@ -1566,7 +1566,6 @@ export function createHand(side: 1 | -1, grip = 0.026, size = 1): Hand {
       if (want) kind = want;
       else if (side > 0) kind = 'rod';
       else {
-        if (big > 1.001) mode = 'jaw';
         if (open > peak) peak = open;
         else if (peak > 0.3 && open < peak - 0.02) mode = 'jaw';
         kind = mode;

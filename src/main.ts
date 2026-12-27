@@ -199,6 +199,8 @@ const STRUCTURE_DEEP = -3;
 
 /** Set the scene for the place the player is in: the look of the water, and the boat under their feet. */
 function arrive(): void {
+  const cut = clearLanding(); // (moved on in the middle of a landing)
+  if (cut && !isPicture(cut.landed.fish.species)) releaseFish(cut.landed.fish.species, classId(cut.landed.fish), 'hero');
   world.setPlace(save.place);
   sounds.setPlace(save.place === 'lake' ? 0.25 : place(save.place).water === 'river' ? 0.5 : 1);
   if (boat) world.scene.remove(boat.group);
@@ -440,12 +442,13 @@ const waterMat = (world.scene.getObjectByName('water') as THREE.Mesh).material a
 const sunLight = world.scene.getObjectByName('sun') as THREE.DirectionalLight;
 
 // The close-up skin of the fish on the line is painted a few milliseconds each frame of the fight, so the landing
-// shows it from the start. It is let go if the fish gets away (once landed, the catch card lets it go).
+// shows it from the start. It is let go when another kind is hooked (once landed, the catch card lets it go).
 let heroFor: { species: string; cls: string } | null = null;
 function heroFrame(s: Session): void {
-  const f = s.phase === 'fight' && s.target ? s.target.fish : null;
+  // (from the moment it takes an interest; kept if it gets away, in case the next is the same kind)
+  const f = (s.phase === 'wait' || s.phase === 'bite' || s.phase === 'fight') && s.target ? s.target.fish : null;
   const want = f && !isPicture(f.species) ? { species: f.species, cls: classId(f) } : null;
-  if (heroFor && (!want || want.species !== heroFor.species || want.cls !== heroFor.cls)) {
+  if (heroFor && want && (want.species !== heroFor.species || want.cls !== heroFor.cls)) {
     releaseFish(heroFor.species, heroFor.cls, 'hero');
     heroFor = null;
   }
@@ -521,8 +524,29 @@ function dressFish(obj: THREE.Group): void {
   const sky = obj.userData.sky as THREE.IUniform | undefined;
   if (sky) sky.value = waterMat.uniforms.tSky.value;
 }
-function endLanding(): void {
-  if (!landing) return;
+/**
+ * Build the drawing programs of the close-up (his hands, the boat side, the bottom, the spray) soon after the game
+ * opens, in the background, so the first landing does not stop to do it. Everything is drawn in two ways: on the
+ * screen, and in the hidden picture of what is under the water.
+ */
+function warmLanding(): void {
+  if (landing) return;
+  const was = dressing.map((o) => o.visible);
+  for (const o of dressing) o.visible = true;
+  catchWater.begin(closeCam.position);
+  const hidden = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  void renderer.compileAsync(world.scene, closeCam);
+  renderer.setRenderTarget(hidden);
+  void renderer.compileAsync(world.scene, closeCam);
+  renderer.setRenderTarget(null);
+  hidden.dispose();
+  catchWater.end();
+  dressing.forEach((o, i) => { o.visible = was[i]; });
+}
+
+/** Clear the close-up away and put the view from above back as it was. */
+function clearLanding(): Landing | null {
+  if (!landing) return null;
   const done = landing;
   landing = null;
   world.scene.remove(done.obj);
@@ -532,6 +556,11 @@ function endLanding(): void {
   for (const st of structures) st.view.group.visible = true;
   if (boat) boat.group.visible = true;
   catchWater.end();
+  return done;
+}
+function endLanding(): void {
+  const done = clearLanding();
+  if (!done) return;
   sounds.chime(done.landed.card.newSpecies || done.landed.card.newClass);
   hud.card(done.landed);
   void card.show(done.landed.fish);
@@ -670,6 +699,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
   } else catchWater.dome(0, 0, 1, 0);
   if (k > 0.22 && !l.out) {
     l.out = new THREE.Vector3(wx, wy, wz);
+    l.nextSplash = t; // (the water starts pouring off it at once)
     catchWater.crown(wx, wy, wz, L, Math.cos(heading), -Math.sin(heading), 1.2 + 0.4 * Math.min(2, L));
     sounds.splash(1.2);
   }
@@ -749,7 +779,7 @@ function landingFrame(l: Landing, dt: number, feet: number): void {
       tmp.set(-0.5, -0.3, -0.42).applyQuaternion(closeCam.quaternion).add(eye);
       elbow.lerp(tmp, reach);
     }
-    leftHand.hold(handAt, handAxis, elbow, Math.sin(Math.PI * reach) * 0.9, big, undefined, up > 0 ? drip.set(0, 1, 0).applyQuaternion(l.obj.quaternion) : undefined);
+    leftHand.hold(handAt, handAxis, elbow, Math.sin(Math.PI * reach) * 0.9, big, reach < 0.5 ? 'reel' : 'jaw', up > 0 ? drip.set(0, 1, 0).applyQuaternion(l.obj.quaternion) : undefined);
   }
   if (t >= THRASH + LIFT + HOLD) endLanding();
 }
@@ -855,7 +885,8 @@ function frame(dt: number): void {
   const before = s.phase;
   // the landing plays out on its own; a press skips it
   // (not in its first moment: a hand still working the reel when the fish comes in must not skip it)
-  if (landing && pressed && landing.t > 0.9) endLanding();
+  // (and is used up by it, or it would close the catch card in the same moment)
+  if (landing && pressed && landing.t > 0.9) { endLanding(); pressed = false; session.t = 0; }
   const quiet = hud.busy || !!landing;
   if (pull && s.phase === 'aim') aimTo = pull.aim;
   const input: Input = quiet
@@ -1065,6 +1096,7 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+setTimeout(warmLanding, 1500);
 
 // for the checks: lets a script read the game and drive it
 (window as unknown as { __game: unknown }).__game = {

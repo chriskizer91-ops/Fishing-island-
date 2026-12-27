@@ -146,6 +146,8 @@ interface FishParts {
   mouth: THREE.Vector3;
   stats: FishStats;
   waiting: Promise<void> | null;
+  /** Being painted by the background thread. */
+  away: boolean;
   /** Opt-in looks the material must know about: see-through fins, swaying whiskers. */
   clear: boolean;
   sway: boolean;
@@ -257,6 +259,7 @@ function meshFor(kind: FishKind, index: number, detail: Detail): FishParts {
     mouth: new THREE.Vector3(snout[0] * k - cx, snout[1] * k - cy, 0),
     stats: { triangles: geo.index!.count / 3, texture: [det.tex[0], det.tex[1]], meshMs: now() - t0, paintMs: 0 },
     waiting: null,
+    away: false,
     clear: false,
     sway: bps.length > 0 && bps.some((b) => (b.def.sway ?? 1) > 0),
     ripple: sp.form.swim === 'ripple',
@@ -279,6 +282,45 @@ function dataTexture(name: string, data: Uint8Array, w: number, h: number, colou
   return t;
 }
 
+function finish(key: string, p: FishParts, { W, H, colour, detail, clear }: Painted): void {
+  p.clear = clear;
+  p.map = dataTexture(`fish:${key}:colour`, colour, W, H, true);
+  p.detail = dataTexture(`fish:${key}:detail`, detail, W, H, false);
+  p.job = null;
+}
+
+/** Paints a skin somewhere else (the background thread of `painter.ts`), or null to paint here. */
+type Painter = (kind: FishKind, cls: FishClass, detail: Detail) => Promise<Painted>;
+let painter: Painter | null = null;
+export function setPainter(p: Painter | null): void {
+  painter = p;
+}
+/** Sends a fish off to be painted, once; true while it is away. */
+function sendAway(kind: FishKind, index: number, detail: Detail, p: FishParts): boolean {
+  if (!painter || !p.job || p.away) return p.away;
+  const key = keyOf(kind, index, detail);
+  p.away = true;
+  painter(kind, speciesOf(kind).classes[index].id, detail).then(
+    (r) => {
+      p.away = false;
+      // (it may have been released, or painted here in a hurry, in the meantime)
+      if (parts.get(key) === p && p.job) finish(key, p, r);
+    },
+    () => { p.away = false; painter = null; },
+  );
+  return true;
+}
+/** Paints a fish from start to end and hands over the pictures, keeping nothing (what the background thread does). */
+export function paintAway(kind: FishKind, cls: FishClass, detail: Detail): Painted {
+  const index = classIndex(kind, cls);
+  const job = meshFor(kind, index, detail).job!;
+  dropParts(keyOf(kind, index, detail));
+  for (;;) {
+    const r = job.next();
+    if (r.done) return r.value;
+  }
+}
+
 /** Paints for up to `budgetMs`; true when the textures are finished. */
 function paintSome(key: string, p: FishParts, budgetMs: number): boolean {
   if (!p.job) return true;
@@ -286,11 +328,7 @@ function paintSome(key: string, p: FishParts, budgetMs: number): boolean {
   for (;;) {
     const r = p.job.next();
     if (r.done) {
-      const { W, H, colour, detail, clear } = r.value;
-      p.clear = clear;
-      p.map = dataTexture(`fish:${key}:colour`, colour, W, H, true);
-      p.detail = dataTexture(`fish:${key}:detail`, detail, W, H, false);
-      p.job = null;
+      finish(key, p, r.value);
       p.stats.paintMs += now() - t0;
       return true;
     }
@@ -529,7 +567,8 @@ export function prepareFish(kind: FishKind, cls?: FishClass, detail: Detail = 's
   p.waiting ??= new Promise<void>((resolve) => {
     const step = (): void => {
       // (the fish may have been finished by a direct fishModel call, or released, in the meantime)
-      if (parts.get(key) !== p || paintSome(key, p, budgetMs)) {
+      if (parts.get(key) === p && sendAway(kind, index, detail, p)) setTimeout(step, 30);
+      else if (parts.get(key) !== p || paintSome(key, p, budgetMs)) {
         p.waiting = null;
         resolve();
       } else setTimeout(step, 0);
@@ -551,7 +590,9 @@ export function paintStep(kind: FishKind, cls: FishClass | undefined, detail: De
     return false;
   }
   const p = parts.get(key)!;
-  return !p.job || paintSome(key, p, budgetMs);
+  if (!p.job) return true;
+  if (budgetMs !== Infinity && sendAway(kind, index, detail, p)) return false;
+  return paintSome(key, p, budgetMs);
 }
 
 /** Frees the shared mesh and textures of one build (e.g. a hero once its catch card closes). Fish still using it must be dropped first. */

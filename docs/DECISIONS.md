@@ -60,10 +60,18 @@
     - On the beach there is no rail: he stands on the sand, and the real bottom is used.
     - In code: `startLanding` and `landingFrame` in `src/main.ts`, `src/props/closeup.ts`.
 
+32. **The landing is made to look real** (owner, 2026-12-27: "improve the visual realism of landing the fish... the 3d models for a few of the fish and the fisherman and anything else"). For the landing close-up only, this replaces the plain flat-faced style of decision 28; the view from above keeps it. My choices, all open to change:
+    - **The angler**: modelled hands in fingerless gloves, bare forearms, rolled olive sleeves and a watch. The left hand takes the fish by the lower jaw. In code: `src/props/hands.ts`; photographed on their own by `tools/hands-look.mjs`.
+    - **Built in code now**: Cobaltback Marlin, Brackwater Bull Shark, Greengold Mahi, Boulderback Grouper (ten species in all; ten are still picture fish). The Tarpon and Dorado have new heads; the Tarpon has its upturned mouth.
+    - **Giants are not lifted**: a fish over about 110 lb has its head heaved up alongside while the rest lies in the water (`heavy` in `startLanding`). Nobody holds up an 800 lb marlin in one hand.
+    - **The water**: rings that bend the surface, foam that breaks up, fine spray, water running off the fish, and a wet shine on it. In code: `src/view/catchWater.ts`, and the parts of `src/world/ocean.ts` and `src/fish/kit.ts` that are off except in a landing.
+    - **The boat side, sand and rocks** are grained wood, rippled sand and natural boulders: `src/props/closeup.ts`.
+    - The fine skin of the fish is painted during the fight, so it is there when the landing starts.
+
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.
 - `WEIGHT-RULES.md` rule 5 says the Arapaima is the heaviest fish. With decision 8 the shark is heavier; the Arapaima stays the heaviest in the river. The owner's document has not been edited.
-- What the modelling helpers say the fish kit still lacks, for the remaining 17 fish: see-through fins, thin separate spines on spiny fins, an open mouth with teeth, whiskers, real relief on the head, and a builder of its own for the ray.
+- What the modelling helpers say the fish kit still lacks, for the remaining ten fish: see-through fins, thin separate spines on spiny fins, an open mouth with teeth, whiskers, real relief on the head, and a builder of its own for the ray.
 - The big sailboat (the catamaran) is not brought over yet; the game shows the small sailboat in its place.

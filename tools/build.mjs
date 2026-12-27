@@ -8,7 +8,7 @@ import * as esbuild from 'esbuild';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const built = await esbuild.build({
-  entryPoints: [join(root, 'src/main.ts')],
+  entryPoints: [join(root, 'src/entry.ts')],
   bundle: true,
   minify: true,
   format: 'iife',

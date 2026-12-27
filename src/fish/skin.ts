@@ -554,12 +554,13 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
       const sk = bodyDot(x, y, 0);
       put(x, y, sk, cM);
       put(x, H - 1 - y, sk, cM);
+      if ((y & 31) === 31) yield; // (often, so whoever is painting can stop within a millisecond or so)
     }
-    if ((x & 15) === 15) yield;
+    yield;
   }
   // ---- marks, each on its own side ----
   const markCols = (lo: number, hi: number): [number, number] => [clamp(Math.floor(body.U(lo) * bodyW) - 2, 0, bodyW - 1), clamp(Math.ceil(body.U(hi) * bodyW) + 2, 0, bodyW - 1)];
-  const repaint = (x0: number, x1: number, upLo: number, upHi: number, side: number): void => {
+  const repaint = function* (x0: number, x1: number, upLo: number, upHi: number, side: number): Generator<void, void> {
     for (const sd of side === 0 ? [1, -1] : [side]) {
       for (let x = x0; x <= x1; x++) {
         setColumn(x);
@@ -570,18 +571,19 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
           if (up < upLo || up > upHi) continue;
           put(x, sd > 0 ? y : H - 1 - y, bodyDot(x, y, sd), cM);
         }
+        yield;
       }
     }
   };
   for (const pt of patches) {
     const [x0, x1] = markCols(pt.s - pt.rs * 1.4, pt.s + pt.rs * 1.4);
-    repaint(x0, x1, pt.up - pt.ru * 1.4, pt.up + pt.ru * 1.4, pt.side);
+    yield* repaint(x0, x1, pt.up - pt.ru * 1.4, pt.up + pt.ru * 1.4, pt.side);
     yield;
   }
   for (const sc of scars) {
     const [x0, x1] = markCols(Math.min(sc.s0, sc.s1) - sc.w * 2, Math.max(sc.s0, sc.s1) + sc.w * 2);
     const padUp = (sc.w * 3) / Math.max(1e-4, body.hh((sc.s0 + sc.s1) / 2));
-    repaint(x0, x1, sc.lo - padUp, sc.hi + padUp, sc.side);
+    yield* repaint(x0, x1, sc.lo - padUp, sc.hi + padUp, sc.side);
     yield;
   }
 
@@ -625,7 +627,9 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
         if (fin.opacity) alpha *= mix(fin.opacity[0], fin.opacity[1], v);
         if (alpha < 0.995) clear = true;
         put(x, y, sk, Math.max(1 / pu, 1 / pv), alpha);
+        if ((x & 31) === 31) yield;
       }
+      yield;
     }
     regions.push({ x0: r.x - pad, y0: r.y - pad, x1: r.x + r.w + pad - 1, y1: r.y + r.h + pad - 1, wrap: false });
     yield;
@@ -653,6 +657,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
         c = mixC(c, EYE_RIM, smooth(0.8, 0.97, rr));
         put(x, y, { col: c, h: 0, rough: mix(0.07, 0.3, smooth(0.85, 1, rr)), metal: 0 }, m);
       }
+      yield;
     }
     regions.push({ x0: r.x - pad, y0: r.y - pad, x1: r.x + r.w + pad - 1, y1: r.y + r.h + pad - 1, wrap: false });
   }
@@ -661,7 +666,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
   // ---- the opt-in parts: the mouth's lining, the teeth, the whiskers ----
   if (extra) {
     /** Paints one picture: fn gets (u, v) in [0, 1] across its own width and height. */
-    const paintRect = (r: Rect, realW: number, realH: number, fn: (u: number, v: number) => Skin): void => {
+    const paintRect = function* (r: Rect, realW: number, realH: number, fn: (u: number, v: number) => Skin): Generator<void, void> {
       const nu = r.rot ? r.h : r.w;
       const nv = r.rot ? r.w : r.h;
       const pu = (realW * (r.rot ? H : W)) / nu;
@@ -673,6 +678,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
           const b = clamp((y - r.y + 0.5) / r.h, 0, 1);
           put(x, y, fn(r.rot ? b : a, r.rot ? a : b), m);
         }
+        yield;
       }
       regions.push({ x0: r.x - pad, y0: r.y - pad, x1: r.x + r.w + pad - 1, y1: r.y + r.h + pad - 1, wrap: false });
     };
@@ -681,7 +687,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
     const THROAT: C3 = open && open.throat !== undefined ? srgb(open.throat) : mulC(INSIDE, 0.18);
     if (open && extra.cavity && extra.cavitySize) {
       const { w: cw, h: chh } = extra.cavitySize;
-      paintRect(extra.cavity, cw, chh, (u, v) => {
+      yield* paintRect(extra.cavity, cw, chh, (u, v) => {
         // u round the rim (corner, front, corner), v from the upper lip (0) to the lower lip (1)
         const deep = Math.sin(Math.PI * v);
         const front = 1 - Math.abs(2 * u - 1);
@@ -701,31 +707,31 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
       yield;
     }
     if (extra.rig) {
-      extra.rig.toothColours.forEach((c, i) => {
+      for (const [i, c] of extra.rig.toothColours.entries()) {
         const T = srgb(c);
-        paintRect(extra.teeth[i], 0.01, 0.02, (u, v) => {
+        yield* paintRect(extra.teeth[i], 0.01, 0.02, (u, v) => {
           // ivory, faintly streaked along the tooth; the root in the gum, the tip paler
           let col = mulC(T, 0.92 + 0.12 * noise(u * 12, v * 3, 51));
           col = mixC(col, mulC(INSIDE, 1.1), smooth(0.2, 0.05, v));
           col = mixC(col, mixC(T, [1, 1, 1], 0.4), smooth(0.7, 1, v) * 0.6);
           return { col, h: 0, rough: mix(0.35, 0.22, v), metal: 0 };
         });
-      });
+      }
       yield;
     }
-    (body.f.head.barbels ?? []).forEach((d, i) => {
+    for (const [i, d] of (body.f.head.barbels ?? []).entries()) {
       const r = extra.barbels[i];
-      if (!r) return;
+      if (!r) continue;
       const root = srgb(d.colour);
       const tip: C3 = d.tip !== undefined ? srgb(d.tip) : mixC(root, [1, 1, 1], 0.3);
-      paintRect(r, Math.max(d.r * 6.283, d.len * 0.08), d.len, (u, v) => {
+      yield* paintRect(r, Math.max(d.r * 6.283, d.len * 0.08), d.len, (u, v) => {
         // root to tip, with faint rings of tiny taste buds, a little darker on its upper side
         const ring = 0.5 + 0.5 * Math.sin(v * d.len * 2400 + 3 * noise(u * 8, v * 20, 57));
         let col = mixC(root, tip, smooth(0.05, 0.95, v));
         col = mulC(col, (0.93 + 0.07 * ring) * (0.9 + 0.2 * noise(u * 6, v * d.len * 400, 59)) * (1 - 0.12 * smooth(0.5, 0, Math.abs(u - 0.75))));
         return { col, h: 0.00008 * ring, rough: 0.45, metal: 0 };
       });
-    });
+    }
     yield;
   }
 
@@ -754,6 +760,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
         detail[o] = clamp(Math.round((-sx * inv * 0.5 + 0.5) * 255), 0, 255);
         detail[o + 1] = clamp(Math.round((-sy * inv * 0.5 + 0.5) * 255), 0, 255);
       }
+      if ((y & 3) === 3) yield;
     }
     yield;
   }
@@ -772,6 +779,7 @@ export function* paintSheet(body: Body, sh: Sheet, surfs: FinSurf[], finRects: (
       detail[o + 2] = 128;
       detail[o + 3] = 0;
     }
+    if ((y & 31) === 31) yield;
   }
   return { W, H, colour, detail, clear };
 }

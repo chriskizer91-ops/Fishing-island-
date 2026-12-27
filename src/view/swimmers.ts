@@ -7,6 +7,7 @@
  * `depth` under the surface, is drawn at (x, water - depth, -y).
  */
 import * as THREE from 'three';
+import { paintStep } from '../fish/kit';
 import { disposeFish, fishLength, fishModel, hasFish, isPicture, wiggle } from './models';
 import { rulesFor, type Fish, type SpeciesId } from '../game/catch';
 import type { Swimmer } from '../game/session';
@@ -48,7 +49,7 @@ export function topLength(fish: Fish): number {
  */
 const LEAST_SIGHT = 0.055;
 
-interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number; shade: THREE.Mesh | null; heading: number; roll: number; lean: number; leap: number; rise: number }
+interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number; shade: THREE.Mesh | null; heading: number; roll: number; lean: number; leap: number; rise: number; /** 0 to 1 over its first half second, as it swims into view. */ born: number }
 
 /** For the view from above. `floor` is the height of the bottom at a place, or null where it is out of reach. */
 export interface TopView { spread: number; dt: number; floor: (x: number, z: number) => number | null }
@@ -87,11 +88,18 @@ export class SwimmerViews {
    */
   sync(swimmers: Swimmer[], time: number, waterHeight: (x: number, z: number) => number, eye?: THREE.Vector3 | null, top?: TopView): void {
     const seen = new Set<string>();
+    let busy = false;
     const spread = top ? top.spread : 1, dt = top ? top.dt : 0;
     for (const w of swimmers) {
       seen.add(w.fish.id);
       let v = this.views.get(w.fish.id);
       if (!v) {
+        // a fish not painted yet is painted a little each frame, one fish at a time, and swims in when it is ready
+        if (busy) continue;
+        if (!isPicture(w.fish.species) && !paintStep(w.fish.species, classId(w.fish), 'swim', 7)) {
+          busy = true;
+          continue;
+        }
         const obj = fishModel(w.fish.species, classId(w.fish), 'swim');
         obj.rotation.order = 'YXZ';
         // from above the sun's own shadows land far off on the bottom and read as other fish: each fish gets a plain one of its own instead
@@ -111,13 +119,14 @@ export class SwimmerViews {
         // fish, whose back is plain, a little more; a flat fish (the ray) not at all
         const side = this.views.size % 2 ? 1 : -1;
         const lean = obj.userData.flat ? 0 : side * (isPicture(w.fish.species) ? 0.62 : 0.34);
-        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean, leap: 0, rise: 2 + Math.random() * 9 };
+        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean, leap: 0, born: 0, rise: 2 + Math.random() * 9 };
         this.views.set(w.fish.id, v);
         this.group.add(obj);
       }
       const x = w.x * spread, z = -w.y * spread;
       const length = eye ? Math.max(v.length, LEAST_SIGHT * Math.hypot(x - eye.x, z - eye.z, eye.y)) : v.length;
-      v.obj.scale.setScalar(length / v.model);
+      if (v.born < 1) v.born = top ? Math.min(1, v.born + dt * 1.6) : 1;
+      v.obj.scale.setScalar((length / v.model) * (0.35 + 0.65 * v.born));
       // keep the whole fish under the surface: at least a third of its own depth of body below the water
       const least = top ? length * 0.1 + 0.1 : length * 0.12 + 0.12;
       let depth = Math.max(w.depth, least);

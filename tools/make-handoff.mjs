@@ -38,7 +38,7 @@ const PARTS = [
   {
     title: 'Part 3. The game screen and the menus',
     about: '`main.ts` joins everything: it reads the mouse, touch and keys, steps the session, and moves the camera, angler, line, float and fish to match. `index.html` is the page and its styling. `ui/hud.ts` is the strip of facts, the reel slider, the catch card and the Places, Rods and Journal panels. `view/swimmers.ts` draws the fish in the water; `view/card.ts` is the 3D fish on the catch card.',
-    files: ['src/main.ts', 'src/index.html', ...under('src/ui/'), ...under('src/view/')],
+    files: ['src/entry.ts', 'src/main.ts', 'src/index.html', ...under('src/ui/'), ...under('src/view/')],
   },
   {
     title: 'Part 4. Water, sky, daylight and land',
@@ -67,7 +67,7 @@ const PARTS = [
   },
   {
     title: 'Part 9. The checks, and how the game is built',
-    about: '`npm test` runs the four test files: they are the rules written as examples. `tools/build.mjs` bundles `src/main.ts` into `src/index.html` to make the one-file game.',
+    about: '`npm test` runs the four test files: they are the rules written as examples. `tools/build.mjs` bundles `src/entry.ts` into `src/index.html` to make the one-file game.',
     files: [...under('tests/'), 'package.json', 'tsconfig.json', 'vitest.config.ts', 'tools/build.mjs'],
   },
 ];

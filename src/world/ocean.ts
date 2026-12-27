@@ -395,7 +395,7 @@ void main() {
     else if (texture2D(tScene, suv + off).a < 0.5) off = near;
   }
   float behindZ = sceneViewZ(suv + off);
-  if (behindZ < vViewZ) { off = vec2(0.0); behindZ = sceneViewZ(suv); }
+  if (behindZ < vViewZ) { off = vec2(0.0); behindZ = sceneViewZ(suv); marked = false; }
   float thick = behindZ - vViewZ;
   bool inFront = thick < -0.05;
   thick = inFront ? 60.0 : max(thick, 0.0);
