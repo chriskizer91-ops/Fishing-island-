@@ -16,6 +16,7 @@ import { disposeFish, fishLength, fishModel, isPicture, prepareFish, releaseFish
 import { paintStep } from './fish/kit';
 import { place } from './game/places';
 import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
+import { painted } from './props/closeup';
 import { trip, type TripId } from './game/trips';
 import { createAngler, createFloat, createLine, createRowBoat, createSailboat, createYacht, type Boat } from './props';
 import { createRod, type RodModel } from './props/rod';
@@ -507,6 +508,7 @@ function warmLanding(): void {
       jobs.push(renderer.compileAsync(world.scene, closeCam));
     });
     await Promise.all(jobs);
+    await painted(); // (drawing it sooner would paint all the rest of the boat in one go, and freeze the game)
     // one small real picture of it, so the shadows are ready too
     if (!landing) inTurn(() => { renderer.setRenderTarget(hidden); renderer.render(world.scene, closeCam); });
     hidden.dispose();

@@ -761,8 +761,9 @@ export function createCatchYacht(): CatchBoat {
   const outFar = new THREE.Vector3(0.12, 1, 0.2).normalize(), outNear = new THREE.Vector3(0.1, 1, -0.2).normalize(), outAft = new THREE.Vector3(0.3, 1, 0).normalize();
   const farZ = (x: number): number => far(x) - 0.11;
   // his own rod's holder, its foot where the rod will stand
-  const HOLD = new THREE.Vector3(1.25, -0.2, farZ(1.25) - 0.04);
-  holderAt(HOLD.x + 0.024, HOLD.z + 0.04, outFar);
+  // (toward the bow from him: seen from off the boat, one further aft stands right behind his hat)
+  const HOLD = new THREE.Vector3(-0.2, -0.09, farZ(-0.2) - 0.024);
+  holderAt(HOLD.x + 0.011, HOLD.z + 0.018, outFar);
   const racks: [THREE.Vector3, THREE.Vector3][] = [];
   for (const [x, l] of [[-2.15, lean(0.14, 0.24)], [-1.6, lean(0.1, 0.27)], [2.0, lean(0.1, 0.25)]] as [number, THREE.Vector3][]) racks.push([holderAt(x, farZ(x), l), l]);
   for (const x of [-1.7, 1.55]) holderAt(x, near(x) + 0.078, outNear);

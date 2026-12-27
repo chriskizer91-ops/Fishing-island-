@@ -95,6 +95,13 @@ function tick(): void {
 function finishPainting(): void {
   while (jobs.length) if (jobs[0].next().done) jobs.shift();
 }
+/** Resolves once everything put off with `later` has been painted. */
+export function painted(): Promise<void> {
+  return new Promise((done) => {
+    const look = (): void => { if (jobs.length) setTimeout(look, 100); else done(); };
+    look();
+  });
+}
 /** Make sure a mesh's textures are painted before it is first drawn. */
 export function paintedFirst(m: THREE.Mesh): void {
   m.onBeforeRender = () => {

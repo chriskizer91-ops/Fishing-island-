@@ -635,7 +635,8 @@ export function createCatchSailboat(): CatchBoat {
       cloth.push(fit(t, mul(ROPE_B, 0.85 + r2() * 0.25)));
     }
   }
-  const holder = new THREE.Vector3(1.2, deckY(1.2, 0.2) - 0.2, zF(1.2) - 0.2 * slant(1.2));
+  // (toward the bow from him: seen from off the boat, one further aft stands right behind his hat)
+  const holder = new THREE.Vector3(-0.65, deckY(-0.65, 0.2) - 0.2, zF(-0.65) - 0.2 * slant(-0.65));
   {
     const g = lathe([
       [0.0001, -0.21, 0.02], [0.0225, -0.21, 0.02], [0.0225, -0.09, 0.08], [0.0225, -0.03, 0.35], [0.023, -0.008, 0.8], [0.0245, 0.0025, 1],

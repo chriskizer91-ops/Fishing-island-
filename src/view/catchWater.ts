@@ -281,9 +281,11 @@ export class CatchWater {
   hull(p: HullPlan | null, edge = 0): void {
     const h = this.u.uHull.value as THREE.Vector4;
     if (!p) return void h.set(0, 0, 0, 0);
-    h.set(edge + p.beam / 2, p.beam / 2, p.transom, 0.06);
+    h.set(edge + p.beam / 2, p.beam / 2, p.transom, -9);
     (this.u.uHullX.value as THREE.Vector4).set(p.bow + 0.05, p.bowFrom, p.sternFrom, p.stern - 0.05);
   }
+  /** The height below which the sea runs on under the hull (in a trough of the swell its straight sides stand clear). */
+  hullFoot(y: number): void { (this.u.uHull.value as THREE.Vector4).w = y; }
   /** Turn the close-up's soft light to shine from `from` on `at`. */
   light(from: THREE.Vector3, at: THREE.Vector3, strength: number): void {
     this.fill.intensity = strength;
