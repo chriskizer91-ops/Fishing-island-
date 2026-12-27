@@ -87,7 +87,7 @@
 38. **How he holds a fish is taken from photographs of real anglers** (owner, 2026-12-27: "you should get some pictures of people holding fish on the side of the boat as a reference for what the hands should look like and how he's holding them"). Looked at: about 190 openly licensed photographs from Google's Open Images, and how-to guides from fishing magazines and wildlife agencies. The photographs show real people, so they are not kept in the repo. What they show, and what he does now:
     - Held up: one hand behind the gills, the other near the tail, palms pressed up under the belly with only the fingertips curled up the front. From about 0.8 m long, the back hand grips the narrow part just before the tail.
     - Marlin and sailfish alongside: both fists closed on the bill, thumbs toward each other.
-    - Shark: never near its mouth; one hand flat behind its head, the other round the front of its back fin.
+    - Shark: never near its mouth; one hand flat behind its head, the other round the front of its back fin. (No good photograph was found for this one: it is our own idea, for the owner to judge.)
     - Tarpon, grouper, catfish, mahi and the rest: by the lower jaw, the other hand on the nape.
     - Deck gloves (grey knit, orange rubber fingers) for every fish that is a struggle or stays in the water; bare hands for the rest.
     - Lifting: he leans right out with his chest over the side and his arms hanging outside it, until the fish clears the rail. `tools/hold-check.mjs` measures that nothing passes through the wood.
