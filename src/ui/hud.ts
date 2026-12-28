@@ -199,7 +199,7 @@ export class Hud {
     if (this.chosen && !this.actions.idle()) {
       // (with a line out he can look and buy, but not change his bait or leave)
       body.querySelectorAll<HTMLButtonElement>('[data-hook], [data-go], [data-trip], #career, #setOut, #startOver').forEach((b) => { b.disabled = true; });
-      if (this.open !== 'journal') body.querySelector('.head')!.insertAdjacentHTML('afterend', '<p class="note busy">Your line is out. Bring it in to change your bait or move on.</p>');
+      if (this.open !== 'journal') body.querySelector('.head')!.insertAdjacentHTML('afterend', '<p class="note busy">You can change your bait or move on after this cast.</p>');
     }
     const each = (what: string, act: (id: string) => void): void => body.querySelectorAll<HTMLButtonElement>(`[data-${what}]`).forEach((b) => b.addEventListener('click', () => act(b.dataset[what] as string)));
     each('trip', (id) => { this.actions.trip(id); this.closePanel(); });
