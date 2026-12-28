@@ -142,7 +142,7 @@ export function createFloat(): Float {
       place();
     },
     lineEnd(out) {
-      return out.copy(group.position).setY(group.position.y + tilt.position.y);
+      return out.copy(group.position).setY(group.position.y + tilt.position.y * group.scale.y);
     },
   };
 }

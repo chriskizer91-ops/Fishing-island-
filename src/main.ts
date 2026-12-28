@@ -172,7 +172,8 @@ const hud: Hud = new Hud(
         hud.facts(save);
       }
     },
-    close: () => undefined,
+    // (coins may have been spent in the shop: the fish on the card can then no longer be kept)
+    close: () => { if (session.landed && !landing) hud.card(session.landed, save, canKeep(session)); },
     trip: (id) => { if (toFree() && goTrip(session, id as TripId, Math.random)) { hud.chosen = true; arrive(); } },
     free: (f) => { if (toFree() && goFree(session, f, Math.random)) { hud.chosen = true; arrive(); } },
     startOver: () => {
@@ -764,7 +765,7 @@ function castWords(): [string, Tone] {
   const sp = j.fish.fish.species, name = save.trip || save.journal.species[sp] ? short(sp) : 'A new kind of fish', known = tasteKnown(j.fish);
   const on = bait(save.hook).many;
   // (its kind has taken this bait, but this one is too big for it, or too small)
-  if (known && known !== 'no' && j.taste === 'no') return [`${name}. This one looks too ${j.fish.fish.oz > 16 * 5 ? 'big' : 'small'} for ${on}`, 'warn'];
+  if (known && known !== 'no' && j.taste === 'no') return [`${name}. This one looks too ${bait(save.hook).kind === 'live' && j.fish.fish.oz < 60 * 16 ? 'small' : 'big'} for ${on}`, 'warn'];
   if (known === 'no' && j.taste === 'no') return [`${name}. It leaves ${on}`, 'danger'];
   return known && known !== 'no' ? [`${name}. It ${known === 'loves' ? 'loves' : 'takes'} ${on}`, 'safe'] : [`${name}. Try it and see`, 'warn'];
 }
@@ -948,7 +949,7 @@ function frame(dt: number): void {
     }
   } else if (fighting && s.fight) line.set(tip, end, s.fight.tension);
   // the bait: under the float in the air and in the water, until a fish has it
-  if (showFloat) hang.copy(end).y -= s.phase === 'fly' ? 0.25 : 0.55;
+  if (showFloat) (s.phase === 'fly' ? float.lineEnd(hang) : hang.copy(end)).y -= s.phase === 'fly' ? 0.25 : 0.55;
   onHook.show(showFloat ? s.sent : null, showFloat ? hang : null, time, s.phase === 'bite' ? 1 : s.phase === 'fly' ? 0.6 : 0.15);
   netFrame();
   angler.holdRod(!s.net);
