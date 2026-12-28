@@ -25,7 +25,7 @@ import { HOURS, SEAS, trip, type Free, type TripId } from './game/trips';
 import { BAITS, bait, haulText, taste, type BaitId, type Taste } from './game/bait';
 import { createCastNet } from './props/castNet';
 import { OnHook } from './view/onHook';
-import { makePictures } from './view/pictures';
+import { PICTURES } from './view/pictures';
 import { createFloat, createLine } from './props';
 import { catchBoat, type CatchBoat } from './props/catchBoats';
 import { FLOOR, WATERLINE } from './props/catchBoats/hull';
@@ -197,7 +197,8 @@ const hud: Hud = new Hud(
     },
     buyBait: (id) => { if (buyBait(save, id as BaitId)) { sounds.click(); storeSave(save); hud.facts(save); } },
     keep: () => keepIt(),
-    picture: (key) => pictures.get(key),
+    picture: (key) => PICTURES[key],
+    idle: () => ['aim', 'card', 'lost'].includes(session.phase) && !session.net,
   },
   (species) => hasModel(species as Parameters<typeof hasModel>[0]),
 );
@@ -224,8 +225,6 @@ function keepIt(): void {
   hud.card(session.landed, save, false);
   hud.facts(save);
 }
-/** Little pictures of the rods, the boats and the baits, for the panels (made in the background, one at a time). */
-const pictures = new Map<string, string>();
 
 // what the fish hold near at this spot: rocks, weed beds, reef, sunken wood, floating weed
 const structures: { view: StructureView; x: number; z: number }[] = [];
@@ -471,7 +470,8 @@ function netFrame(): void {
   const x = sx(n.x), z = sz(n.y), out = Math.min(1, n.t / NET.lands), back = Math.max(0, (n.t - NET.lands - 0.9) / (NET.back - NET.lands - 0.9));
   const wy = world.waterHeight(x, z), from = tmp.copy(angler.group.position).setY(angler.group.position.y + 1.5 * ANGLER_SIZE);
   net.group.position.set(from.x + (x - from.x) * out, from.y + (wy - from.y) * out * out + Math.sin(Math.PI * out) * 1.1, from.z + (z - from.z) * out);
-  if (back > 0) net.group.position.lerp(from.setY(wy - 0.1), back * back * 0.8);
+  // (drawn up out of the water as it comes back, and gone before it is over the boat or the sand)
+  if (back > 0) net.group.position.lerp(from.setY(wy + 3.2 * ANGLER_SIZE), back * back * 0.55);
   net.group.scale.setScalar(ANGLER_SIZE);
   // (the leads fly ahead and the middle trails behind, until it lies flat on the water)
   net.group.rotation.set(out < 1 ? 0.9 - 0.55 * out : 0.35 * Math.max(0, 1 - (n.t - NET.lands) / 0.15), out * 0.9, 0);
@@ -499,7 +499,7 @@ setTimeout(() => {
   loadFisherman(bytes.buffer).then((m) => {
     stage.setMan(m);
     angler.setMan(m);
-    setTimeout(() => { unpacked = true; warmLanding(); void makePictures(pictures, () => !!landing || session.phase === 'fight', () => hud.facts(save), makeReady); }, 600);
+    setTimeout(() => { unpacked = true; warmLanding(); void makeReady(); }, 600);
   }).catch((e) => console.error('the fisherman did not load', e));
 }, 250);
 interface Landing { landed: Landed; obj: THREE.Group }

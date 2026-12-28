@@ -27,7 +27,9 @@ export interface PanelActions { trip: (id: string) => void; travel: (id: string)
   /** Free play with these choices. */
   free: (f: Free) => void;
   setBait: (id: string) => void; buyBait: (id: string) => void; keep: () => void;
-  /** A picture of a rod, a boat or a bait ("rod:cane"), if there is one yet. */
+  /** Whether he is between casts, so that he can change his bait or move on. */
+  idle: () => boolean;
+  /** A picture of a rod, a boat or a bait ("rod:cane"), if there is one. */
   picture: (key: string) => string | undefined }
 
 function goalRows(g: ReturnType<typeof goals>): string {
@@ -194,6 +196,11 @@ export class Hud {
     body.innerHTML = this.open === 'places' ? this.places(save) : this.open === 'free' ? this.freePlay(save) : this.open === 'shop' ? this.shop(save) : this.open === 'bait' ? this.baitBox(save) : head('Journal') + journalRows(save, this.isModelled);
     body.parentElement!.scrollTop = same ? at : 0;
     document.getElementById('closePanel')?.addEventListener('click', () => this.closePanel());
+    if (this.chosen && !this.actions.idle()) {
+      // (with a line out he can look and buy, but not change his bait or leave)
+      body.querySelectorAll<HTMLButtonElement>('[data-hook], [data-go], [data-trip], #career, #setOut, #startOver').forEach((b) => { b.disabled = true; });
+      if (this.open !== 'journal') body.querySelector('.head')!.insertAdjacentHTML('afterend', '<p class="note busy">Your line is out. Bring it in to change your bait or move on.</p>');
+    }
     const each = (what: string, act: (id: string) => void): void => body.querySelectorAll<HTMLButtonElement>(`[data-${what}]`).forEach((b) => b.addEventListener('click', () => act(b.dataset[what] as string)));
     each('trip', (id) => { this.actions.trip(id); this.closePanel(); });
     each('go', (id) => { this.actions.travel(id); this.closePanel(); });

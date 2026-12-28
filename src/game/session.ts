@@ -577,7 +577,8 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
     }
     if (s.phase === 'aim') input = NO_INPUT; // (his hands are full)
   } else if (input.net && s.phase === 'aim' && s.netWait <= 0 && !isOpen(s.save)) {
-    s.net = { t: 0, x: Math.sin(s.aim) * NET.out, y: Math.cos(s.aim) * NET.out, haul: netHaul(place(s.save.place).net, rng) };
+    const a = clamp(s.aim, -0.6, 0.6); // (further round it would land on the sand, or behind the cabin)
+    s.net = { t: 0, x: Math.sin(a) * NET.out, y: Math.cos(a) * NET.out, haul: netHaul(place(s.save.place).net, rng) };
     s.netWait = NET.wait;
     events.push('net');
     input = NO_INPUT;
