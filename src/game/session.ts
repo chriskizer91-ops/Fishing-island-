@@ -128,6 +128,8 @@ export interface Input {
    * and flick of a pointer, which sets its own power by how far the rod was drawn back.
    */
   cast?: { power: number; aim: number } | null;
+  /** Leaning back in the harness (only the fighting chair has one). */
+  lean?: boolean;
   /** Throw chum here (only between casts, and only when `chumWait` has run out). */
   chum?: { x: number; y: number } | null;
 }
@@ -486,7 +488,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       if (input.reelTo !== null) s.reel = input.reelTo;
       s.reel = clamp(s.reel + input.reelTurn * 1.8 * dt, 0, 1);
       const was = f.mood;
-      fightStep(f, dt, s.reel, rng);
+      fightStep(f, dt, s.reel, rng, !!input.lean);
       if (f.mood === 'run' && was !== 'run') events.push('run');
       if (f.result === 'landed') {
         const before = boatNow(s.save);

@@ -22,15 +22,34 @@ export interface Rod {
   underOz: number;
   /** What the step of the weight ladder is called. */
   step: string;
+  feel: RodFeel;
 }
+
+/** How a rod plays (the owner, 2026-12-28: a better rod is better to look at and better in the hand). */
+export interface RodFeel {
+  /** What is new about it, in a few words for the player. */
+  gives: string;
+  /** How fast it brings line in, how fast strain builds against a running fish, and how much of the jolt at the start of a run gets through (1 = the light rod). */
+  haul: number;
+  drag: number;
+  jolt: number;
+  /** Metres of line it holds over the light rod's. */
+  spool: number;
+  /** A two-speed reel: wound slowly while the fish rests, it winches, tiring the fish more for less strain. */
+  lowGear: boolean;
+  /** A harness: he can lean back and hold a run for a few seconds, then has to get his breath back. */
+  harness: boolean;
+}
+/** The reel is in low gear up to here on the slider. */
+export const LOW_GEAR = 0.55;
 
 /** The five rods, in the order you earn them. */
 export const RODS: Rod[] = [
-  { id: 'cane', name: 'Cane pole', underOz: 1 * OZ, step: 'Ounces' },
-  { id: 'light', name: 'Light rod', underOz: 10 * OZ, step: 'Single pounds' },
-  { id: 'boat', name: 'Boat rod', underOz: 100 * OZ, step: 'Tens' },
-  { id: 'biggame', name: 'Big-game rod', underOz: 1000 * OZ, step: 'Hundreds' },
-  { id: 'chair', name: 'Fighting chair', underOz: Infinity, step: 'Monsters' },
+  { id: 'cane', name: 'Cane pole', underOz: 1 * OZ, step: 'Ounces', feel: { gives: 'A pole and a line', haul: 0.85, drag: 1, jolt: 1, spool: 0, lowGear: false, harness: false } },
+  { id: 'light', name: 'Light rod', underOz: 10 * OZ, step: 'Single pounds', feel: { gives: 'A reel, to give and take line', haul: 1, drag: 1, jolt: 1, spool: 0, lowGear: false, harness: false } },
+  { id: 'boat', name: 'Boat rod', underOz: 100 * OZ, step: 'Tens', feel: { gives: 'A smooth drag that softens a run', haul: 1.05, drag: 0.88, jolt: 0.6, spool: 8, lowGear: false, harness: false } },
+  { id: 'biggame', name: 'Big-game rod', underOz: 1000 * OZ, step: 'Hundreds', feel: { gives: 'Low gear: wind slowly to winch it in', haul: 1.1, drag: 0.84, jolt: 0.6, spool: 16, lowGear: true, harness: false } },
+  { id: 'chair', name: 'Fighting chair', underOz: Infinity, step: 'Monsters', feel: { gives: 'A harness: lean back to hold a run', haul: 1.1, drag: 0.84, jolt: 0.6, spool: 26, lowGear: true, harness: true } },
 ];
 
 const ROD = new Map(RODS.map((r) => [r.id, r]));

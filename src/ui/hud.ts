@@ -7,7 +7,8 @@ import { CLASS_LABEL, OZ, ROSTER, formatWeight, type Journal } from '../game/cat
 import { ROD_PRICE, nextRod } from '../game/money';
 import { PLACES, place } from '../game/places';
 import { boatNow, canGo, lostText, type Landed, type Lost, type Save } from '../game/session';
-import { BOATS, RODS, rod, type BoatId } from '../game/tackle';
+import type { Fight } from '../game/fight';
+import { BOATS, LOW_GEAR, RODS, rod, type BoatId } from '../game/tackle';
 import { TRIPS, trip, tripSizes } from '../game/trips';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -62,6 +63,21 @@ export class Hud {
     $('thumb').style.left = pct + '%';
     this.slider.setAttribute('aria-valuenow', String(pct));
     this.slider.setAttribute('aria-disabled', String(!enabled));
+  }
+  readonly leanButton = $<HTMLButtonElement>('lean');
+  /** What this rod can do in a fight: a two-speed reel marks its slow end, a harness has a button to lean back with. */
+  tackle(f: Fight | null, reel: number): void {
+    const feel = f ? rod(f.rod).feel : null;
+    this.slider.classList.toggle('two', !!feel?.lowGear);
+    $('low').style.width = LOW_GEAR * 100 + '%';
+    const gear = feel?.lowGear && reel > 0.03 && reel <= LOW_GEAR ? 'Low gear: winching' : 'Reel speed';
+    if ($('gear').textContent !== gear) $('gear').textContent = gear;
+    const b = this.leanButton;
+    b.classList.toggle('off', !feel?.harness);
+    if (!f || !feel?.harness) return;
+    b.classList.toggle('now', f.braced);
+    b.classList.toggle('spent', !f.braced && f.breath < 0.25);
+    (b.firstElementChild as HTMLElement).style.transform = 'scaleY(' + f.breath.toFixed(2) + ')';
   }
   readonly chumButton = $<HTMLButtonElement>('chum');
   /** The chum button: shown between casts, counting down until more can be thrown. */
@@ -128,7 +144,7 @@ export class Hud {
       for (const t of TRIPS) {
         const here = save.trip === t.id;
         const heaviest = Math.max(...t.fish.filter((f) => this.isModelled(f)).flatMap((f) => tripSizes(t, f as never).map((z) => z.hi)));
-        const sub = rod(t.rod).name + ' · ' + names(t.fish) + ' · ' + formatWeight(t.fromOz) + ' to ' + formatWeight(heaviest > OZ ? Math.ceil(heaviest / OZ) * OZ : heaviest);
+        const sub = rod(t.rod).name + ' (' + rod(t.rod).feel.gives.toLowerCase() + ') · ' + names(t.fish) + ' · ' + formatWeight(t.fromOz) + ' to ' + formatWeight(heaviest > OZ ? Math.ceil(heaviest / OZ) * OZ : heaviest);
         html += '<div class="rowi"><div><b>' + esc(t.name) + '</b><small>' + esc(sub) + '</small></div>' +
           '<button class="go" type="button" data-trip="' + t.id + '"' + (here ? ' disabled' : '') + '>' + (here ? 'You are here' : 'Fish here') + '</button></div>';
       }
@@ -140,7 +156,7 @@ export class Hud {
         const lands = r.underOz === Infinity ? 'Lands anything' : 'Lands fish under ' + formatWeight(r.underOz);
         const isNext = i === have + 1;
         const btn = i <= have ? '<span class="tag">' + (i === have ? 'In your hands' : 'Outgrown') + '</span>' : isNext ? '<button class="go" type="button" id="buyRod"' + (save.money >= ROD_PRICE[r.id] ? '' : ' disabled') + '>Buy for ' + ROD_PRICE[r.id].toLocaleString('en-US') + '</button>' : '<span class="tag">' + ROD_PRICE[r.id].toLocaleString('en-US') + ' coins</span>';
-        html += '<div class="rowi' + (i > have + 1 ? ' dim' : '') + '"><div><b>' + esc(r.name) + '</b><small>' + esc(lands) + '</small></div>' + btn + '</div>';
+        html += '<div class="rowi' + (i > have + 1 ? ' dim' : '') + '"><div><b>' + esc(r.name) + '</b><small>' + esc(lands + '. ' + r.feel.gives + '.') + '</small></div>' + btn + '</div>';
       });
       html += '</div><p class="note">You have ' + esc(coins(save.money)) + '.</p>';
     } else {

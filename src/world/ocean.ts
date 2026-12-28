@@ -211,8 +211,9 @@ uniform vec3 uSunDir, uSunColor, uDeep, uShallow, uFogColor, uAbsorb, uBankColor
 uniform vec4 uBank; // kind (0 none, 1 ring, 2 both sides), distance, tree height, unused
 uniform sampler2D tDetail, tScene, tDepth;
 uniform samplerCube tSky;
-// The landing's close-up water (view/catchWater.ts): rings, foam, a bulge and a shadow, all off while uFx is 0.
-uniform float uFx;
+// What breaks the surface (view/catchWater.ts): rings, foam, a bulge and a shadow. uFx is 1 in the landing, close up;
+// 0.4 while fishing, seen from further off (rings and foam only, drawn uFxK times as large); 0 = none.
+uniform float uFx, uFxK;
 uniform vec4 uRings[RINGS]; // x, z, age (s), size
 uniform vec4 uFoams[FOAMS]; // x, z, age (s), size
 uniform vec4 uDome; // x, z, radius, height
@@ -245,7 +246,7 @@ vec2 ringSlopes(vec2 p) {
   for (int i = 0; i < RINGS; i++) {
     vec4 r = uRings[i];
     if (r.w <= 0.0) continue;
-    vec2 d = p - r.xy;
+    vec2 d = (p - r.xy) / uFxK;
     float dl = length(d);
     float front = r.z * (0.32 + 0.34 * r.w);
     float w = 0.05 + 0.1 * r.w + 0.12 * r.z;
@@ -275,7 +276,7 @@ float foamAt(vec2 p) {
   for (int i = 0; i < FOAMS; i++) {
     vec4 q = uFoams[i];
     if (q.w <= 0.0) continue;
-    vec2 d = p - q.xy;
+    vec2 d = (p - q.xy) / uFxK;
     float R = q.w * (0.45 + 0.75 * (1.0 - exp(-q.z * 1.8)));
     float dl = length(d);
     if (dl > R * 1.5) continue;
@@ -362,7 +363,7 @@ void main() {
   if (uOpenSwell > 0.0) slope += openSlopes(vWorld.xz, uTime) * uOpenSwell;
   vec2 ringG = vec2(0.0);
   float froth = 0.0;
-  if (uFx > 0.5) {
+  if (uFx > 0.0) {
     ringG = ringSlopes(vWorld.xz);
     slope += ringG;
     froth = foamAt(vWorld.xz);
@@ -448,7 +449,7 @@ void main() {
     under *= 1.0 - uShade.w * (1.0 - smoothstep(0.2, 1.0, length(e)));
   }
 
-  if (uFx > 0.5) {
+  if (uFx > 0.0) {
     // rings show as bands of light and shade bent into the water, and a little sky on their slopes
     float rl = length(ringG);
     under *= 1.0 + clamp(dot(ringG, normalize(uSunDir.xz + vec2(1.0e-4))) * 2.5, -0.22, 0.3);
@@ -594,6 +595,7 @@ export class Ocean {
       tFloor: { value: this.noFloor },
       uFloorRect: { value: new THREE.Vector4(0, 0, 1, 1) },
       uFx: { value: 0 },
+      uFxK: { value: 1 },
       uRings: { value: Array.from({ length: CLOSE_RINGS }, () => new THREE.Vector4()) },
       uFoams: { value: Array.from({ length: CLOSE_FOAMS }, () => new THREE.Vector4()) },
       uDome: { value: new THREE.Vector4(0, 0, 1, 0) },

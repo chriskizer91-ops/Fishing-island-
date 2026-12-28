@@ -1,7 +1,7 @@
 // Photographs the fishing itself, from behind him, at chosen moments, without playing a whole catch:
 //   npm run build && node tools/view-look.mjs beach|rowboat|sailboat|yacht [moments...] [--page=file.html] [--size=1200x700] [--tag=-x]
 // moments (all of them if none is given): aim, draw (the rod drawn back), throw (half way through the cast), wait,
-//   fight (a fish on, a light strain), strain (a hard run), near (the fish close in), side (the fish far to one side), leap
+//   fight (a fish on, a light strain), strain (a hard run), near (the fish close in), side (the fish far to one side), leap, lean (back in the harness), splash
 // Saves lab/output/view-<spot>-<moment>.jpg and says how long one frame of the game's own work takes.
 import { chromium } from 'playwright-core';
 import { dirname, join, resolve } from 'node:path';
@@ -25,11 +25,11 @@ for (const m of moments) {
     const g = window.__game, s = g.session, w = s.swimmers[0];
     // (the big hidden pictures are only drawn for the last frame)
     const run = (n, dt = 0.05) => { const r = g.world.render; g.world.render = () => {}; for (let i = 0; i < n; i++) g.frame(dt); g.world.render = r; g.frame(0.001); };
-    const fight = (x, y, tension, mood) => {
+    const fight = (x, y, tension, mood, lean = false) => {
       Object.assign(w, { mode: 'hooked', x, y });
       s.target = w; s.phase = 'fight'; s.reel = tension > 0.7 ? 0.1 : 0.7; s.aim = Math.atan2(x, y);
       for (let i = 0; i < 14; i++) {
-        s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.6, dist: Math.hypot(x, y), dist0: 40, maxDist: 90, tension, stamina: 0.6, mood, moodT: 60, side: 1, sideT: 60, time: 3, landable: true, result: '', bolted: 3 };
+        s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.6, dist: Math.hypot(x, y), dist0: 40, maxDist: 90, tension, stamina: 0.6, mood, moodT: 60, side: 1, sideT: 60, time: 3, landable: true, result: '', bolted: 3, tough: 2, breath: 0.6, braced: lean };
         w.x = x; w.y = y;
         run(1, 0.12);
       }
@@ -43,6 +43,8 @@ for (const m of moments) {
     else if (m === 'strain') fight(-6, 38, 0.86, 'run');
     else if (m === 'near') fight(2, 9, 0.4, 'rest');
     else if (m === 'side') fight(26, 24, 0.55, 'rest');
+    else if (m === 'lean') { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); fight(-3, 36, 0.8, 'run', true); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' })); }
+    else if (m === 'splash') { fight(4, 24, 0.5, 'rest'); g.stage.water.splash(1.5, -5.5, 2.2); run(6, 0.05); }
     else if (m === 'leap') { fight(3, 26, 0.6, 'run'); const v = g.swimmers; v.leap(w.fish.id); for (let i = 0; i < 9; i++) run(1, 0.12); }
   }, m);
   await p.screenshot({ path: join(root, 'lab/output', `view-${spot}-${m}${tag}.jpg`), type: 'jpeg', quality: 87, timeout: 120000 });

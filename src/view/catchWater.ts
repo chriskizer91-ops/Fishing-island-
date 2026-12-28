@@ -1,14 +1,15 @@
 /**
- * The water close up, for the landing only: rings that run out across the
- * surface and bend the light, white water that tears into lace and bubbles and
- * melts away, the surface bulging as the fish comes up through it, its shade
- * on the water, and spray: fine drops of many sizes, drawn as streaks along
- * the way they fly, a crown thrown up as it comes out, and drips running off
- * it while it is held, each leaving a small ring where it lands.
+ * What breaks the surface: rings that run out across the water and bend the
+ * light, white water that tears into lace and bubbles and melts away, and
+ * spray: fine drops of many sizes, drawn as streaks along the way they fly.
+ * It is used at two distances. While he fishes, seen from behind him, it is
+ * the splash of the float, a fish running or leaping. In the landing, close
+ * up, there is more: the surface bulging as the fish comes up through it, its
+ * shade on the water, a crown thrown up as it comes out, and drips running
+ * off it while it is held, each leaving a small ring where it lands.
  *
  * The rings, foam, bulge and shade are worked out in the water's own drawing
- * program (`world/ocean.ts`, the uFx uniforms), so they cost nothing while
- * there is no landing. The spray is one extra draw.
+ * program (`world/ocean.ts`, the uFx uniforms). The spray is one extra draw.
  */
 import * as THREE from 'three';
 import type { HullPlan } from '../props/catchBoats/hull';
@@ -89,6 +90,8 @@ export class CatchWater {
   private readonly fill: THREE.DirectionalLight;
   private exposure = 1;
   on = false;
+  /** Seen from further off, everything is drawn this many times as large, or it would be lost. */
+  private grain = 1;
 
   constructor(private readonly scene: THREE.Scene, private readonly renderer: THREE.WebGLRenderer, private readonly waterHeight: (x: number, z: number) => number) {
     const water = scene.getObjectByName('water') as THREE.Mesh;
@@ -112,7 +115,6 @@ export class CatchWater {
     this.drops.name = 'catch:spray';
     this.drops.frustumCulled = false;
     this.drops.renderOrder = 5;
-    this.drops.visible = false;
     // (kept out of the water's under-the-surface picture, or it would show again, bent, under the surface)
     this.drops.onBeforeRender = (r, _s, cam) => {
       this.dropMat.uniforms.uHide.value = r.getRenderTarget() ? 1 : 0;
@@ -125,14 +127,17 @@ export class CatchWater {
     this.fill = new THREE.DirectionalLight(0xdbe9f2, 0);
     this.fill.name = 'catch:fill';
     scene.add(this.drops, this.fill, this.fill.target);
+    this.far();
   }
 
   /** The landing starts: the water's close-up effects on, and the light for the close-up. */
   begin(eye: THREE.Vector3): void {
     if (this.on) return;
+    this.clear();
     this.on = true;
     this.u.uFx.value = 1;
-    this.drops.visible = true;
+    this.u.uFxK.value = 1;
+    this.grain = 1;
     this.exposure = this.renderer.toneMappingExposure;
     this.fill.intensity = 0.55;
     this.fill.position.set(eye.x - 1.5, eye.y + 2.5, eye.z + 6);
@@ -143,16 +148,34 @@ export class CatchWater {
   end(): void {
     if (!this.on) return;
     this.on = false;
-    this.u.uFx.value = 0;
-    this.rings.length = this.foams.length = 0;
-    this.live = 0;
-    this.geo.instanceCount = 0;
-    this.drops.visible = false;
+    this.clear();
     this.renderer.toneMappingExposure = this.exposure;
     this.fill.intensity = 0;
     (this.u.uDome.value as THREE.Vector4).set(0, 0, 1, 0);
     (this.u.uShade.value as THREE.Vector4).set(0, 0, 0, 0);
+    this.far();
+  }
+  /** As it is seen from behind him while he fishes. */
+  private far(): void {
+    this.u.uFx.value = 0.4;
+    this.u.uFxK.value = this.grain = 2.4;
+  }
+  private clear(): void {
+    this.rings.length = this.foams.length = 0;
+    this.live = 0;
+    this.geo.instanceCount = 0;
     this.push();
+  }
+
+  /** Something breaking the surface while he fishes: 0.2 a fish turning just under it, 1 a strong tail, 2 and up a big fish falling back in. */
+  splash(x: number, z: number, size: number): void {
+    const y = this.waterHeight(x, z);
+    this.addRing(x, z, Math.min(2.4, 0.25 + size));
+    if (size > 0.8) this.addRing(x + 0.3 * size, z - 0.2 * size, 0.6 * size);
+    if (size > 0.4) {
+      this.addFoam(x, z, 0.12 + size * 0.26);
+      this.spray(x, y, z, Math.round(26 + 70 * Math.min(2.5, size)), 0.75 + 0.5 * size, 0.14 + 0.25 * size);
+    }
   }
 
   /** A ring spreading from (x, z); size 1 is a fish's tail slapping the surface, 0.15 a drop. */
@@ -198,7 +221,7 @@ export class CatchWater {
     const k = this.live++;
     this.px[k] = x; this.py[k] = y; this.pz[k] = z;
     this.vx[k] = vx; this.vy[k] = vy; this.vz[k] = vz;
-    this.pr[k] = r; this.pb[k] = bright; this.ring[k] = ring ? 1 : 0;
+    this.pr[k] = r * this.grain; this.pb[k] = bright; this.ring[k] = ring ? 1 : 0;
   }
 
   /** Spray thrown up from (x, y, z): `n` drops, mostly fine, a few big; `power` about 1 for a strong tail slap. */
@@ -240,7 +263,6 @@ export class CatchWater {
 
   /** Per frame. */
   update(dt: number): void {
-    if (!this.on) return;
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].age += dt) > RING_LIFE) this.rings.splice(i, 1);
     for (let i = this.foams.length - 1; i >= 0; i--) if ((this.foams[i].age += dt) > FOAM_LIFE) this.foams.splice(i, 1);
     // the drops fly, slowed a little by the air, and go when they reach the water
@@ -255,7 +277,7 @@ export class CatchWater {
       this.py[k] += this.vy[k] * dt;
       this.pz[k] += this.vz[k] * dt;
       if (this.vy[k] < 0 && this.py[k] < this.waterHeight(this.px[k], this.pz[k])) {
-        if (this.ring[k]) this.addRing(this.px[k], this.pz[k], 0.12 + this.pr[k] * 40);
+        if (this.ring[k]) this.addRing(this.px[k], this.pz[k], 0.12 + (this.pr[k] / this.grain) * 40);
         continue;
       }
       // (keep it: packed down over the gone ones)

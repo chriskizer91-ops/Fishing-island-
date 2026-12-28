@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fishing Island</title>
-<meta name="claude:search" content="Fishing Island, a demo of a 3D fishing game. Pick a spot (the beach, a row boat, a sailboat or a yacht), cast to a fish you can see in the water from above, strike when it bites and reel it in with a slider without snapping the line. The catch is seen through the angler's own eyes, his gloved hand taking the fish by the jaw over clear water. A card then shows the fish swimming in 3D, its weight and what it sold for.">
+<meta name="claude:search" content="Fishing Island, a demo of a 3D fishing game. Pick a spot (the beach, a row boat, a sailboat or a yacht), cast to a fish you can see in the water, strike when it bites and reel it in with a slider without snapping the line. The catch is seen through the angler's own eyes, his gloved hand taking the fish by the jaw over clear water. A card then shows the fish swimming in 3D, its weight and what it sold for.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
@@ -66,7 +66,15 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #act.down { background: #ffb37a; }
 #chum { font: 700 16px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); background: var(--panel-solid); border: 2px solid var(--sea); border-radius: 10px; min-height: 62px; width: 92px; padding: 0 6px; cursor: pointer; pointer-events: auto; touch-action: none; }
 #chum[disabled] { opacity: 0.55; cursor: default; }
-#chum.off { display: none; }
+#chum.off, #lean.off { display: none; }
+#lean { position: relative; overflow: hidden; font: 700 18px var(--display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text); background: var(--panel-solid); border: 2px solid var(--warn); border-radius: 10px; min-height: 62px; width: 112px; cursor: pointer; touch-action: none; }
+/* how much breath he has left to lean with */
+#lean i { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: var(--warn); opacity: 0.32; transform-origin: 50% 100%; }
+#lean.now { background: var(--warn); color: #2b1d00; }
+#lean.spent { border-color: var(--muted); color: var(--muted); }
+/* the slow end of a two-speed reel */
+#low { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 17px 0 0 17px; border-right: 2px dashed var(--sand); opacity: 0.75; display: none; }
+#slider.two #low { display: block; }
 .sheet { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(4, 26, 40, 0.35); }
 .sheet.on { display: flex; }
 .card { background: var(--panel-solid); border: 1px solid var(--panel-2); border-radius: 14px; width: min(560px, 100%); max-height: 100%; overflow: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); }
@@ -116,10 +124,11 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 </div>
 <div class="hud" id="bottom">
   <div class="reel">
-    <div id="slider" role="slider" tabindex="0" aria-label="Reel speed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"><div id="fill"></div><div id="thumb"></div></div>
-    <div class="ends"><span>Stop</span><b>Reel speed</b><span>Fast</span></div>
+    <div id="slider" role="slider" tabindex="0" aria-label="Reel speed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"><div id="fill"></div><div id="low"></div><div id="thumb"></div></div>
+    <div class="ends"><span>Stop</span><b id="gear">Reel speed</b><span>Fast</span></div>
   </div>
   <button id="chum" type="button" title="Throw chum on the water to draw fish in (key C)">Chum</button>
+  <button id="lean" class="off" type="button" title="Hold to lean back in the harness while it runs (Shift)"><i></i><span>Lean back</span></button>
   <button id="act" type="button">Hold to cast</button>
 </div>
 <div class="sheet" id="cardSheet"><div class="card"><canvas id="cardFish"></canvas><div class="pad" id="cardBody"></div></div></div>

@@ -21,6 +21,8 @@ export interface LiveAngler extends Angler {
   lend(away: boolean): void;
   /** How fast the reel is being wound (0..1). */
   setReel(speed: number): void;
+  /** Leaning back in the harness, all his weight on the rod. */
+  setBrace(on: boolean): void;
   /** Where he is looking, in world space. */
   setLook(at: THREE.Vector3): void;
 }
@@ -71,7 +73,7 @@ export function createLiveAngler(home: THREE.Object3D): LiveAngler {
   let man: Fisherman | null = null;
   let away = false;
   let pose: Pose = 'idle';
-  let amount = 0, aim = 0, aimNow = 0, strain = 0, strainNow = 0, reel = 0, wind = 0, t = 0;
+  let amount = 0, aim = 0, aimNow = 0, strain = 0, strainNow = 0, reel = 0, wind = 0, t = 0, brace = 0, braceNow = 0;
   let hasToward = false, hasLook = false;
   const toward = V(), look = V(), lookNow = V(0, 0.6, 6);
   const want: Stance = { ...IDLE }, now: Stance = { ...IDLE };
@@ -101,6 +103,10 @@ export function createLiveAngler(home: THREE.Object3D): LiveAngler {
       want.hips += 0.09 * strain;
       want.gz -= 0.06 * strain;
       want.gy += 0.03 * pump;
+      want.lean -= 0.24 * braceNow;
+      want.sink += 0.1 * braceNow;
+      want.hips += 0.12 * braceNow;
+      want.el += 12 * DEG * braceNow;
     }
   }
 
@@ -222,6 +228,7 @@ export function createLiveAngler(home: THREE.Object3D): LiveAngler {
       if (pose === 'fight') target();
     },
     setReel(speed) { reel = speed; },
+    setBrace(on) { brace = on ? 1 : 0; },
     setLook(at) { look.copy(at); hasLook = true; },
     tip(out) {
       rod.group.updateWorldMatrix(true, false);
@@ -233,6 +240,7 @@ export function createLiveAngler(home: THREE.Object3D): LiveAngler {
       // glide toward the pose asked for: briskly, and nearly at once during the throw itself
       const k = 1 - Math.exp(-(pose === 'cast' ? 45 : pose === 'charge' ? 16 : 7) * dt);
       for (const n of KEYS) now[n] += (want[n] - now[n]) * k;
+      braceNow += (brace - braceNow) * (1 - Math.exp(-6 * dt));
       strainNow += (strain - strainNow) * (1 - Math.exp(-14 * dt));
       aimNow += (aim - aimNow) * (1 - Math.exp(-10 * dt));
       turn.rotation.y = -aimNow;

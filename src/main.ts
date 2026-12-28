@@ -17,6 +17,7 @@ import { paintStep } from './fish/kit';
 import { place } from './game/places';
 import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
 import { painted } from './props/closeup';
+import { rod as rodOf } from './game/tackle';
 import { trip, type TripId } from './game/trips';
 import { createFloat, createLine } from './props';
 import { catchBoat, type CatchBoat } from './props/catchBoats';
@@ -101,34 +102,7 @@ const aimGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: AIM
 const aimLine = new THREE.Line(aimGeo, new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, dashSize: 0.35, gapSize: 0.5, depthWrite: false }));
 aimLine.frustumCulled = false;
 aimLine.renderOrder = 9;
-// splashes: rings that spread and fade, and patches of white foam
-interface Splash { mesh: THREE.Mesh; age: number; life: number; from: number; to: number; alpha: number }
-const splashes: Splash[] = [];
-const splashGeo = new THREE.RingGeometry(0.82, 1, 32);
-const foamGeo = new THREE.CircleGeometry(1, 9);
 world.scene.add(ring, aimLine);
-function onSurface(geo: THREE.BufferGeometry, x: number, z: number, alpha: number, size: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: alpha, depthWrite: false, side: THREE.DoubleSide }));
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(x, world.waterHeight(x, z) + 0.03, z);
-  mesh.scale.setScalar(size); // (its size from the first frame it is drawn)
-  world.scene.add(mesh);
-  return mesh;
-}
-function splash(x: number, z: number, size = 1): void {
-  splashes.push({ mesh: onSurface(splashGeo, x, z, 0.8, 0.3 * size), age: 0, life: 1.1, from: 0.3 * size, to: 2.5 * size, alpha: 0.8 });
-}
-/** A patch of white water that melts away. */
-function foam(x: number, z: number, size: number): void {
-  // (a few small blobs, not one disc)
-  for (let i = 0; i < 2; i++) {
-    const a = Math.random() * 6.28, d = Math.random() * size * 0.7, r = size * (0.14 + Math.random() * 0.2);
-    const mesh = onSurface(foamGeo, x + Math.cos(a) * d, z + Math.sin(a) * d, 0.5, 0.5 * r);
-    mesh.rotation.z = Math.random() * 6.28;
-    splashes.push({ mesh, age: 0, life: 0.4 + Math.random() * 0.35, from: 0.5 * r, to: 1.4 * r, alpha: 0.5 });
-  }
-}
-
 // a green ring on the water over the fish a cast would bring (from above the fish themselves are plain to see)
 const markGeo = new THREE.RingGeometry(0.9, 1, 36);
 const markPool: THREE.Mesh[] = [];
@@ -232,6 +206,8 @@ function arrive(): void {
 // ---------------------------------------------------------------------------
 const keys = { left: false, right: false };
 let held = false, pressed = false, released = false;
+/** Leaning back in the harness, for as long as its button (or Shift) is held. */
+let leaning = false;
 let aimTo: number | null = null, reelTo: number | null = null;
 const ray = new THREE.Raycaster();
 const water = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -332,7 +308,11 @@ for (const id of ['cardSheet', 'lostSheet']) {
   el.addEventListener('pointerdown', () => down());
   for (const t of ENDS) el.addEventListener(t, up);
 }
+hud.leanButton.addEventListener('pointerdown', (e) => { capture(hud.leanButton, e); leaning = true; });
+for (const t of ENDS) hud.leanButton.addEventListener(t, () => { leaning = false; });
+hud.leanButton.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
+  if (e.key === 'Shift') leaning = true;
   if (hud.busy) { if (e.code === 'Escape') hud.closePanel(); return; }
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) { if (session.phase === 'fight' && !landing) reelTo = 0; else down(); } }
   else if (e.code === 'KeyC') chumNow = true;
@@ -342,6 +322,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); if (session.phase === 'fight') reelTo = 0; }
 });
 addEventListener('keyup', (e) => {
+  if (e.key === 'Shift') leaning = false;
   if (e.code === 'Space' || e.code === 'Enter') up();
   else if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
@@ -355,7 +336,7 @@ soundBtn.addEventListener('click', () => {
   soundBtn.setAttribute('aria-pressed', String(sounds.enabled));
   sounds.click();
 });
-addEventListener('blur', () => { up(); released = false; pull = null; keys.left = keys.right = false; });
+addEventListener('blur', () => { up(); released = false; pull = null; keys.left = keys.right = leaning = false; });
 
 // ---------------------------------------------------------------------------
 // Chum: a handful thrown on the water along the aim line. It draws the fish near it in and up to the surface.
@@ -574,42 +555,28 @@ shade.visible = false;
 world.scene.add(shade);
 float.group.scale.setScalar(1.3);
 
-// The fight, felt: a leap is watched in slow motion, a run jolts the view, and the line cuts a V in the water.
+// The fight, felt: a leap is watched in slow motion, a run jolts the view, and a fish at the surface throws up white water.
 let slow = 1, shake = 0;
-const wakeGeo = new THREE.BufferGeometry();
-{
-  const arm = 0.36, thin = 0.27;
-  wakeGeo.setAttribute('position', new THREE.Float32BufferAttribute([
-    0, 0, 0, Math.cos(arm), 0, Math.sin(arm), Math.cos(thin), 0, Math.sin(thin),
-    0, 0, 0, Math.cos(thin), 0, -Math.sin(thin), Math.cos(arm), 0, -Math.sin(arm),
-  ], 3));
-}
-const wake = new THREE.Mesh(wakeGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-wake.renderOrder = 6;
-wake.visible = false;
-world.scene.add(wake);
 const wakeAt = new THREE.Vector3(), wakeVel = new THREE.Vector3();
 let wakeLive = false, wakeNext = 0;
-function wakeFrame(on: boolean, at: THREE.Vector3, dt: number): void {
-  if (!on || dt <= 0) { wakeLive = false; wake.visible = false; return; }
+/** White water and spray where a hooked fish tears along at the surface (`at` is its mouth, `deep` how far down it is). */
+function wakeFrame(on: boolean, at: THREE.Vector3, deep: number, dt: number): void {
+  if (!on || dt <= 0) { wakeLive = false; return; }
   if (!wakeLive) { wakeAt.copy(at); wakeVel.set(0, 0, 0); wakeLive = true; }
   tmp.set((at.x - wakeAt.x) / dt, 0, (at.z - wakeAt.z) / dt);
   wakeVel.lerp(tmp, Math.min(1, 5 * dt));
   wakeAt.copy(at);
-  const speed = wakeVel.length();
-  const k = Math.min(1, speed / (1.6 * high));
-  wake.visible = k > 0.08;
-  if (!wake.visible) return;
-  wake.position.set(at.x, world.waterHeight(at.x, at.z) + 0.05, at.z);
-  // the arms trail behind the way it is going
-  wake.rotation.y = Math.atan2(wakeVel.z, -wakeVel.x);
-  wake.scale.setScalar((0.8 + 1.8 * k) * high);
-  (wake.material as THREE.MeshBasicMaterial).opacity = 0.6 * k;
+  const k = Math.min(1, wakeVel.length() / (1.6 * high)) * THREE.MathUtils.clamp(1.6 - deep, 0, 1);
   wakeNext -= dt;
-  if (k > 0.45 && wakeNext <= 0) {
-    foam(at.x, at.z, 0.22 * high);
-    wakeNext = 0.14;
+  if (k < 0.25 || wakeNext > 0) return;
+  const w = stage.water, y = world.waterHeight(at.x, at.z);
+  w.addRing(at.x, at.z, 0.3 + 0.8 * k);
+  if (k > 0.5) {
+    w.addFoam(at.x, at.z, 0.12 + 0.2 * k);
+    // (thrown the way it is going)
+    for (let i = 0; i < 14; i++) w.drop(at.x, y, at.z, wakeVel.x * 0.5 + (Math.random() - 0.5) * 1.6, 0.8 + Math.random() * 2.2 * k, wakeVel.z * 0.5 + (Math.random() - 0.5) * 1.6, 0.002 + Math.random() * 0.004, 0.8);
   }
+  wakeNext = 0.42 - 0.24 * k;
 }
 
 function words(): [string, Tone] {
@@ -626,6 +593,8 @@ function words(): [string, Tone] {
     case 'fight':
       if (!f) return ['', ''];
       if (f.mood === 'run' && f.bolted > 0 && f.bolted < 2.2) return s.reel > 0.45 ? ['It saw you and bolted. Ease off', 'danger'] : ['It saw you and bolted. Tire it out', 'warn'];
+      if (f.braced) return ['Holding it', 'safe'];
+      if (f.mood === 'run' && rodOf(f.rod).feel.harness && f.breath > 0.3) return ['It is running. Lean back', 'warn'];
       if (f.mood === 'run') return s.reel > 0.45 ? ['It is running. Ease off', 'danger'] : ['It is running. Hold it there', 'warn'];
       if (f.mood === 'warn') return ['It is about to run', 'warn'];
       if (f.stamina <= 0.05) return ['It is beaten. Bring it in', 'safe'];
@@ -652,7 +621,7 @@ function frame(dt: number): void {
   if (pull && s.phase === 'aim') aimTo = pull.aim;
   const input: Input = quiet
     ? NO_INPUT
-    : { press: pressed, release: released, aimTo, aimTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), reelTo, reelTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), cast: castNow, chum: chumNow && s.phase === 'aim' && s.chumWait <= 0 ? castLanding(0.38, s.aim) : null };
+    : { press: pressed, release: released, aimTo, aimTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), reelTo, reelTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), cast: castNow, lean: leaning, chum: chumNow && s.phase === 'aim' && s.chumWait <= 0 ? castLanding(0.38, s.aim) : null };
   const events = stepSession(s, dt, input, Math.random);
   pressed = released = false;
   reelTo = null;
@@ -679,19 +648,19 @@ function frame(dt: number): void {
 
   for (const e of events) {
     if (e === 'cast') { sounds.cast(s.power); angler.tip(castFrom); }
-    else if (e === 'splash') { splash(sx(s.land.x), sz(s.land.y), 0.7); sounds.splash(0.5); }
-    else if (e === 'bite') { splash(sx(s.land.x), sz(s.land.y), 0.5); sounds.bite(); }
+    else if (e === 'splash') { stage.water.splash(sx(s.land.x), sz(s.land.y), 0.7); sounds.splash(0.5); }
+    else if (e === 'bite') { stage.water.splash(sx(s.land.x), sz(s.land.y), 0.5); sounds.bite(); }
     else if (e === 'hooked') { sounds.strike(); shake = Math.max(shake, 0.45); }
     else if (e === 'run' && s.target) {
       // a strong fish comes clear of the water when it runs; a weak one only boils at the surface
       if (s.fight && s.fight.strength > 0.45 && Math.random() < 0.75) swimmers.leap(s.target.fish.id);
-      else splash(sx(s.target.x), sz(s.target.y), 1.2);
+      else stage.water.splash(sx(s.target.x), sz(s.target.y), 1.2);
       shake = Math.max(shake, 0.4 + 0.6 * (s.fight?.strength ?? 0));
       sounds.run();
       sounds.splash(1);
     } else if (e === 'chum' && s.chum) {
       chumAt.set(sx(s.chum.x), 0, sz(s.chum.y));
-      for (let i = 0; i < 4; i++) splash(chumAt.x + (Math.random() - 0.5) * 1.4, chumAt.z + (Math.random() - 0.5) * 1.4, 0.25 + Math.random() * 0.2);
+      for (let i = 0; i < 4; i++) stage.water.splash(chumAt.x + (Math.random() - 0.5) * 1.4, chumAt.z + (Math.random() - 0.5) * 1.4, 0.25 + Math.random() * 0.2);
       sounds.splash(0.5);
     }
     else if (e === 'snapped' || e === 'spooled') { sounds.snap(); shake = Math.max(shake, 0.8); }
@@ -715,7 +684,7 @@ function frame(dt: number): void {
   swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z), null, { spread: VIEW, dt, floor: (x, z) => world.bottomHeight(x, z) });
   for (const sp of swimmers.splashes) {
     if (landing) break;
-    splash(sp.x, sp.z, sp.size);
+    stage.water.splash(sp.x, sp.z, sp.size);
     if (sp.size > 0.5) sounds.splash(Math.min(1.2, sp.size * 0.6));
   }
   swimmers.splashes.length = 0;
@@ -739,6 +708,7 @@ function frame(dt: number): void {
     angler.setStrain(s.fight.tension, end);
   } else angler.setStrain(0, tmp.set(landX, 0, landZ));
   angler.setReel(s.reel);
+  angler.setBrace(fighting && !!s.fight?.braced);
   // he watches the fish he has on, or the float, or the water where he means to cast
   const seen = castLanding(preview ? preview.power : 0.45, preview ? preview.aim : s.aim);
   angler.setLook(fighting ? end : s.phase === 'fly' || s.phase === 'wait' || s.phase === 'bite' ? tmp.set(landX, 0, landZ) : tmp.set(sx(seen.x), 0, sz(seen.y)));
@@ -769,7 +739,7 @@ function frame(dt: number): void {
       line.set(tip, end, s.phase === 'bite' ? 0.35 : 0.05);
     }
   } else if (fighting && s.fight) line.set(tip, end, s.fight.tension);
-  wakeFrame(fighting && !landing, end, dt);
+  wakeFrame(fighting && !landing && !swimmers.leaping(), end, s.target?.depth ?? 9, dt);
   for (const st of structures) {
     st.view.update(time);
     if (st.view.floats) st.view.group.position.y = world.waterHeight(st.x, st.z) + 0.02;
@@ -797,18 +767,7 @@ function frame(dt: number): void {
       ring.scale.setScalar(1 + 0.08 * Math.sin(time * 14));
     }
   }
-  for (let i = splashes.length - 1; i >= 0; i--) {
-    const sp = splashes[i];
-    sp.age += dt;
-    const k = sp.age / sp.life;
-    sp.mesh.scale.setScalar(sp.from + (sp.to - sp.from) * k);
-    (sp.mesh.material as THREE.MeshBasicMaterial).opacity = sp.alpha * (1 - k);
-    if (k >= 1) {
-      world.scene.remove(sp.mesh);
-      (sp.mesh.material as THREE.Material).dispose();
-      splashes.splice(i, 1);
-    }
-  }
+  if (!landing) stage.water.update(dt); // (the landing moves its own)
 
   // the camera, behind him
   if (!landing) {
@@ -834,6 +793,7 @@ function frame(dt: number): void {
   hud.message(hud.busy ? '' : msg, tone);
   hud.strain(fighting, s.fight?.tension ?? 0, s.fight?.dist ?? 0);
   hud.reel(s.reel, s.phase === 'fight');
+  hud.tackle(fighting ? s.fight : null, s.reel);
   hud.actionLabel(landing ? 'Skip' : ACTION[s.phase]);
   hud.chum(!landing && (s.phase === 'aim' || s.phase === 'charge'), s.chumWait);
   card.update(dt);

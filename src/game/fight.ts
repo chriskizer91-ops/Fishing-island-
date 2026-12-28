@@ -13,7 +13,7 @@
  * No drawing in here: the numbers can be tested on their own.
  */
 import { OZ, type Rng } from './catch';
-import { canLand, rod, type RodId } from './tackle';
+import { LOW_GEAR, canLand, rod, type RodId } from './tackle';
 
 export type FightResult = '' | 'landed' | 'snapped' | 'spooled' | 'tooHeavy';
 export type Mood = 'rest' | 'warn' | 'run';
@@ -42,6 +42,11 @@ export interface Fight {
   time: number;
   /** Seconds since it last saw the angler and bolted (for the words on screen); 0 = it has not. */
   bolted: number;
+  /** How long it lasts: 1 for a few pounds, about 5 for a thousand. */
+  tough: number;
+  /** With a harness: the breath he has left for leaning back (0..1), and whether he is doing it now. */
+  breath: number;
+  braced: boolean;
   /** False when the fish is too heavy for the rod. */
   landable: boolean;
   result: FightResult;
@@ -61,11 +66,16 @@ export function fightStrength(oz: number, rodId: RodId): number {
   return clamp(0.75 * near + 0.25 * size, 0.05, 1);
 }
 
+/** How much longer a heavy fish lasts than a small one: a giant is a long fight, not only a hard one. */
+export function toughness(oz: number): number {
+  return 1 + 1.5 * Math.pow(Math.max(0, Math.log10(oz / OZ / 3)), 1.05);
+}
+
 /** The fish is hooked `dist0` metres out. */
 export function newFight(oz: number, rodId: RodId, dist0: number, rng: Rng, strength: number = fightStrength(oz, rodId)): Fight {
   return {
     oz, rod: rodId, strength,
-    dist: dist0, dist0, maxDist: Math.min(86, dist0 + 20 + 10 * strength),
+    dist: dist0, dist0, maxDist: dist0 + 20 + 10 * strength + rod(rodId).feel.spool, tough: toughness(oz), breath: 1, braced: false,
     tension: 0.15, stamina: 1,
     mood: 'rest', moodT: 1.4 + rng() * 1.5,
     side: rng() < 0.5 ? -1 : 1, sideT: 2,
@@ -84,10 +94,16 @@ export const LANDED_AT = 1.5;
 
 const surge = (st: number): number => clamp((st - BOLT_STRENGTH) / (1 - BOLT_STRENGTH), 0, 1);
 
-/** One step of the fight. `reel` is the slider: 0 stopped, 1 as fast as you can. */
-export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
+/** Seconds he can lean back for, and seconds to get his breath back. */
+export const BRACE = { lasts: 2.6, rests: 6 };
+
+/** One step of the fight. `reel` is the slider: 0 stopped, 1 as fast as you can. `lean` = he means to lean back in the harness. */
+export function fightStep(f: Fight, dt: number, reel: number, rng: Rng, lean = false): void {
   if (f.result) return;
-  const st = f.strength;
+  const st = f.strength, feel = rod(f.rod).feel;
+  // leaning back takes breath; out of breath, he has to let up until he has some again
+  f.braced = feel.harness && lean && f.breath > (f.braced ? 0 : 0.25);
+  f.breath = clamp(f.breath + (f.braced ? -dt / BRACE.lasts : dt / BRACE.rests), 0, 1);
   const v = clamp(reel, 0, 1);
   f.time += dt;
   const tired = f.stamina <= 0.05;
@@ -99,10 +115,10 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
       f.moodT = 0.5;
     } else if (f.mood === 'warn') {
       f.mood = 'run';
-      f.moodT = (0.7 + 1.3 * st) * (0.4 + 0.6 * f.stamina);
+      f.moodT = (0.7 + 1.3 * st) * (0.4 + 0.6 * f.stamina) * (0.9 + 0.1 * f.tough);
       // a run starts with a lunge: a jolt of strain, the harder the stronger the fish (ease off when it is about to run)
       // (none from a fish that is nothing to this rod: the very first Baby cannot break the line however it is played)
-      if (f.landable) f.tension += SURGE * surge(st) * (0.4 + 0.6 * f.stamina);
+      if (f.landable) f.tension += SURGE * surge(st) * (0.4 + 0.6 * f.stamina) * feel.jolt;
       if (rng() < 0.6) f.side = -f.side;
       f.sideT = f.moodT + 1;
     } else {
@@ -117,7 +133,7 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
     f.mood = 'run';
     f.moodT = 0.9 + 1.5 * st;
     f.bolted = dt;
-    f.tension += 0.5 * SURGE * surge(st);
+    f.tension += 0.5 * SURGE * surge(st) * feel.jolt;
     if (rng() < 0.6) f.side = -f.side;
     f.sideT = f.moodT + 1;
   }
@@ -126,7 +142,7 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
     f.side = -f.side;
     f.sideT = 2.2 + rng() * 2.6;
   }
-  const reelSpeed = 6 - 2.8 * st; // metres of line a second at full speed
+  const reelSpeed = ((6 - 2.8 * st) * feel.haul) / (1 + 0.13 * (f.tough - 1)); // metres of line a second at full speed
   const runSpeed = 1.5 + 3 * st;
   if (f.mood === 'run') {
     if (!f.landable) {
@@ -135,17 +151,21 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng): void {
       f.tension += 1.6 * dt;
     } else {
       // a running fish takes line; the harder you reel against it, the less it takes and the faster the strain builds
-      f.stamina -= dt / (2 + 9 * st);
-      f.dist += runSpeed * (1 - 0.75 * v) * dt;
-      f.tension = Math.max(0.18, f.tension + ((0.3 + 0.95 * st) * v - 0.9 * (1 - v)) * dt);
+      // (leaning back in the harness holds it: it gets half the line, wears itself out on him, and the strain builds slowly)
+      f.stamina -= (dt * (f.braced ? 1.3 : 1)) / ((2 + 9 * st) * f.tough);
+      f.dist += runSpeed * (1 - 0.75 * v) * (f.braced ? 0.4 : 1) * dt;
+      f.tension = Math.max(0.18, f.tension + ((0.3 + 0.95 * st) * feel.drag * v * (f.braced ? 0.45 : 1) - 0.9 * (1 - v)) * dt);
     }
   } else {
     // reeling faster brings it in sooner and tires it sooner, but leaves less room when it next runs
-    f.dist -= reelSpeed * v * (tired ? 1.2 : 1) * dt;
-    const target = v < 0.03 ? 0.04 : 0.06 + (0.2 + 0.45 * st) * Math.pow(v, 1.2);
+    // low gear: a slow wind that pulls harder, for less strain
+    const low = feel.lowGear && v > 0.03 && v <= LOW_GEAR;
+    f.dist -= reelSpeed * v * (tired ? 1.2 : 1) * (low ? 1.25 : 1) * dt;
+    if (low) f.stamina -= (dt * 0.3) / ((3 + 20 * st) * f.tough);
+    const target = v < 0.03 ? 0.04 : 0.06 + (0.2 + 0.45 * st) * Math.pow(v, 1.2) * (low ? 0.75 : 1);
     f.tension += (target - f.tension) * Math.min(1, 2.5 * dt);
   }
-  f.stamina = clamp(f.stamina - (dt * f.tension) / (3 + 20 * st), 0, 1);
+  f.stamina = clamp(f.stamina - (dt * f.tension) / ((3 + 20 * st) * f.tough), 0, 1);
   if (f.tension >= 1) f.result = f.landable ? 'snapped' : 'tooHeavy';
   else if (f.dist <= LANDED_AT && f.landable) f.result = 'landed';
   else if (f.dist >= f.maxDist) f.result = f.landable ? 'spooled' : 'tooHeavy';

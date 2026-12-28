@@ -106,7 +106,36 @@ describe('the fight', () => {
     const giant = tally(lb(2000), 'chair', 'careful').avg;
     expect(big).toBeGreaterThan(small);
     expect(giant).toBeGreaterThan(20);
-    expect(giant).toBeLessThan(90);
+    expect(giant).toBeLessThan(170);
+  });
+
+  it('gives each better rod something of its own', () => {
+    const run = (rodId: RodId, reel: number, lean: boolean, mood: 'run' | 'rest'): ReturnType<typeof newFight> => {
+      const f = newFight(lb(300), rodId, 35, seeded(3), 0.7);
+      f.mood = mood; f.moodT = 9; f.landable = true;
+      for (let i = 0; i < 60; i++) fightStep(f, 1 / 60, reel, seeded(4), lean);
+      return f;
+    };
+    // the drag of the boat rod builds strain more slowly than the light rod's
+    expect(run('boat', 0.8, false, 'run').tension).toBeLessThan(run('light', 0.8, false, 'run').tension);
+    // low gear tires a resting fish more than the same slow wind on a one-speed reel, for less strain
+    expect(run('biggame', 0.5, false, 'rest').stamina).toBeLessThan(run('boat', 0.5, false, 'rest').stamina);
+    expect(run('biggame', 0.5, false, 'rest').tension).toBeLessThan(run('boat', 0.5, false, 'rest').tension);
+    // leaning back in the harness gives it less line, and takes breath; without a harness it does nothing
+    const held = run('chair', 0.8, true, 'run'), free = run('chair', 0.8, false, 'run');
+    expect(held.dist).toBeLessThan(free.dist);
+    expect(held.tension).toBeLessThan(free.tension);
+    expect(held.breath).toBeLessThan(1);
+    expect(run('biggame', 0.8, true, 'run').braced).toBe(false);
+  });
+
+  it('lets him lean back only as long as he has breath', () => {
+    const f = newFight(lb(900), 'chair', 35, seeded(5), 0.8);
+    f.mood = 'run'; f.moodT = 99;
+    let held = 0;
+    for (let i = 0; i < 60 * 4; i++) { fightStep(f, 1 / 60, 0.1, seeded(6), true); if (f.braced) held += 1 / 60; }
+    expect(held).toBeGreaterThan(2);
+    expect(held).toBeLessThan(3.6);
   });
 
   it('breaks the line on a fish too heavy for the rod, whatever you do', () => {
