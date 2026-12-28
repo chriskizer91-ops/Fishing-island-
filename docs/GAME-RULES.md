@@ -175,6 +175,8 @@ What the real fish do is in `FISH-FIGHTS.md`; which fish does what is in `src/ga
 | Comes up for air | Reel fast | It gets its strength back | Arapaima, tarpon |
 | Rolls in the line | A slow reel | Its skin wears the line | Shark |
 
-A fish can now also be lost because it threw the hook, or the line was cut. The biggest snook, tarpon, marlin and arapaima jump less, and only half out. The journal says how each kind fights once one has been landed.
+A fish can now also be lost because it threw the hook, or the line was cut. The biggest snook, tarpon, marlin and arapaima jump less, and most of those only half out. The journal says how each kind fights once one has been landed.
 
-In simulated fights a player who answers rightly a third of a second late lands every fish; one who answers three quarters of a second late lands about 85 in 100 (60 from the sailboat); one who only reels flat out loses nearly all but the small ones.
+A fish brought close with fight left in it now shows that it has seen him (a third of a second) before it bolts.
+
+In simulated fights a player who answers rightly lands every fish if he is a third of a second late, 98 in 100 or more at half a second, and 85 to 93 in 100 at three quarters; one who only reels flat out loses nearly all but the small ones.

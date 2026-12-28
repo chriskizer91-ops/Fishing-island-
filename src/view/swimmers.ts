@@ -183,15 +183,16 @@ export class SwimmerViews {
             r.x = v.roll + 0.35 * Math.sin(v.leap * 23);
           } else if (v.style === 'cartwheel') {
             // head over tail, with a twist
-            r.z = 1.1 - k * 4.4;
-            r.x = v.roll + v.turn * k * Math.PI;
+            r.z = 1.1 - k * (2 * Math.PI + 1.7);
+            r.x = v.roll + v.turn * arc * 0.9;
           } else if (v.style === 'greyhound') {
             // long and low, skipping away over the top
             r.z = Math.cos(Math.PI * k) * 0.6;
             r.x = v.roll + 0.2 * Math.sin(v.leap * 17);
           } else if (v.style === 'heave') {
             // too heavy to clear it: head and shoulders out, over on its side, and down
-            r.z = Math.cos(Math.PI * k) * 0.5;
+            y = wy - depth * (1 - arc) + arc * length * 0.04;
+            r.z = 0.45 * arc + 0.3 * Math.cos(Math.PI * k);
             r.x = v.roll + v.turn * arc * 1.1;
           } else {
             r.z = Math.cos(Math.PI * k) * 0.95;

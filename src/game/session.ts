@@ -294,7 +294,7 @@ function lose(s: Session, why: LostWhy, events: GameEvent[]): void {
   s.phase = 'lost';
   s.t = 0;
   if (why === 'snapped' || why === 'tooHeavy') events.push('snapped');
-  else if (why === 'spooled') events.push('spooled');
+  else if (why === 'spooled' || why === 'threw' || why === 'cut') events.push(why);
   else if (why === 'missed') events.push('missed');
   else if (why === 'spooked') events.push('spooked');
 }
@@ -376,7 +376,7 @@ function moveSwimmers(s: Session, dt: number): void {
       w.y += (ty - w.y) * Math.min(1, 6 * dt);
       // it comes up as it tires and as it nears you, and each of its moves has its own place in the water
       const want = move === 'jump' || move === 'gulp' ? 0.12
-        : move === 'sound' || move === 'dive' || move === 'snag' || move === 'hug' ? 2.6
+        : move === 'sound' || move === 'dive' || move === 'snag' || move === 'hug' ? 1.15
           : move === 'charge' || move === 'shake' || move === 'roll' ? 0.4
             : 0.25 + 0.9 * f.stamina * Math.min(1, f.dist / 15);
       w.depth += (want - w.depth) * Math.min(1, (move === 'jump' || move === 'gulp' ? 4 : 1.5) * dt);
@@ -562,7 +562,8 @@ export function lostText(lost: Lost): [string, string] {
     case 'missed': return ['Too slow', 'Strike as soon as the float goes under.'];
     case 'snapped': return ['The line snapped', 'Ease off when the fish runs, and reel big fish more gently.'];
     case 'threw': return ['It threw the hook', 'Give slack when it jumps, and never let the line hang loose when it shakes its head or swims at you.'];
-    case 'cut': return ['The line was cut', 'It got round something down there. Reel hard while it dives; if it gets in, stop reeling and let it swim out.'];
+    case 'cut': if (lost.species === 'shark') return ['The line was cut', 'It rolled itself up in the line and its rough skin wore it through. Reel only gently while it rolls.'];
+      return ['The line was cut', 'It got round something down there. Reel hard while it dives; if it gets in, stop reeling and let it swim out.'];
     case 'spooled': return ['It took all your line', 'Keep a little pressure on while it runs, and reel when it rests.'];
     case 'tooHeavy': return ['Too heavy for this rod', lost.rodNeeded ? `That fish needs the ${rod(lost.rodNeeded).name.toLowerCase()}. It got away, so it still counts as never caught.` : 'It got away.'];
   }

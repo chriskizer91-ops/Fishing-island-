@@ -639,7 +639,7 @@ const COVER: Record<string, string> = { rocks: 'the rocks', weed: 'the weed', lo
 function moveWords(f: Fight): [string, Tone] {
   const yes = f.right, harness = rodOf(f.rod).feel.harness && f.breath > 0.3;
   switch (f.move) {
-    case 'jump': return yes ? ['Good. Slack line while it jumps', 'safe'] : ['It is jumping. Give it slack', 'danger'];
+    case 'jump': return yes ? ['Good. Slack line while it jumps', 'safe'] : f.braced ? ['It is jumping. Stop leaning back', 'danger'] : ['It is jumping. Give it slack', 'danger'];
     case 'shake': return yes ? ['Shaking its head. Steady', 'safe'] : session.reel < 0.1 ? ['Shaking its head. Keep the line tight', 'danger'] : ['Shaking its head. Reel gently', 'danger'];
     case 'charge': return yes ? ['Keep reeling', 'safe'] : ['It is coming at you. Reel fast', 'danger'];
     case 'dive': return yes ? ['Hold it. Keep it out', 'safe'] : [`It wants ${COVER[(session.target && coverNear(session, session.target)?.kind) ?? ''] ?? 'the bottom'}. Reel hard`, 'danger'];
@@ -670,10 +670,10 @@ function words(): [string, Tone] {
     case 'bite': return ['Bite! Strike now', 'warn'];
     case 'fight':
       if (!f) return ['', ''];
-      if (f.mood === 'run' && f.bolted > 0 && f.bolted < 2.2) return s.reel > 0.45 ? ['It saw you and bolted. Ease off', 'danger'] : ['It saw you and bolted. Tire it out', 'warn'];
+      if (f.mood === 'run' && f.bolted > 0 && f.bolted < 2.2 && (f.move === 'run' || f.move === 'sound')) return s.reel > 0.45 ? ['It saw you and bolted. Ease off', 'danger'] : ['It saw you and bolted. Tire it out', 'warn'];
       if (f.mood === 'run') return moveWords(f);
+      if (f.mood === 'warn') return [f.shy ? 'It has seen you' : COMING[f.next] ?? 'It is about to run', 'warn'];
       if (f.braced) return ['Holding it', 'safe'];
-      if (f.mood === 'warn') return [COMING[f.next] ?? 'It is about to run', 'warn'];
       if (f.stamina <= 0.05) return ['It is beaten. Bring it in', 'safe'];
       if (s.reel < 0.05) return ['Slide right to reel', ''];
       if (f.tension > 0.6) return ['Heavy strain. Ease off a little', 'warn'];

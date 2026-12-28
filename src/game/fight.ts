@@ -65,6 +65,8 @@ export interface Fight {
   /** In a jump: whether it is out of the water now, and how many jumps are still to come. */
   air: boolean;
   jumps: number;
+  /** It has seen him, close in, and is about to bolt. */
+  shy: boolean;
   /** How many moves it has made. */
   moves: number;
   /** How firmly the hook holds, and how sound the line is (1 = as new, 0 = gone). */
@@ -107,7 +109,7 @@ export function newFight(oz: number, rodId: RodId, dist0: number, rng: Rng, stre
     mood: 'rest', moodT: temper === PLAIN ? 1.4 + rng() * 1.5 : 0.9 + rng() * 0.5,
     side: rng() < 0.5 ? -1 : 1, sideT: 2,
     time: 0, landable: canLand(rodId, oz), result: '', bolted: 0,
-    temper, move: 'run', next: 'run', moveAge: 0, moveLen: 0, leap: temper.leaps[0], air: false, jumps: 0, moves: 0, hook: 1, line: 1, gain: 0, right: false,
+    temper, move: 'run', next: 'run', moveAge: 0, moveLen: 0, leap: temper.leaps[0], air: false, jumps: 0, shy: false, moves: 0, hook: 1, line: 1, gain: 0, right: false,
   };
 }
 
@@ -182,7 +184,14 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng, lean = f
       f.mood = 'warn';
       f.next = choose(f, rng);
       f.moodT = 0.55;
-    } else if (f.mood === 'warn') begin(f, f.next, rng, jolt);
+    } else if (f.mood === 'warn') {
+      begin(f, f.next, rng, jolt);
+      if (f.shy) {
+        if (f.move === 'run' || f.move === 'sound') f.moodT = f.moveLen = 0.9 + 1.5 * st;
+        f.bolted = dt;
+        f.shy = false;
+      }
+    }
     else {
       f.mood = 'rest';
       f.air = false;
@@ -192,11 +201,12 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng, lean = f
   // A fish with fight left in it will not be led to the bank: close in, it sees you and bolts. It has to be tired first.
   if (f.bolted > 0) f.bolted += dt;
   // (a fish that is nothing to this rod has no say in it: anyone can lead the very first Baby in)
-  if (f.landable && st > BOLT_STRENGTH && f.mood !== 'run' && f.stamina > BOLT_ABOVE && f.dist < BOLT_WITHIN + 5 * st) {
-    const move = st < 0.2 ? 'run' : f.temper.close;
-    begin(f, move, rng, 0.5 * jolt);
-    if (move === 'run' || move === 'sound') f.moodT = f.moveLen = 0.9 + 1.5 * st;
-    f.bolted = dt;
+  if (f.landable && st > BOLT_STRENGTH && f.mood !== 'run' && !f.shy && f.stamina > BOLT_ABOVE && f.dist < BOLT_WITHIN + 5 * st) {
+    // (it starts, and then it goes: the player has a moment to let up)
+    f.shy = true;
+    f.mood = 'warn';
+    f.next = f.temper.close;
+    f.moodT = 0.3;
   }
   f.sideT -= dt;
   if (f.sideT <= 0) {
@@ -242,7 +252,7 @@ function doMove(f: Fight, dt: number, v: number, reelSpeed: number): void {
   };
   f.moveAge += dt;
   // (close in, whatever else it does it also gets away from him)
-  if (f.bolted > 0 && f.bolted <= f.moveLen + dt && f.move !== 'run' && f.move !== 'sound') f.dist += (1.2 + 1.6 * st) * dt;
+  if (f.bolted > 0 && f.bolted <= f.moveLen + dt && f.move !== 'run' && f.move !== 'sound' && f.move !== 'snag') f.dist += (1.2 + 1.6 * st) * dt;
   if (!f.landable) {
     // more fish than the rod can hold: it just goes, and the line parts
     f.dist += runSpeed * 2 * dt;
@@ -273,7 +283,7 @@ function doMove(f: Fight, dt: number, v: number, reelSpeed: number): void {
         // bowed to: nothing for it to throw its weight against, and a jump costs it dear
         toward(0.14, 5);
         if (f.air) tire(2.1);
-        f.right = true;
+        f.right = pull <= BOW;
       }
       break;
     }
