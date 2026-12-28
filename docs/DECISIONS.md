@@ -120,6 +120,8 @@
     - In free play the fish are of every size the picked rod can land, each as likely as the next. With a rod too light for anything there, they are there and break the line, and the picker says so beforehand.
     - The career is always by day in the usual water, for now.
 
+47. **A laptop version with completely different visuals** (owner, 2026-12-28, with the video he started the game from: "Do you think we could get the game visual quality to this level", then "Let's make a laptop tab that is a complete different visual version, my MSI laptop can handle a fair bit more than my phone"). It has a page of its own and shares the game's rules: any file in `src/laptop/` takes the place of the same file in `src/` in its build (`tools/laptop-plugin.mjs`). **The catch is tested first, on its own page, before the current game is changed** (his words). `node tools/build.mjs --laptop-catch` makes `dist/laptop-catch.html`; `tools/laptop-look.mjs` photographs it. The current game is untouched by it. The video's frames are his and are never put in the repo.
+
 ## Open
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.

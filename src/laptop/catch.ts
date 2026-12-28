@@ -9,7 +9,7 @@ import { createRod } from '../props/rod';
 import { loadFisherman } from '../props/fisherman';
 import { catchBoat, type BoatKind } from '../props/catchBoats';
 import { painted, paintingMustBeDone } from '../props/closeup';
-import { LandingScene } from '../view/landing';
+import { LandingScene } from './view/landing';
 import { disposeFish, fishLength, fishModel, prepareFish, releaseFish } from '../view/models';
 import { createWorld } from '../world/world';
 import { Sounds } from '../audio/sounds';
@@ -29,6 +29,8 @@ const stage = new LandingScene({
   waterHeight: (x, z) => world.waterHeight(x, z), ground: () => null, bottom: () => null,
   splash: (size) => sounds.splash(size),
 });
+
+picture.before = () => stage.water.paint();
 
 const pick = { fish: 'catfish' as SpeciesId, size: 1, boat: 'rowboat' as BoatKind, speed: 1 };
 const fishList = $<HTMLSelectElement>('fish'), sizeList = $<HTMLSelectElement>('size');
