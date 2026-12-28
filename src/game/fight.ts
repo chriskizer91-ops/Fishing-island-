@@ -67,6 +67,8 @@ export interface Fight {
   jumps: number;
   /** It has seen him, close in, and is about to bolt. */
   shy: boolean;
+  /** It has jumped in this fight. */
+  jumped: boolean;
   /** How many moves it has made. */
   moves: number;
   /** How firmly the hook holds, and how sound the line is (1 = as new, 0 = gone). */
@@ -109,7 +111,7 @@ export function newFight(oz: number, rodId: RodId, dist0: number, rng: Rng, stre
     mood: 'rest', moodT: temper === PLAIN ? 1.4 + rng() * 1.5 : 0.9 + rng() * 0.5,
     side: rng() < 0.5 ? -1 : 1, sideT: 2,
     time: 0, landable: canLand(rodId, oz), result: '', bolted: 0,
-    temper, move: 'run', next: 'run', moveAge: 0, moveLen: 0, leap: temper.leaps[0], air: false, jumps: 0, shy: false, moves: 0, hook: 1, line: 1, gain: 0, right: false,
+    temper, move: 'run', next: 'run', moveAge: 0, moveLen: 0, leap: temper.leaps[0], air: false, jumps: 0, shy: false, jumped: false, moves: 0, hook: 1, line: 1, gain: 0, right: false,
   };
 }
 
@@ -134,10 +136,14 @@ const surge = (st: number): number => clamp((st - BOLT_STRENGTH) / (1 - BOLT_STR
 /** Seconds he can lean back for, and seconds to get his breath back. */
 export const BRACE = { lasts: 2.6, rests: 6 };
 
+/** A fish known for its leaps never comes in without one: if it has not jumped yet, that is what it does next. */
+const mustJump = (f: Fight): boolean => !f.jumped && f.temper.moves.some((m) => m.move === 'jump' && m.often >= 2);
+
 /** What it will do next: one of the moves of its kind, the likelier ones oftener, some only while it is fresh or only once it is tired. */
 function choose(f: Fight, rng: Rng): Move {
   if (!f.landable || f.strength < 0.2) return 'run'; // (nothing to this rod: it can only tug)
   if (f.moves++ === 0) return f.temper.first;
+  if (mustJump(f)) return 'jump';
   const able = f.temper.moves.filter((m) => f.stamina <= (m.below ?? 1) && f.stamina >= (m.above ?? 0) && (m.move !== 'charge' || f.dist > 16) && (m.move !== 'dive' || f.dist > 7));
   let sum = able.reduce((n, m) => n + m.often, 0) * rng();
   for (const m of able) if ((sum -= m.often) <= 0) return m.move;
@@ -154,6 +160,7 @@ function begin(f: Fight, move: Move, rng: Rng, jolt: number): void {
   f.leap = f.temper.leaps[Math.floor(rng() * f.temper.leaps.length)];
   const run = (0.7 + 1.3 * st) * (0.4 + 0.6 * f.stamina) * (0.9 + 0.1 * f.tough) * f.temper.runs;
   if (move === 'jump') {
+    f.jumped = true;
     // (a fresh fish strings them together)
     f.jumps = Math.max(1, Math.round(f.temper.jumps * (0.35 + 0.65 * f.stamina) * (0.7 + 0.6 * rng())));
     f.moveLen = f.jumps * JUMP.every;
@@ -205,7 +212,7 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng, lean = f
     // (it starts, and then it goes: the player has a moment to let up)
     f.shy = true;
     f.mood = 'warn';
-    f.next = f.temper.close;
+    f.next = mustJump(f) ? 'jump' : f.temper.close;
     f.moodT = 0.3;
   }
   f.sideT -= dt;

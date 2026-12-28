@@ -170,6 +170,11 @@ describe('each kind of fish in its own way', () => {
   it('lets a player who answers each move rightly land every kind', () => {
     for (const s of ROSTER) for (let seed = 1; seed <= 8; seed++) expect([s.id, playKind(s.id, seed, bestReel).result]).toEqual([s.id, 'landed']);
   });
+  it('never lets a great jumper come in without a leap', () => {
+    for (const id of ['marlin', 'sailfish', 'tarpon', 'mahi', 'dorado', 'arowana', 'payara', 'barracuda'] as const) {
+      for (let seed = 1; seed <= 8; seed++) expect([id, playKind(id, seed, bestReel).jumped]).toEqual([id, true]);
+    }
+  });
   it('is mostly lost by one who only reels, whatever the fish does', () => {
     let landed = 0, all = 0;
     for (const s of ROSTER) for (let seed = 1; seed <= 6; seed++) { all++; if (playKind(s.id, seed, () => 0.85).result === 'landed') landed++; }
