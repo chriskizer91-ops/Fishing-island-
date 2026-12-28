@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OZ, ROSTER, classBand, type Fish, type Rng } from '../src/game/catch';
 import { BAITS, BOX_HOLDS, bait, liveSize, netHaul, taste, type BaitId } from '../src/game/bait';
 import { PLACES, place } from '../src/game/places';
-import { NET, NO_INPUT, baitLeft, buyBait, canKeep, goTrip, goals, judgeBait, keepForBait, newSave, newSession, setBait, stepSession, type Session } from '../src/game/session';
+import { NET, NO_INPUT, baitLeft, buyBait, canKeep, goTrip, goals, judgeBait, keepForBait, newSave, newSession, setBait, stepSession, travel, type Session } from '../src/game/session';
 import { TRIPS, fillTrip } from '../src/game/trips';
 
 const lb = (n: number): number => n * OZ;
@@ -136,6 +136,12 @@ describe('the net and the live well', () => {
     expect(n).toBeGreaterThanOrEqual(3);
     expect(n).toBeLessThanOrEqual(6);
     expect(run(s, 1, rng, { net: true })).not.toContain('net');
+    // moving on with the net still out does not lose what is in it
+    s.netWait = 0;
+    const had = Object.values(s.save.box).reduce((x, v) => x + v, 0);
+    run(s, 0.5, rng, { net: true });
+    expect(travel(s, 'home', rng)).toBe(true);
+    expect(Object.values(s.save.box).reduce((x, v) => x + v, 0)).toBeGreaterThanOrEqual(had + 3);
     for (const p of PLACES) expect(Object.keys(netHaul(p.net, rng)).length).toBeGreaterThan(0);
   });
   it('a small catch can be kept for bait instead of sold, as many as there is room for', () => {
@@ -149,6 +155,10 @@ describe('the net and the live well', () => {
     expect(s.save.money).toBe(0);
     expect(keepForBait(s)).toBe(false); // (once is enough)
     expect(baitLeft(s.save, 'middle')).toBe(1);
+    land(lb(2), 8);
+    s.save.money = 3; // (its coins are spent)
+    expect(canKeep(s)).toBe(false);
+    s.save.money = 0;
     land(lb(25), 80);
     expect(canKeep(s)).toBe(false); // too big for a hook
     for (let i = 0; i < 2; i++) { land(8, 1); expect(keepForBait(s)).toBe(true); }

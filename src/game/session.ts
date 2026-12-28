@@ -286,6 +286,7 @@ export function canGo(save: Save, id: PlaceId): boolean {
 /** Go to another place (only between casts, and only where the boat reaches). Returns whether you went. */
 export function travel(s: Session, id: PlaceId, rng: Rng): boolean {
   if (!canGo(s.save, id) || !['aim', 'card', 'lost'].includes(s.phase)) return false;
+  bringInNet(s);
   s.save.place = id;
   reset(s);
   fill(s, rng);
@@ -369,6 +370,12 @@ function useBait(save: Save): void {
   } else save.box[id] = Math.max(0, (save.box[id] ?? 0) - 1);
   if (baitLeft(save, id) <= 0) save.hook = 'worm';
 }
+/** What is in the net goes in the box. */
+export function bringInNet(s: Session): void {
+  if (!s.net) return;
+  for (const [id, n] of Object.entries(s.net.haul) as [BaitId, number][]) s.save.box[id] = Math.min(BOX_HOLDS, (s.save.box[id] ?? 0) + n);
+  s.net = null;
+}
 /** Buy a packet of bait. */
 export function buyBait(save: Save, id: BaitId): boolean {
   const b = bait(id);
@@ -380,7 +387,8 @@ export function buyBait(save: Save, id: BaitId): boolean {
 /** Whether the fish on the card could go in the live well: small enough, and room for it. */
 export function canKeep(s: Session): boolean {
   const l = s.landed;
-  return !!l && !l.kept && !isOpen(s.save) && liveSize(l.fish.oz) !== null && s.save.live.length < boatOf(boatNow(s.save)).well;
+  return !!l && !l.kept && !isOpen(s.save) && liveSize(l.fish.oz) !== null && s.save.live.length < boatOf(boatNow(s.save)).well
+    && (!l.card.counted || s.save.money >= l.value); // (not once its coins are spent)
 }
 /** Keep the fish on the card for bait: the money it fetched goes back. (It has been landed, so the journal has it either way.) */
 export function keepForBait(s: Session): boolean {
@@ -542,9 +550,8 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
     s.net.t += dt;
     if (was < NET.lands && s.net.t >= NET.lands) events.push('netLands');
     if (s.net.t >= NET.back) {
-      for (const [id, n] of Object.entries(s.net.haul) as [BaitId, number][]) s.save.box[id] = Math.min(BOX_HOLDS, (s.save.box[id] ?? 0) + n);
+      bringInNet(s);
       events.push('netUp');
-      s.net = null;
     }
     if (s.phase === 'aim') input = NO_INPUT; // (his hands are full)
   } else if (input.net && s.phase === 'aim' && s.netWait <= 0 && !isOpen(s.save)) {
@@ -581,6 +588,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
         s.power = clamp(input.cast.power, 0, 1);
         s.land = castLanding(s.power, s.aim);
         s.phase = 'fly';
+        s.sent = s.save.hook;
         s.t = 0;
         events.push('cast');
       } else if (input.press) {
@@ -602,6 +610,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       if (input.release) {
         s.land = castLanding(s.power, s.aim);
         s.phase = 'fly';
+        s.sent = s.save.hook;
         s.t = 0;
         events.push('cast');
       }
@@ -609,7 +618,6 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
     case 'fly':
       if (s.t >= flyTime(s.power)) {
         events.push('splash');
-        s.sent = s.save.hook;
         const j = judgeBait(s, s.land.x, s.land.y);
         s.target = j.fish;
         s.t = 0;
@@ -716,7 +724,7 @@ function hint(id: SpeciesId | null, oz: number): string {
     case 'tambaqui': return 'Those teeth are for cracking fruit and nuts.';
     case 'ray': case 'bonefish': return 'It feeds nose down, on things with shells.';
     case 'tarpon': return 'It likes a crab, or a live fish.';
-    default: return oz < 20 ? 'It is young, and hunts small things: shrimp and minnows.' : 'It hunts other fish: the bigger it is, the bigger the live fish it wants.';
+    default: return oz < 20 ? 'It is young, and hunts small things, like minnows.' : 'It hunts other fish: the bigger it is, the bigger the live fish it wants.';
   }
 }
 

@@ -15,7 +15,7 @@ import { CAST, castLanding } from './game/cast';
 import { disposeFish, fishLength, fishModel, isPicture, prepareFish, releaseFish, wiggle } from './view/models';
 import { paintStep } from './fish/kit';
 import { PLACES, place } from './game/places';
-import { CHUM, NET, NO_INPUT, OPEN_BAIT, boatHere, buyBait, buyRod, canKeep, coverNear, flyTime, goTrip, judgeBait, keepForBait, newSave, newSession, canGo, baitLeft, setBait, stepSession, structureOf, travel, type Input, type Landed, type Save, type Session, type Swimmer } from './game/session';
+import { CHUM, NET, NO_INPUT, OPEN_BAIT, boatHere, buyBait, buyRod, canKeep, coverNear, flyTime, goTrip, judgeBait, keepForBait, newSave, newSession, canGo, baitLeft, bringInNet, setBait, stepSession, structureOf, travel, type Input, type Landed, type Save, type Session, type Swimmer } from './game/session';
 import type { Fish } from './game/catch';
 import { bestReel, newFight, type Fight } from './game/fight';
 import { temperOf, type Move } from './game/temper';
@@ -153,7 +153,7 @@ function marks(s: Session): void {
     m.scale.setScalar((0.75 + 0.5 * topLength(w.fish)) * (1 + 0.06 * Math.sin(time * 5)));
     const mat = m.material as THREE.MeshBasicMaterial;
     mat.opacity = 0.9;
-    mat.color.setHex(tasteKnown(w) ? 0x7dff9a : 0xffc94a);
+    mat.color.setHex(tasteKnown(w) && taste(w.fish, save.hook) !== 'no' ? 0x7dff9a : 0xffc94a);
   }
 }
 
@@ -205,6 +205,7 @@ hud.chosen = chosen;
 /** The game becomes another of the kept saves (only between casts). Returns whether it did. */
 function becomes(other: Save): boolean {
   if (!['aim', 'card', 'lost'].includes(session.phase)) return false;
+  bringInNet(session);
   if (hud.chosen) storeSave(save);
   for (const k of Object.keys(save)) delete (save as unknown as Record<string, unknown>)[k];
   Object.assign(save, other);
@@ -754,6 +755,8 @@ function castWords(): [string, Tone] {
   if (!j.fish) return ['Let go to cast', 'warn'];
   const sp = j.fish.fish.species, name = save.trip || save.journal.species[sp] ? short(sp) : 'A new kind of fish', known = tasteKnown(j.fish);
   const on = bait(save.hook).many;
+  // (its kind has taken this bait, but this one is too big for it, or too small)
+  if (known && known !== 'no' && j.taste === 'no') return [`${name}. This one looks too ${j.fish.fish.oz > 16 * 5 ? 'big' : 'small'} for ${on}`, 'warn'];
   if (known === 'no' && j.taste === 'no') return [`${name}. It leaves ${on}`, 'danger'];
   return known && known !== 'no' ? [`${name}. It ${known === 'loves' ? 'loves' : 'takes'} ${on}`, 'safe'] : [`${name}. Try it and see`, 'warn'];
 }
@@ -967,7 +970,7 @@ function frame(dt: number): void {
       const l = castLanding(preview.power, preview.aim);
       ring.position.set(sx(l.x), world.waterHeight(sx(l.x), sz(l.y)) + 0.08, sz(l.y));
       const j = judgeBait(s, l.x, l.y), known = j.fish && tasteKnown(j.fish);
-      const would = j.what === 'spooked' ? 'spooked' : !j.fish || known === 'no' ? 'nothing' : known ? 'interested' : 'perhaps';
+      const would = j.what === 'spooked' ? 'spooked' : !j.fish || known === 'no' ? 'nothing' : known && j.taste !== 'no' ? 'interested' : 'perhaps';
       (ring.material as THREE.MeshBasicMaterial).color.setHex(would === 'interested' ? 0x7dff9a : would === 'perhaps' ? 0xffc94a : would === 'spooked' ? 0xff5a4a : 0xffffff);
       ring.scale.setScalar(1 + 0.08 * Math.sin(time * 14));
     }
