@@ -36,6 +36,8 @@ await page.waitForTimeout(4000);
 const who = await page.evaluate(([want, cls]) => {
   const g = window.__game, s = g.session;
   const w = s.swimmers.find((x) => x.fish.species === want) ?? s.swimmers[0];
+  // (the fish asked for may not be about today: one of the others is made into it)
+  if (want && w.fish.species !== want) w.fish = { id: 'look:' + want, species: want, oz: 40 * 16, classIndex: 1 };
   if (cls) { w.fish.oz = cls[0] * 16; w.fish.classIndex = cls[1]; }
   s.aim = 0; s.land = { x: 0, y: 6 }; w.x = 0; w.y = 3; w.mode = 'hooked'; s.target = w; s.phase = 'fight'; s.reel = 1;
   s.fight = { ...g.fightWith(w.fish), oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 9, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3, tough: 1, breath: 1, braced: false };
