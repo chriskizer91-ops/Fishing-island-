@@ -101,8 +101,11 @@
     - Yacht: varnished teak along the top of the sides, padded white sides, navy band, rods with gold reels, the fighting chair, a cabin with dark glass.
     - In code: `src/props/catchBoats/` (one file each; `hull.ts` says what space a boat must leave him, `light.ts` is the sky they shine with). `tools/boat-look.mjs` photographs them.
 
+40. **The whole game is brought up to the landing's standard** (owner, 2026-12-28: "now we need to bring the rest of the game and gameplay up to this standard"). It ends the plain style of decision 28: boats, rocks, weed, trees and the angler are all to look real.
+41. **The fishing is seen from behind him** (owner, 2026-12-28: "Behind him", shown test pictures of both). It replaces the view from straight above (decision 20) and the swing-down of decision 27. The same fisherman and the same boats as in the landing are on the screen all the time. My choices, open to change: over his right shoulder, higher the further out the spot is fished; closer and lower with a fish on, swinging part of the way round after it; he and the boats drawn half as big again as life, small fish bigger than life. In code: `src/view/chase.ts` (the view), `src/props/liveAngler.ts` (his fishing poses). `tools/view-look.mjs` photographs it.
+    - The plan he was given, in order: 1 the look; 2 casting and the fight; 3 fish that fight each in their own way; 4 a reason to keep fishing (bait, earning rods and boats).
+
 ## Open
-- **The rest of the game up to the landing's standard** (owner, 2026-12-28: "now we need to bring the rest of the game and gameplay up to this standard"). This ends the plain style of decision 28. Asked of him first: keep the fishing seen from above (decision 20), or see it from behind the fisherman, on the detailed boats. Test pictures of both were sent; behind him was recommended.
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.

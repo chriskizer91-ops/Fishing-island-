@@ -36,11 +36,11 @@ export function shownLength(fish: Fish): number {
 }
 
 /**
- * How long a fish is drawn when the game looks straight down on the water (m): bigger again, because from
- * above the whole view is only a few boat-lengths across and the fish are what the player is there to see.
+ * How long a fish is drawn while he fishes (m): he and the boat are drawn half as big again as life, and small fish
+ * bigger still, because the fish are what the player is there to see.
  */
 export function topLength(fish: Fish): number {
-  return Math.min(7, 2 + 1.1 * realLength(fish));
+  return Math.min(6.6, 1.25 + 1.3 * realLength(fish));
 }
 
 /**
@@ -54,7 +54,7 @@ interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: numb
 /** For the view from above. `floor` is the height of the bottom at a place, or null where it is out of reach. */
 export interface TopView { spread: number; dt: number; floor: (x: number, z: number) => number | null }
 /** From above, a fish's depth in the rules is drawn this many times deeper, so the big ones are dim shapes well down. */
-const DEEPEN = 4.4;
+const DEEPEN = 2.4;
 /** Seconds a leap lasts. */
 const LEAP = 0.95;
 
@@ -118,7 +118,7 @@ export class SwimmerViews {
         // each fish carries itself a little to one side, so some of its flank and its colours show from above; a picture
         // fish, whose back is plain, a little more; a flat fish (the ray) not at all
         const side = this.views.size % 2 ? 1 : -1;
-        const lean = obj.userData.flat ? 0 : side * (isPicture(w.fish.species) ? 0.62 : 0.34);
+        const lean = obj.userData.flat ? 0 : side * 0.16;
         v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean, leap: 0, born: 0, rise: 2 + Math.random() * 9 };
         this.views.set(w.fish.id, v);
         this.group.add(obj);

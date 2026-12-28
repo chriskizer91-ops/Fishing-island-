@@ -18,10 +18,14 @@ import { place } from './game/places';
 import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
 import { painted } from './props/closeup';
 import { trip, type TripId } from './game/trips';
-import { createAngler, createFloat, createLine, createRowBoat, createSailboat, createYacht, type Boat } from './props';
+import { createFloat, createLine } from './props';
+import { catchBoat, type CatchBoat } from './props/catchBoats';
+import { FLOOR, WATERLINE } from './props/catchBoats/hull';
+import { createLiveAngler } from './props/liveAngler';
 import { createRod, type RodModel } from './props/rod';
 import { Hud, type Tone } from './ui/hud';
 import { CardView } from './view/card';
+import { ChaseCam } from './view/chase';
 import { LandingScene } from './view/landing';
 import { loadFisherman } from './props/fisherman';
 import { SwimmerViews, classId, hasModel, realLength, topLength } from './view/swimmers';
@@ -52,27 +56,19 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 const world = createWorld(renderer);
 
 // ---------------------------------------------------------------------------
-// The top-down view
+// The view: from behind him, looking out over the water
 // ---------------------------------------------------------------------------
-/** One metre of the rules is drawn this long: the whole cast (out to 58 m) fits the screen and the fish are big on it. */
+/** One metre of the rules is drawn this long, so the whole cast (out to 58 m) is near enough to see the fish in it. */
 let VIEW = 0.25;
-/**
- * The further out you fish, the higher the view stands (the owner, 2026-12-09): close over the beach, high over the
- * yacht, so the boat is small on a wide sea and the bigger fish have room. The whole cast still fills the screen.
- */
+/** The further out you fish, the higher the view stands and the wider the water (the owner, 2026-12-09). */
 const HEIGHT: Record<TripId, number> = { beach: 0.8, rowboat: 1, sailboat: 1.3, yacht: 1.6 };
 let high = 1;
-/** When a fish is hooked the view swings down from straight above to look out over the angler's shoulder at it (degrees). */
-const FIGHT_TILT = 34;
-let tilt = 0;
-/** The hat and rod are drawn this much bigger than life from above (the fish have their own rule: `topLength`). */
+/** He, his rod and the boat are drawn this much bigger than life here (the fish have their own rule: `topLength`). */
 const ANGLER_SIZE = 1.5;
-/** Ground shown behind the angler, and the least water shown to each side of him (metres on screen). */
-const BEHIND = 2.6;
-const SIDE = 5.6;
-const TOP_FOV = 30;
-const camera = new THREE.PerspectiveCamera(TOP_FOV, 1, 1, 4000);
-camera.up.set(0, 0, -1);
+/** How far in from the boat's side he stands (life size, m). */
+const STAND = 0.6;
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 4000);
+const chase = new ChaseCam(camera);
 /** The landing's camera: the angler's own eyes. */
 const closeCam = new THREE.PerspectiveCamera(60, 1, 0.05, 4000);
 /** A place of the rules (x right, y out) on the water (x, z). */
@@ -87,20 +83,23 @@ else { save.trip = 'beach'; save.place = trip('beach').place; save.rod = trip('b
 const session: Session = newSession(save, Math.random, hasModel);
 if (!chosen) delete save.trip;
 
-const angler = createAngler('hat');
+const angler = createLiveAngler(world.scene);
 angler.group.scale.setScalar(ANGLER_SIZE);
 const line = createLine();
 const float = createFloat();
 const swimmers = new SwimmerViews();
 world.scene.add(angler.group, line.object, float.group, swimmers.group);
-let boat: Boat | null = null;
+/** The boat under his feet (null = on foot). The landing shows the same one. */
+let boat: CatchBoat | null = null;
 
 // where the float will land: a ring on the water, and a dotted line showing the aim
 const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 40), new THREE.MeshBasicMaterial({ color: 0xff8a3c, transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide }));
 ring.rotation.x = -Math.PI / 2;
 ring.renderOrder = 10;
-const aimGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]);
-const aimLine = new THREE.Line(aimGeo, new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, dashSize: 0.35, gapSize: 0.5, depthTest: false }));
+const AIM_STEPS = 28;
+const aimGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: AIM_STEPS + 1 }, () => new THREE.Vector3()));
+const aimLine = new THREE.Line(aimGeo, new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, dashSize: 0.35, gapSize: 0.5, depthWrite: false }));
+aimLine.frustumCulled = false;
 aimLine.renderOrder = 9;
 // splashes: rings that spread and fade, and patches of white foam
 interface Splash { mesh: THREE.Mesh; age: number; life: number; from: number; to: number; alpha: number }
@@ -203,17 +202,12 @@ function arrive(): void {
   if (cut && !isPicture(cut.landed.fish.species)) releaseFish(cut.landed.fish.species, classId(cut.landed.fish), 'hero');
   world.setPlace(save.place);
   sounds.setPlace(save.place === 'lake' ? 0.25 : place(save.place).water === 'river' ? 0.5 : 1);
-  if (boat) world.scene.remove(boat.group);
   boat = null;
   const from = save.trip ?? 'beach';
   high = HEIGHT[from];
   VIEW = 0.25 * high;
-  camHalf = 0;
-  if (from !== 'beach') {
-    boat = from === 'rowboat' ? createRowBoat() : from === 'yacht' ? createYacht() : createSailboat();
-    boat.group.scale.setScalar(ANGLER_SIZE);
-    world.scene.add(boat.group);
-  }
+  chase.cut();
+  if (from !== 'beach') boat = catchBoat(from);
   setCloseBoat(from);
   for (const st of structures) world.scene.remove(st.view.group);
   structures.length = 0;
@@ -250,16 +244,24 @@ function onWater(e: PointerEvent): THREE.Vector3 | null {
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
   return ray.ray.intersectPlane(water, hit);
 }
+/** Whether a pointer is on him (or on the deck round him), not on the water. */
+function onHim(e: PointerEvent): boolean {
+  const r = canvas.getBoundingClientRect(), at = angler.group.position;
+  const p = tmp.copy(at).project(camera), px = r.left + ((p.x + 1) / 2) * r.width, foot = r.top + ((1 - p.y) / 2) * r.height;
+  const q = tmp.copy(at).setY(at.y + 1.85 * ANGLER_SIZE).project(camera), head = r.top + ((1 - q.y) / 2) * r.height;
+  const tall = Math.max(40, foot - head);
+  return Math.abs(e.clientX - px) < tall * 0.24 && e.clientY > head - 8 && e.clientY < foot + tall * 0.2;
+}
 function aimAt(e: PointerEvent): void {
-  const at = onWater(e);
-  if (!at || at.z > -1) return;
+  const at = onWater(e) ?? tmp.copy(ray.ray.direction).multiplyScalar(200).add(ray.ray.origin); // (above the horizon: as far out as can be)
+  if (at.z > -1.6 * ANGLER_SIZE) return;
   aimTo = Math.max(-CAST.maxAim, Math.min(CAST.maxAim, Math.atan2(at.x, -at.z)));
 }
 
 /**
  * The cast with a pointer: press, pull back, let go (or flick forward). How far you pull is how far the rod is
  * drawn back and how far the cast will go; a ring on the water shows where it will land. Press out on the water
- * to cast along that line, or press on the hat and pull like a catapult: the cast goes the opposite way.
+ * to cast along that line, or press on him and pull like a catapult: the cast goes the opposite way.
  */
 interface Pull { x0: number; y0: number; aim: number; power: number; sling: boolean }
 let pull: Pull | null = null;
@@ -269,7 +271,7 @@ let nudge = 0; // seconds left to show "pull back, then let go"
 const pullFull = (): number => Math.max(110, Math.min(230, canvas.clientHeight * 0.24));
 function pullStart(e: PointerEvent): void {
   const at = onWater(e);
-  const sling = !at || Math.hypot(at.x, at.z) < 1.3 * ANGLER_SIZE || at.z > -1;
+  const sling = onHim(e) || (!!at && at.z > -1.6 * ANGLER_SIZE);
   if (!sling) aimAt(e);
   pull = { x0: e.clientX, y0: e.clientY, aim: sling ? session.aim : aimTo ?? session.aim, power: 0, sling };
 }
@@ -407,6 +409,7 @@ setTimeout(() => {
   for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
   loadFisherman(bytes.buffer).then((m) => {
     stage.setMan(m);
+    angler.setMan(m);
     setTimeout(() => { unpacked = true; warmLanding(); }, 600);
   }).catch((e) => console.error('the fisherman did not load', e));
 }, 250);
@@ -454,8 +457,9 @@ function startLanding(landed: Landed): void {
     // (a fish of a few ounces is drawn a little larger, or it would be a speck in his hands)
     fish: obj, length: Math.max(0.36, realLength(fish)), model: fishLength(fish.species, cls), pounds: fish.oz / 16, rod, afloat: !!boat,
   };
-  if (boat) boat.group.visible = false;
-  for (const st of structures) st.view.group.visible = false; // (the plain shapes of the view from above)
+  for (const st of structures) st.view.group.visible = false; // (they are drawn for the longer view)
+  angler.lend(true);
+  if (boat) { boat.group.scale.setScalar(1); boat.group.rotation.set(0, 0, 0); }
   stage.start(begin);
   if (!ready && !isPicture(fish.species)) {
     // not painted in time (a very short fight): the close-up model as soon as its skin is
@@ -530,7 +534,8 @@ function clearLanding(): Landing | null {
   world.scene.remove(done.obj);
   disposeFish(done.obj);
   for (const st of structures) st.view.group.visible = true;
-  if (boat) boat.group.visible = true;
+  angler.lend(false);
+  chase.cut();
   return done;
 }
 function endLanding(): void {
@@ -561,7 +566,6 @@ new ResizeObserver(fit).observe(canvas);
 
 const tip = new THREE.Vector3(), end = new THREE.Vector3(), tmp = new THREE.Vector3(), castFrom = new THREE.Vector3();
 let time = 0;
-let camHalf = 0, camX = 0;
 // the float's shadow on the water while it flies: how high it is shows in how far the shadow stands off
 const shade = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ color: 0x06202a, transparent: true, opacity: 0.4, depthWrite: false }));
 shade.rotation.x = -Math.PI / 2;
@@ -659,13 +663,18 @@ function frame(dt: number): void {
   // the world, and the boat riding it
   world.update(dt);
   let feet = world.groundHeight(0, 0) ?? 0;
-  if (boat) {
-    const bob = world.waterHeight(0, 0);
-    boat.group.position.set(-boat.stand.x * ANGLER_SIZE, bob, -boat.stand.z * ANGLER_SIZE);
-    boat.group.rotation.set(Math.sin(time * 0.7) * 0.018, 0, Math.sin(time * 0.9 + 1) * 0.022);
-    boat.update(dt);
-    feet = bob + boat.stand.y * ANGLER_SIZE;
-  }
+  if (boat && !landing) {
+    // it rides the swell, and the sea is kept out of it
+    const K = ANGLER_SIZE, rail = world.waterHeight(0, 0) - WATERLINE * K, edge = -STAND * K;
+    boat.group.visible = true;
+    boat.group.scale.setScalar(K);
+    boat.group.position.set(0, rail, edge);
+    boat.group.rotation.set(Math.sin(time * 0.7) * 0.01, 0, Math.sin(time * 0.9 + 1) * 0.012);
+    const p = boat.plan;
+    stage.water.hull({ beam: p.beam * K, bow: p.bow * K, bowFrom: p.bowFrom * K, sternFrom: p.sternFrom * K, stern: p.stern * K, transom: p.transom }, edge);
+    stage.water.hullFoot(rail - 0.64 * K);
+    feet = rail + FLOOR * K;
+  } else if (!landing) stage.water.hull(null);
   angler.group.position.set(0, feet, 0);
 
   for (const e of events) {
@@ -729,6 +738,10 @@ function frame(dt: number): void {
     if (!swimmers.mouth(s.target.fish.id, end)) end.set(sx(s.target.x), -s.target.depth, sz(s.target.y));
     angler.setStrain(s.fight.tension, end);
   } else angler.setStrain(0, tmp.set(landX, 0, landZ));
+  angler.setReel(s.reel);
+  // he watches the fish he has on, or the float, or the water where he means to cast
+  const seen = castLanding(preview ? preview.power : 0.45, preview ? preview.aim : s.aim);
+  angler.setLook(fighting ? end : s.phase === 'fly' || s.phase === 'wait' || s.phase === 'bite' ? tmp.set(landX, 0, landZ) : tmp.set(sx(seen.x), 0, sz(seen.y)));
   angler.update(dt);
   angler.tip(tip);
   const showFloat = !landing && (s.phase === 'fly' || s.phase === 'wait' || s.phase === 'bite');
@@ -770,8 +783,10 @@ function frame(dt: number): void {
     const aim = preview ? preview.aim : s.aim;
     const far = castLanding(1, aim), near = castLanding(0, aim);
     const pos = aimGeo.getAttribute('position') as THREE.BufferAttribute;
-    pos.setXYZ(0, sx(near.x) * 0.6, 0.12, sz(near.y) * 0.6);
-    pos.setXYZ(1, sx(far.x), 0.12, sz(far.y));
+    for (let i = 0; i <= AIM_STEPS; i++) {
+      const k = i / AIM_STEPS, x = sx(near.x + (far.x - near.x) * k), z = sz(near.y + (far.y - near.y) * k);
+      pos.setXYZ(i, x, world.waterHeight(x, z) + 0.12, z);
+    }
     pos.needsUpdate = true;
     aimLine.computeLineDistances();
     if (preview) {
@@ -795,34 +810,14 @@ function frame(dt: number): void {
     }
   }
 
-  // the camera: straight above, the angler near the bottom of the screen and the whole cast in view
-  // While a fish is on, it comes in close on the angler and the fish and follows them; with the float out it leans that way.
-  const behind = BEHIND * high;
-  const whole = Math.max((CAST.far * VIEW + 0.8 + behind) / 2, (SIDE * high) / camera.aspect);
-  let wantHalf = whole, wantX = 0;
-  if (fighting && s.target) {
-    const fx = sx(s.target.x), fz = -sz(s.target.y);
-    wantX = fx * 0.5;
-    wantHalf = Math.max((fz + 3.4 + behind) / 2, whole * 0.42, (Math.abs(fx - wantX) + 2.2) / camera.aspect);
-  } else if (showFloat) {
-    wantX = landX * 0.35;
-    wantHalf = Math.max((-landZ + 5 + behind) / 2, whole * 0.62, (Math.abs(landX - wantX) + 3) / camera.aspect);
-  }
-  wantHalf = Math.min(whole, wantHalf);
-  if (!camHalf) camHalf = whole;
-  camHalf += (wantHalf - camHalf) * Math.min(1, 1.8 * dt);
-  camX += (wantX - camX) * Math.min(1, 1.8 * dt);
-  const mid = behind - camHalf;
-  // the swing down for a fight: the eye goes back and down round the middle of the view, which stays where it was
-  tilt += ((fighting ? 1 : 0) - tilt) * Math.min(1, 1.6 * dt);
-  const lean = (tilt * tilt * (3 - 2 * tilt) * FIGHT_TILT * Math.PI) / 180;
-  const far = camHalf / Math.tan((TOP_FOV * Math.PI) / 360);
-  camera.position.set(camX, feet + far * Math.cos(lean), mid + far * Math.sin(lean));
-  camera.lookAt(tmp.set(camX, feet, mid));
-  if (shake > 0.01) {
-    const k = shake * shake * 0.2 * high;
-    camera.position.x += Math.sin(time * 61) * k;
-    camera.position.z += Math.cos(time * 53) * k;
+  // the camera, behind him
+  if (!landing) {
+    chase.frame(dt, { mode: fighting ? 'fight' : showFloat ? 'float' : 'aim', at: fighting ? end : tmp.set(landX, 0, landZ), feet, high, aspect: camera.aspect });
+    if (shake > 0.01) {
+      const k = shake * shake * 0.09;
+      camera.position.x += Math.sin(time * 61) * k;
+      camera.position.y += Math.cos(time * 53) * k;
+    }
   }
   shake *= Math.exp(-4.2 * dt);
   chumFrame(s.chum ? s.chum.t : 0);
@@ -859,7 +854,7 @@ requestAnimationFrame(loop);
 
 // for the checks: lets a script read the game and drive it
 (window as unknown as { __game: unknown }).__game = {
-  session, save, world, camera, card, frame, stage,
+  session, save, world, camera, card, frame, stage, swimmers,
   /** The fisherman of the landing has unpacked. */
   ready: () => stage.ready,
   landing: () => !!landing,

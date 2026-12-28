@@ -335,7 +335,7 @@ vec2 bankMirror(vec3 p, vec3 r) {
 }
 
 void main() {
-  if (uFx > 0.5 && uHull.y > 0.0 && vWorld.y > uHull.w && vWorld.x > uHullX.x && vWorld.x < uHullX.w) {
+  if (uHull.y > 0.0 && vWorld.y > uHull.w && vWorld.x > uHullX.x && vWorld.x < uHullX.w) {
     // (the same sum as hullShare in src/props/catchBoats/hull.ts)
     float b = max(0.0, (uHullX.y - vWorld.x) / (uHullX.y - uHullX.x)), s = max(0.0, (vWorld.x - uHullX.z) / (uHullX.w - uHullX.z));
     if (abs(vWorld.z - uHull.x) < uHull.y * (1.0 - pow(b, 2.2)) * (1.0 - (1.0 - uHull.z) * s * s) - 0.06) discard;
