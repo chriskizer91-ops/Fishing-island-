@@ -13,7 +13,6 @@
  * Boat space: metres, y up, the water at y = 0.
  */
 import * as THREE from 'three';
-import type { BoatId } from '../game/tackle';
 import { Flag } from './build';
 import { RAFT_DECK_Y, buildRaft } from './raft';
 import { createSloop } from './sloopModel';
@@ -80,7 +79,7 @@ function sloopBoat(): Boat {
   };
 }
 
-/** A boat to stand on. 'catamaran' is the sloop for now. */
-export function createBoat(id: Exclude<BoatId, 'shore'>): Boat {
+/** A boat to stand on (from the older views). */
+export function createBoat(id: 'raft' | 'sloop'): Boat {
   return id === 'raft' ? raftBoat() : sloopBoat();
 }

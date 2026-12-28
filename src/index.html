@@ -37,12 +37,37 @@ body { background: #0a3554; color: var(--text); font-family: var(--body); font-s
 #facts span { color: var(--muted); font-size: 14px; }
 #facts span i { font-style: normal; color: var(--text); font-weight: 600; }
 #menu { display: flex; gap: 6px; }
+.pic { flex: none; width: 76px; height: 52px; border-radius: 7px; overflow: hidden; background: radial-gradient(ellipse at 50% 30%, #2f8fb4 0%, #15608a 70%, #0f4c70 100%); }
+.pic img, #bait img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.rowi:has(.pic) > div:not(.acts) { flex: 1; }
+.rowi.lead { border: 2px solid var(--accent); padding: 12px; }
+.rowi small { display: block; }
+.acts { display: flex; flex-direction: column; gap: 5px; flex: none; align-items: stretch; }
+.go.quiet { background: none; border: 2px solid var(--accent); color: var(--accent); padding: 8px 12px; }
+.go.quiet[disabled] { border-color: var(--panel-2); color: var(--muted); }
+.card h3 { font: 700 19px/1.1 var(--display); text-transform: uppercase; letter-spacing: 0.03em; margin: 6px 0 0; }
+.card p { margin: 0; }
+.pic:empty { display: none; }
+.goal { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text); }
+.goal span { flex: 1; }
+.goal i { flex: none; width: 84px; height: 6px; border-radius: 3px; background: rgba(4, 26, 40, 0.75); overflow: hidden; }
+.goal u { display: block; height: 100%; background: var(--warn); }
+#goals { flex-basis: 100%; }
+#goals .goal { background: var(--panel); width: fit-content; min-width: 280px; padding: 3px 12px; }
+#goals .goal:first-child { border-radius: 8px 8px 0 0; padding-top: 6px; } #goals .goal:last-child { border-radius: 0 0 8px 8px; padding-bottom: 6px; } #goals .goal:only-child { border-radius: 8px; }
+#goals.off, #bait.off, #net.off { display: none; }
+#bait, #net { font: 700 16px/1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--text); background: var(--panel-solid); border: 2px solid var(--sea); border-radius: 10px; min-height: 62px; padding: 0 8px; cursor: pointer; }
+#bait { width: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; }
+#bait img { height: 34px; }
+#net { width: 70px; }
+#net[disabled], #bait[disabled] { opacity: 0.55; cursor: default; }
 .says { display: block; margin-top: 3px; font-style: italic; }
 .small { font: 600 14px var(--body); color: var(--text); background: var(--panel); border: 1px solid transparent; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
 .small:hover { border-color: var(--sea); }
 .small.ready { border-color: var(--accent); color: var(--accent); }
 button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
-#mid { top: 70px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 12px; }
+/* (--top is where the strip at the top ends: it wraps on narrow screens) */
+#mid { top: max(70px, var(--top, 70px)); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 12px; }
 #strain { width: min(560px, 100%); display: none; }
 #strain.on { display: block; }
 #bar { position: relative; height: 14px; border-radius: 4px; overflow: visible; background: linear-gradient(90deg, var(--safe) 0 60%, var(--warn) 60% 85%, var(--danger) 85% 100%); box-shadow: 0 0 0 4px rgba(4, 26, 40, 0.55); }
@@ -108,10 +133,10 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 .head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0a3554; font: 700 26px var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
 #loading.off { display: none; }
-@media (max-width: 760px) { #mid { top: 122px; } }
 /* on a narrow screen a harness button would squeeze the reel: the reel has a row to itself */
 @media (max-width: 620px) { #bottom:has(#lean:not(.off)) { flex-wrap: wrap; } #bottom:has(#lean:not(.off)) .reel { flex: 1 0 100%; } #bottom:has(#lean:not(.off)) #lean, #bottom:has(#lean:not(.off)) #act { flex: 1; } body:has(#lean:not(.off)) #mid:has(#strain.on) #msg { bottom: 166px; } }
-@media (max-width: 520px) { #msg { font-size: 23px; } #mid:has(#strain.on) #msg { font-size: 20px; } #act { width: 108px; font-size: 18px; } #mid { top: 132px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
+@media (max-width: 620px) { #bottom:has(#bait:not(.off)) { flex-wrap: wrap; } #bottom:has(#bait:not(.off)) .reel { display: none; } #bottom:has(#bait:not(.off)) #act { flex: 1 0 100%; } #bottom:has(#bait:not(.off)) #bait { flex: 1.5; } #bottom:has(#bait:not(.off)) #net, #bottom:has(#bait:not(.off)) #chum { flex: 1; } .pic { width: 58px; height: 44px; } }
+@media (max-width: 520px) { #msg { font-size: 23px; } #mid:has(#strain.on) #msg { font-size: 20px; } #act { width: 108px; font-size: 18px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
 </style>
 </head>
 <body>
@@ -120,10 +145,11 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
   <div id="facts"><b id="placeName"></b><span>Coins <i id="coins">0</i></span><span>Rod <i id="rodName"></i></span><span>Boat <i id="boatName"></i></span></div>
   <div id="menu">
     <button class="small" id="openPlaces" type="button">Where to fish</button>
-    <button class="small" id="openShop" type="button" style="display:none">Rods</button>
+    <button class="small" id="openShop" type="button" style="display:none">Shop</button>
     <button class="small" id="openJournal" type="button">Journal</button>
     <button class="small" id="sound" type="button" aria-pressed="true">Sound on</button>
   </div>
+  <div id="goals"></div>
 </div>
 <div class="hud" id="mid">
   <div id="strain"><div id="bar"><div id="mark"></div></div><div class="ends"><span id="strainSays">Line strain</span><span id="lineOut"></span></div></div>
@@ -134,6 +160,8 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
     <div id="slider" role="slider" tabindex="0" aria-label="Reel speed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-disabled="true"><div id="fill"></div><div id="low"></div><div id="thumb"></div></div>
     <div class="ends"><span>Stop</span><b id="gear">Reel speed</b><span>Fast</span></div>
   </div>
+  <button id="bait" type="button" title="Change the bait (key B)"></button>
+  <button id="net" class="off" type="button" title="Throw the net for bait (key N)">Net</button>
   <button id="chum" type="button" title="Throw chum on the water to draw fish in (key C)">Chum</button>
   <button id="lean" class="off" type="button" title="Hold to lean back in the harness while it runs (F or Shift)"><i></i><span>Lean back</span></button>
   <button id="act" type="button">Hold to cast</button>

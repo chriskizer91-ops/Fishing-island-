@@ -31,6 +31,7 @@ for (; n < longest * fps; n++) {
     if (s.phase === 'aim' && !g.landing() && n > 8) {
       // aim at a fish, a little to one side of it, and hold until the power is right
       const fish = s.swimmers.filter((w) => w.mode === 'wander' && (!want || w.fish.species === want));
+      for (const w of fish) g.tempt(w.fish);
       const f = (fish.length ? fish : s.swimmers).slice().sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
       const x = f.x + 3.4, y = f.y + 0.5, a = Math.atan2(x, y);
       const off = a - s.aim;

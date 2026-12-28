@@ -60,10 +60,10 @@ describe('the rod decides the heaviest fish you can land', () => {
 });
 
 describe('boats', () => {
-  it('go shore, raft, small sailboat, big sailboat', () => {
-    expect(BOATS.map((b) => b.id)).toEqual(['shore', 'raft', 'sloop', 'catamaran']);
-    expect(boatReaches('sloop', 'raft')).toBe(true);
-    expect(boatReaches('raft', 'sloop')).toBe(false);
+  it('go shore, row boat, sailboat, yacht', () => {
+    expect(BOATS.map((b) => b.id)).toEqual(['shore', 'rowboat', 'sailboat', 'yacht']);
+    expect(boatReaches('sailboat', 'rowboat')).toBe(true);
+    expect(boatReaches('rowboat', 'sailboat')).toBe(false);
     expect(boatReaches('shore', 'shore')).toBe(true);
   });
 
@@ -73,11 +73,11 @@ describe('boats', () => {
     landFish(j, { id: 'a', species: 'bass', oz: 2, classIndex: 0 });
     expect(boatEarned(j)).toBe('shore');
     landFish(j, { id: 'b', species: 'snook', oz: 12, classIndex: 0 });
-    expect(boatEarned(j)).toBe('raft');
+    expect(boatEarned(j)).toBe('rowboat');
     landFish(j, { id: 'c', species: 'tarpon', oz: lb(5), classIndex: 0 });
-    expect(boatEarned(j)).toBe('sloop');
+    expect(boatEarned(j)).toBe('sailboat');
     landFish(j, { id: 'd', species: 'catfish', oz: lb(65), classIndex: 1 });
-    expect(boatEarned(j)).toBe('catamaran');
+    expect(boatEarned(j)).toBe('yacht');
   });
 
   it('can each be earned from the places the boat before it reaches, with a rod that can land the fish', () => {
@@ -88,7 +88,7 @@ describe('boats', () => {
       // some fish living there can weigh that much
       expect(reachable.some((id) => rulesFor(id).capOz >= need)).toBe(true);
     }
-    // the raft can be earned on the cane pole alone: a Baby snook from the home island
+    // the row boat can be earned on the cane pole alone: a Baby snook from the home island
     expect(place('home').fish).toContain('snook');
     expect(canLand('cane', babyOz('snook'))).toBe(true);
     expect(babyOz('snook')).toBeGreaterThanOrEqual(BOATS[1].earnedAtOz);

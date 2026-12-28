@@ -19,6 +19,8 @@ export interface LiveAngler extends Angler {
   setMan(man: Fisherman): void;
   /** Hand the man over to the landing (true) or take him back (false). */
   lend(away: boolean): void;
+  /** Put the rod down (to throw the net) or take it up again. */
+  holdRod(on: boolean): void;
   /** How fast the reel is being wound (0..1). */
   setReel(speed: number): void;
   /** Leaning back in the harness, all his weight on the rod. */
@@ -221,6 +223,7 @@ export function createLiveAngler(home: THREE.Object3D): LiveAngler {
       man.group.visible = !gone;
       if (!gone) { man.bones['head'].scale.setScalar(1); man.gloves = false; }
     },
+    holdRod(on) { rod.group.visible = on; },
     setRod(id) {
       if (rod.id === id) return;
       turn.remove(rod.group);

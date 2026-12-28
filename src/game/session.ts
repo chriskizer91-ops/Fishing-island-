@@ -13,14 +13,15 @@
  * boat you have earned decides where you can go.
  */
 import { landFish, newJournal, rollFish, rulesFor, type CatchCard, type Fish, type Journal, type Rng, type SpeciesId } from './catch';
-import { CAST, castLanding, judgeCast } from './cast';
+import { BOX_HOLDS, EAGER, bait, liveSize, netHaul, taste, type BaitId, type Taste } from './bait';
+import { CAST, castLanding } from './cast';
 import { fightStep, newFight, type Fight } from './fight';
 import { temperOf } from './temper';
 import { ROD_PRICE, fishValue, nextRod } from './money';
 import { HOME_WATER, HOME_WATER_BOOST, place, type PlaceId } from './places';
 import { FISH_PER_SPOT, fillSpot } from './spawn';
 import { fillTrip, trip, type Structure, type TripId } from './trips';
-import { boatEarned, boatReaches, rod, rodNeeded, type BoatId, type RodId } from './tackle';
+import { boatEarned, boatOf, boatReaches, nextBoat, rod, rodNeeded, type BoatId, type RodId } from './tackle';
 
 /** What is kept between visits to the game. */
 export interface Save {
@@ -30,14 +31,22 @@ export interface Save {
   place: PlaceId;
   /** How many times each spot has been filled, so every filling's fish get their own ids. */
   visits: number;
+  /** The bait on the hook, how many of each are in the box, and the live fish kept for bait. */
+  hook: BaitId;
+  box: Partial<Record<BaitId, number>>;
+  live: Fish[];
+  /** What the player has found out about who eats what (the best of what a species was seen to make of a bait). */
+  tastes: Partial<Record<SpeciesId, Partial<Record<BaitId, Taste>>>>;
   /** A boat lent for the demo, so its player can look ahead without earning it (not part of the rules). */
   lent?: BoatId;
   /** The demo trip being fished (`trips.ts`): its rod and its sizes of fish, with nothing to earn first. */
   trip?: TripId;
 }
 export function newSave(): Save {
-  return { journal: newJournal(), money: 0, rod: 'cane', place: 'home', visits: 0 };
+  return { journal: newJournal(), money: 0, rod: 'cane', place: 'home', visits: 0, hook: 'worm', box: {}, live: [], tastes: {} };
 }
+/** On one of the demo's open spots nothing is earned and no bait runs out. */
+export const isOpen = (save: Save): boolean => !!save.trip;
 
 export type SwimMode = 'wander' | 'approach' | 'flee' | 'away' | 'hooked';
 /** A fish in the water at this spot. */
@@ -67,7 +76,7 @@ export interface Swimmer {
 export const CHUM = { lasts: 24, wait: 30, reach: 34 };
 
 export type Phase = 'aim' | 'charge' | 'fly' | 'wait' | 'bite' | 'fight' | 'card' | 'lost';
-export type LostWhy = 'spooked' | 'nothing' | 'missed' | 'snapped' | 'spooled' | 'tooHeavy' | 'threw' | 'cut';
+export type LostWhy = 'spooked' | 'nothing' | 'refused' | 'missed' | 'snapped' | 'spooled' | 'tooHeavy' | 'threw' | 'cut';
 /** What the catch card shows: the journal's card, the fish, what it sold for, and anything it earned you. */
 export interface Landed {
   fish: Fish;
@@ -77,13 +86,23 @@ export interface Landed {
   newBoat: BoatId | null;
   /** Seconds the fight took. */
   time: number;
+  /** Kept for bait instead of sold. */
+  kept?: boolean;
 }
 export interface Lost {
   why: LostWhy;
   /** For 'tooHeavy': the rod that fish needs. */
   rodNeeded: RodId | null;
   species: SpeciesId | null;
+  /** What was on the hook, and how heavy the fish was (0 = there was none). */
+  bait: BaitId;
+  oz: number;
 }
+
+/** The net in the air and in the water: seconds since it was thrown, where it lands, and what is in it. */
+export interface NetThrow { t: number; x: number; y: number; haul: Partial<Record<BaitId, number>> }
+/** Seconds until the net lands, until it is back in his hands, and until it can be thrown again. */
+export const NET = { lands: 0.8, back: 2.6, wait: 20, out: 27 };
 
 export interface Session {
   save: Save;
@@ -109,6 +128,13 @@ export interface Session {
   /** Chum on the water and the seconds it has left, and the seconds until more can be thrown. */
   chum: { x: number; y: number; t: number } | null;
   chumWait: number;
+  net: NetThrow | null;
+  netWait: number;
+  /** What the fish on its way makes of the bait, and how long it will nose it before it bites (s). */
+  eager: Taste;
+  dither: number;
+  /** The bait this cast went out with. */
+  sent: BaitId;
 }
 
 /** The player's input for one frame. */
@@ -133,10 +159,12 @@ export interface Input {
   lean?: boolean;
   /** Throw chum here (only between casts, and only when `chumWait` has run out). */
   chum?: { x: number; y: number } | null;
+  /** Throw the net (only between casts). */
+  net?: boolean;
 }
 export const NO_INPUT: Input = { press: false, release: false, aimTo: null, aimTurn: 0, reelTo: null, reelTurn: 0 };
 
-export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'leap' | 'snag' | 'threw' | 'cut' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat' | 'chum';
+export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'leap' | 'snag' | 'threw' | 'cut' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat' | 'chum' | 'net' | 'netLands' | 'netUp' | 'refused';
 
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 /** Seconds the float is in the air: a short lob lands sooner than a long cast. */
@@ -148,10 +176,19 @@ const STRIKE_WINDOW = 1.4;
 export function newSession(save: Save, rng: Rng, modelled: (species: SpeciesId) => boolean = () => true): Session {
   const s: Session = {
     save, modelled, swimmers: [], phase: 'aim', t: 0, aim: 0, power: 0, powerDir: 1, land: { x: 0, y: 20 },
-    target: null, fight: null, reel: 0, landed: null, lost: null, clock: 0, chum: null, chumWait: 0,
+    target: null, fight: null, reel: 0, landed: null, lost: null, clock: 0, chum: null, chumWait: 0, net: null, netWait: 0, eager: 'takes', dither: 0, sent: save.hook,
   };
   fill(s, rng);
   return s;
+}
+
+/** What the fish hold near where he is fishing, and the boat he is in. */
+export function structureOf(save: Save): Structure[] {
+  return save.trip ? trip(save.trip).structure : place(save.place).structure;
+}
+export function boatHere(save: Save): BoatId {
+  if (save.trip) return save.trip === 'beach' ? 'shore' : save.trip;
+  return save.place === 'home' ? 'shore' : boatNow(save); // (his own island is fished from the sand)
 }
 
 /** Puts a fresh set of fish in the water of the current place. */
@@ -159,10 +196,10 @@ function fill(s: Session, rng: Rng): void {
   s.save.visits += 1;
   const key = `${s.save.trip ?? s.save.place}:${s.save.visits}`;
   const fish = s.save.trip ? fillTrip(trip(s.save.trip), rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, FISH_PER_SPOT, s.modelled);
-  const hold = s.save.trip ? trip(s.save.trip).structure : [];
+  const hold = structureOf(s.save);
   s.swimmers = fish.map((f, i) => {
     if (hold.length) {
-      // on a trip the fish keep to the rocks, weed, reef and sunken wood: each makes its home round one of them
+      // the fish keep to the rocks, weed, reef and sunken wood: each makes its home round one of them
       const at = hold[i % hold.length];
       const a = rng() * Math.PI * 2, d = at.r * 0.4 + rng() * (at.r * 0.6 + 4);
       return swimmerOf(s, f, { x: at.x + Math.cos(a) * d, y: clamp(at.y + Math.sin(a) * d, 10, 56) }, rng);
@@ -261,6 +298,7 @@ export function goTrip(s: Session, id: TripId, rng: Rng): boolean {
   s.save.trip = id;
   s.save.place = t.place;
   s.save.rod = t.rod;
+  s.save.hook = OPEN_BAIT[id];
   reset(s);
   fill(s, rng);
   return true;
@@ -283,11 +321,93 @@ function reset(s: Session): void {
   s.lost = null;
   s.reel = 0;
   s.power = 0;
+  s.net = null;
 }
+/**
+ * What the fish make of the bait where the float lands: one right under it is scared off; otherwise the one that wants
+ * it most comes (its favourite draws it from further away); if none wants it, the nearest may still come for a look.
+ */
+export function judgeBait(s: Session, x: number, y: number): { what: 'spooked' | 'interested' | 'refused' | 'nothing'; fish: Swimmer | null; taste: Taste } {
+  let best: { w: Swimmer; d: number; t: Taste } | null = null;
+  const order: Taste[] = ['loves', 'takes', 'no'];
+  for (const w of s.swimmers) {
+    if (w.mode !== 'wander') continue;
+    const d = Math.hypot(w.x - x, w.y - y);
+    if (d < CAST.spook) return { what: 'spooked', fish: w, taste: 'no' };
+    const t = taste(w.fish, s.save.hook);
+    if (d >= EAGER[t].notice) continue;
+    if (!best || order.indexOf(t) < order.indexOf(best.t) || (t === best.t && d < best.d)) best = { w, d, t };
+  }
+  if (!best) return { what: 'nothing', fish: null, taste: 'no' };
+  return { what: best.t === 'no' ? 'refused' : 'interested', fish: best.w, taste: best.t };
+}
+
+/** Write down what a species made of a bait (the best it has been seen to: a bigger one may turn down what a small one takes). */
+function learn(save: Save, species: SpeciesId, id: BaitId, t: Taste): void {
+  const known = (save.tastes[species] ??= {}), was = known[id];
+  if (!was || t === 'loves' || (t === 'takes' && was === 'no')) known[id] = t;
+}
+
+/** How many of a bait he has: worms and the open spots' bait never run out. */
+export function baitLeft(save: Save, id: BaitId): number {
+  if (id === 'worm' || isOpen(save)) return Infinity;
+  return bait(id).kind === 'live' ? save.live.filter((f) => liveSize(f.oz) === id).length : save.box[id] ?? 0;
+}
+/** Put a bait on the hook, if there is any. */
+export function setBait(save: Save, id: BaitId): boolean {
+  if (baitLeft(save, id) <= 0) return false;
+  save.hook = id;
+  return true;
+}
+/** The bait on the hook is gone. When it was the last, a worm goes on next. */
+function useBait(save: Save): void {
+  const id = save.hook;
+  if (id === 'worm' || isOpen(save)) return;
+  if (bait(id).kind === 'live') {
+    const i = save.live.findIndex((f) => liveSize(f.oz) === id);
+    if (i >= 0) save.live.splice(i, 1);
+  } else save.box[id] = Math.max(0, (save.box[id] ?? 0) - 1);
+  if (baitLeft(save, id) <= 0) save.hook = 'worm';
+}
+/** Buy a packet of bait. */
+export function buyBait(save: Save, id: BaitId): boolean {
+  const b = bait(id);
+  if (!b.price || !b.pack || save.money < b.price || (save.box[id] ?? 0) >= BOX_HOLDS) return false;
+  save.money -= b.price;
+  save.box[id] = Math.min(BOX_HOLDS, (save.box[id] ?? 0) + b.pack);
+  return true;
+}
+/** Whether the fish on the card could go in the live well: small enough, and room for it. */
+export function canKeep(s: Session): boolean {
+  const l = s.landed;
+  return !!l && !l.kept && !isOpen(s.save) && liveSize(l.fish.oz) !== null && s.save.live.length < boatOf(boatNow(s.save)).well;
+}
+/** Keep the fish on the card for bait: the money it fetched goes back. (It has been landed, so the journal has it either way.) */
+export function keepForBait(s: Session): boolean {
+  if (!canKeep(s) || !s.landed) return false;
+  if (s.landed.card.counted) s.save.money = Math.max(0, s.save.money - s.landed.value);
+  s.save.live.push(s.landed.fish);
+  s.landed.kept = true;
+  return true;
+}
+
+/** What he is working toward: the next rod and the next boat, and how far along he is (0..1). */
+export function goals(save: Save): { rod: { id: RodId; price: number; share: number } | null; boat: { id: BoatId; oz: number; share: number } | null } {
+  const r = nextRod(save.rod), b = nextBoat(boatNow(save)), best = save.journal.heaviest?.record.oz ?? 0;
+  return {
+    rod: r ? { id: r, price: ROD_PRICE[r], share: clamp(save.money / ROD_PRICE[r], 0, 1) } : null,
+    boat: b ? { id: b.id, oz: b.earnedAtOz, share: clamp(best / b.earnedAtOz, 0, 1) } : null,
+  };
+}
+
+/** The bait each open spot starts with: something most of its fish will take. */
+export const OPEN_BAIT: Record<TripId, BaitId> = { beach: 'minnow', rowboat: 'small', sailboat: 'middle', yacht: 'big' };
+
 function lose(s: Session, why: LostWhy, events: GameEvent[]): void {
   const sw = s.target;
-  s.lost = { why, rodNeeded: why === 'tooHeavy' && sw ? rodNeeded(sw.fish.oz) : null, species: sw ? sw.fish.species : null };
-  if (sw && why !== 'nothing') {
+  s.lost = { why, rodNeeded: why === 'tooHeavy' && sw ? rodNeeded(sw.fish.oz) : null, species: sw ? sw.fish.species : null, bait: s.sent, oz: sw ? sw.fish.oz : 0 };
+  if (sw && why === 'refused') sw.mode = 'wander'; // (it only turns away)
+  else if (sw && why !== 'nothing') {
     sw.mode = 'flee';
     sw.t = 0;
   }
@@ -296,7 +416,7 @@ function lose(s: Session, why: LostWhy, events: GameEvent[]): void {
   if (why === 'snapped' || why === 'tooHeavy') events.push('snapped');
   else if (why === 'spooled' || why === 'threw' || why === 'cut') events.push(why);
   else if (why === 'missed') events.push('missed');
-  else if (why === 'spooked') events.push('spooked');
+  else if (why === 'spooked' || why === 'refused') events.push(why);
 }
 
 function moveSwimmers(s: Session, dt: number): void {
@@ -340,9 +460,10 @@ function moveSwimmers(s: Session, dt: number): void {
       steered = true;
     } else if (w.mode === 'approach') {
       const dx = s.land.x - w.x, dy = s.land.y - w.y, d = Math.hypot(dx, dy);
-      if (d > 0.9) {
-        w.x += (dx / d) * 3.5 * dt;
-        w.y += (dy / d) * 3.5 * dt;
+      const go = EAGER[s.eager].speed;
+      if (d > (s.eager === 'no' ? 2.6 : 0.9)) {
+        w.x += (dx / d) * go * dt;
+        w.y += (dy / d) * go * dt;
       }
       w.depth += (0.35 - w.depth) * Math.min(1, 0.8 * dt);
       effort = 0.5;
@@ -415,6 +536,23 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
   s.t += dt;
   moveSwimmers(s, dt);
   s.chumWait = Math.max(0, s.chumWait - dt);
+  s.netWait = Math.max(0, s.netWait - dt);
+  if (s.net) {
+    const was = s.net.t;
+    s.net.t += dt;
+    if (was < NET.lands && s.net.t >= NET.lands) events.push('netLands');
+    if (s.net.t >= NET.back) {
+      for (const [id, n] of Object.entries(s.net.haul) as [BaitId, number][]) s.save.box[id] = Math.min(BOX_HOLDS, (s.save.box[id] ?? 0) + n);
+      events.push('netUp');
+      s.net = null;
+    }
+    if (s.phase === 'aim') input = NO_INPUT; // (his hands are full)
+  } else if (input.net && s.phase === 'aim' && s.netWait <= 0 && !isOpen(s.save)) {
+    s.net = { t: 0, x: Math.sin(s.aim) * NET.out, y: Math.cos(s.aim) * NET.out, haul: netHaul(place(s.save.place).net, rng) };
+    s.netWait = NET.wait;
+    events.push('net');
+    input = NO_INPUT;
+  }
   if (s.chum && (s.chum.t -= dt) <= 0) s.chum = null;
   if (input.chum && s.phase === 'aim' && s.chumWait <= 0) {
     s.chum = { x: input.chum.x, y: input.chum.y, t: CHUM.lasts };
@@ -471,12 +609,15 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
     case 'fly':
       if (s.t >= flyTime(s.power)) {
         events.push('splash');
-        const j = judgeCast(s.land.x, s.land.y, s.swimmers.filter((w) => w.mode === 'wander'));
+        s.sent = s.save.hook;
+        const j = judgeBait(s, s.land.x, s.land.y);
         s.target = j.fish;
         s.t = 0;
         if (j.what === 'spooked') lose(s, 'spooked', events);
         else {
           if (j.fish) {
+            s.eager = j.taste;
+            s.dither = j.taste === 'takes' ? 0.4 + rng() * (EAGER.takes.dither - 0.4) : 0;
             j.fish.mode = 'approach';
             events.push('noticed');
           }
@@ -486,22 +627,34 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       break;
     case 'wait':
       if (s.target) {
-        if (Math.hypot(s.target.x - s.land.x, s.target.y - s.land.y) < 1.1 && s.t > 0.8) {
+        const d = Math.hypot(s.target.x - s.land.x, s.target.y - s.land.y);
+        if (s.eager === 'no') {
+          // it comes for a look, and leaves it
+          if ((d < 2.9 && s.t > 1.4) || s.t > 4) {
+            learn(s.save, s.target.fish.species, s.save.hook, 'no');
+            lose(s, 'refused', events);
+          }
+        } else if (d < 1.1 && s.t > 0.8 && (s.dither -= dt) <= 0) {
           s.phase = 'bite';
           s.t = 0;
+          learn(s.save, s.target.fish.species, s.save.hook, s.eager);
           events.push('bite');
         }
       } else if (s.t > 2.4) lose(s, 'nothing', events);
       break;
     case 'bite':
       if (input.press && s.target) {
+        useBait(s.save);
         s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x, s.land.y), rng, tripStrength(s, s.target.fish.oz), temperOf(s.target.fish.species, s.target.fish.classIndex));
         s.target.mode = 'hooked';
         s.phase = 'fight';
         s.t = 0;
         s.reel = 0;
         events.push('hooked');
-      } else if (s.t > STRIKE_WINDOW) lose(s, 'missed', events);
+      } else if (s.t > STRIKE_WINDOW) {
+        lose(s, 'missed', events);
+        useBait(s.save); // (it had it off the hook)
+      }
       break;
     case 'fight': {
       const f = s.fight;
@@ -547,11 +700,24 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
 /** What the fish at this spot can get round nearest to a fish, or null in open water. */
 export function coverNear(s: Session, at: { x: number; y: number }): Structure | null {
   let best: Structure | null = null, near = Infinity;
-  for (const c of s.save.trip ? trip(s.save.trip).structure : []) {
+  for (const c of structureOf(s.save)) {
     const d = Math.hypot(c.x - at.x, c.y - at.y) - c.r;
     if (d < near) { near = d; best = c; }
   }
   return best;
+}
+
+const nameOf = (id: SpeciesId | null): string => (id ? rulesFor(id).name : 'fish');
+/** A nudge toward what a fish eats, without giving the answer away. */
+function hint(id: SpeciesId | null, oz: number): string {
+  switch (id) {
+    case 'bass': return 'It chases small, lively things.';
+    case 'arowana': return 'It watches the surface for things that drop from the trees.';
+    case 'tambaqui': return 'Those teeth are for cracking fruit and nuts.';
+    case 'ray': case 'bonefish': return 'It feeds nose down, on things with shells.';
+    case 'tarpon': return 'It likes a crab, or a live fish.';
+    default: return oz < 20 ? 'It is young, and hunts small things: shrimp and minnows.' : 'It hunts other fish: the bigger it is, the bigger the live fish it wants.';
+  }
 }
 
 /** The words for a lost fish. */
@@ -559,6 +725,7 @@ export function lostText(lost: Lost): [string, string] {
   switch (lost.why) {
     case 'spooked': return ['You scared it off', 'The float landed on top of the fish. Land it a little to one side.'];
     case 'nothing': return ['No fish noticed', 'Land the float closer to a fish.'];
+    case 'refused': return ['It turned away', `The ${nameOf(lost.species)} had a look at your ${bait(lost.bait).name.toLowerCase()} and left it. ${hint(lost.species, lost.oz)}`];
     case 'missed': return ['Too slow', 'Strike as soon as the float goes under.'];
     case 'snapped': return ['The line snapped', 'Ease off when the fish runs, and reel big fish more gently.'];
     case 'threw': return ['It threw the hook', 'Give slack when it jumps, and never let the line hang loose when it shakes its head or swims at you.'];

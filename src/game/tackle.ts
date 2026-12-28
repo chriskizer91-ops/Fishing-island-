@@ -70,21 +70,25 @@ export function rodNeeded(oz: number): RodId {
   return RODS.find((r) => oz < r.underOz)!.id;
 }
 
-export type BoatId = 'shore' | 'raft' | 'sloop' | 'catamaran';
+/** (The first plan had a raft and two sailboats; these are the three boats he has since had built, 2026-12-28.) */
+export type BoatId = 'shore' | 'rowboat' | 'sailboat' | 'yacht';
 
 export interface Boat {
   id: BoatId;
   name: string;
   /** Earned by landing a fish at least this heavy (oz). 0 = you start with it. */
   earnedAtOz: number;
+  /** How many live bait fish it keeps, and what is new about it, in a few words. */
+  well: number;
+  gives: string;
 }
 
-/** On foot, then the raft, then a small sailboat, then a bigger one. */
+/** On foot, then the row boat, the sailboat and the yacht. */
 export const BOATS: Boat[] = [
-  { id: 'shore', name: 'On foot', earnedAtOz: 0 },
-  { id: 'raft', name: 'Raft', earnedAtOz: 12 },
-  { id: 'sloop', name: 'Small sailboat', earnedAtOz: 5 * OZ },
-  { id: 'catamaran', name: 'Big sailboat', earnedAtOz: 50 * OZ },
+  { id: 'shore', name: 'On foot', earnedAtOz: 0, well: 3, gives: 'A bucket for 3 live bait fish' },
+  { id: 'rowboat', name: 'Row boat', earnedAtOz: 12, well: 5, gives: 'Up the river and along the mangroves, with room for 5 live bait fish' },
+  { id: 'sailboat', name: 'Sailboat', earnedAtOz: 5 * OZ, well: 8, gives: 'The deep river, the far lake and the reef, with a well for 8 live bait fish' },
+  { id: 'yacht', name: 'Yacht', earnedAtOz: 50 * OZ, well: 12, gives: 'Blue water, where the giants are, with a well for 12 live bait fish' },
 ];
 
 const BOAT_ORDER: BoatId[] = BOATS.map((b) => b.id);
@@ -100,4 +104,12 @@ export function boatEarned(journal: Journal): BoatId {
   let got: BoatId = 'shore';
   for (const b of BOATS) if (best >= b.earnedAtOz) got = b.id;
   return got;
+}
+
+export function boatOf(id: BoatId): Boat {
+  return BOATS.find((b) => b.id === id)!;
+}
+/** The boat after this one, or null. */
+export function nextBoat(id: BoatId): Boat | null {
+  return BOATS[BOAT_ORDER.indexOf(id) + 1] ?? null;
 }

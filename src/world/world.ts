@@ -70,8 +70,8 @@ const SEA: WaterLook = { deep: 0x0b5f86, shallow: 0x1aa39a, absorb: [0.42, 0.085
  * 2026-12-09; it was the colour of tea before: deep 0x383d1c, shallow 0x6c6c32, absorb [0.16, 0.19, 0.42]).
  */
 const RIVER: WaterLook = { deep: 0x0f5a4c, shallow: 0x35a488, absorb: [0.36, 0.1, 0.16], swell: 0.3, openSwell: 0, ripple: 0.55, glare: 0.5, wind: 3 };
-/** The lake: still and dark. */
-const LAKE: WaterLook = { deep: 0x0f241a, shallow: 0x2c4a2c, absorb: [0.15, 0.13, 0.22], swell: 0.07, openSwell: 0, ripple: 0.22, glare: 0.4, wind: 1 };
+/** The lake: still, and clear bottle green (it was dark before; the owner asked for clear, beautiful water everywhere). */
+const LAKE: WaterLook = { deep: 0x0d4a44, shallow: 0x3b9474, absorb: [0.34, 0.11, 0.17], swell: 0.07, openSwell: 0, ripple: 0.22, glare: 0.4, wind: 1 };
 
 const JUNGLE_MIRROR = 0x1f3d1c;
 const LAKE_RADIUS = 118;

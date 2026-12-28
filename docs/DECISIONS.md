@@ -107,6 +107,13 @@
 
 42. **Rods look right and are real upgrades** (owner, 2026-12-28): the rod must have the realistic proportions of the landing everywhere in the game, and "the way the rod looks matches the level of fishing rod that he has at that given point in the game because the fishing rod gets upgraded as well as the boat. Both are visually upgraded and gameplay mechanics upgraded". So: no more drawing the rod fatter from a distance; a different rod and reel for each of the five levels (the big-game rod and the fighting chair used to be one and the same); and each level plays differently, not only by the weight it can land.
 43. **Every kind of fish fights in its own way** (owner chose this as the next step, 2026-12-28; he wants it "to feel real to someone who fishes"). What each does was looked up from anglers, guides and captains (`FISH-FIGHTS.md`) and put into moves, each with its own right answer (`GAME-RULES.md` 13). The answers and numbers are mine. With a fish on, the words sit by the reel, so the water and the leaping fish are clear.
+44. **Bait, and a story from the bottom up** (owner, 2026-12-28: "Build bait & earning"), built from his own notes (`IDEAS.md`; decisions 3, 11; `GAME-RULES.md` 1 to 5). The rules are in `GAME-RULES.md` 14 and 15. Choices I made, all open to change:
+    - The game opens on a choice: **start from the beach** with the cane pole and earn everything, or **fish anywhere** at the four open spots, which stay as they were (decision 22: the whole game without levelling up). The two are saved apart.
+    - The three boats to earn are the row boat, the sailboat and the yacht, because those are the ones built to the standard he liked. His first plan (decision 11) was a raft, a small and a big sailboat; the weights that earn them have not changed.
+    - Rods are bought, boats are earned by weight, as proposed on 2026-12-09. He has still not said whether that is what he wants.
+    - The two dearest rods cost more than first proposed (2,500 and 15,000), or the top would be reached in an afternoon.
+    - All the gathered bait comes up in one throwing net, instead of a different way for fruit, crabs, beetles and minnows.
+    - On the open spots every bait is there and none runs out.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.

@@ -25,11 +25,11 @@ You start on the shore with no boat. Each boat is earned by landing a fish of a 
 | Boat | Earned by landing a fish of | Already built in |
 |---|---|---|
 | On foot (the home island) | you start here | |
-| Raft | 12 oz | Raft Simulation |
-| Small sailboat | 5 lb | Sandcastle Cays (the sloop) |
-| Big sailboat | 50 lb | Sandcastle Cays (the 45 ft catamaran) |
+| Row boat (first planned as a raft) | 12 oz | `src/props/catchBoats/` |
+| Sailboat | 5 lb | `src/props/catchBoats/` |
+| Yacht (first planned as a big sailboat) | 50 lb | `src/props/catchBoats/` |
 
-The raft can be earned with the first rod: a Baby Snook from the home island weighs 12 oz.
+The row boat can be earned with the first rod: a Baby Snook from the home island weighs 12 oz.
 
 **Still to settle: how rods are earned.** The owner said rods and boats are both earned. For now boats come from the weight of your heaviest catch (above) and rods are bought with fish money (section 5), so that both catching big fish and selling fish matter. To be confirmed with him.
 
@@ -39,14 +39,14 @@ The game starts on a sandbar island at the river mouth. Upriver is fresh water, 
 | Place | Reached by | Fish |
 |---|---|---|
 | Home island, the river mouth | On foot | Peacock Bass, Snook, Bonefish on the flats beside it |
-| Flooded forest edge | Raft | Arowana, Peacock Bass, Payara |
-| Main river channel | Raft | Payara, Dorado, Ray on the sand |
-| Backwater creeks and lagoons | Small sailboat | Wolffish, Tambaqui |
-| The deep bends | Small sailboat | Shovelnose, Embertail Catfish, Bull Shark |
-| The far lake | Small sailboat | Arapaima |
-| Mangroves and the bar | Raft | Snook, Tarpon, Jack, Bull Shark |
-| The reef edge | Small sailboat | Barracuda, Grouper, Jack, Bull Shark |
-| Blue water | Big sailboat | Mahi, Sailfish, Marlin |
+| Flooded forest edge | Row boat | Arowana, Peacock Bass, Payara |
+| Main river channel | Row boat | Payara, Dorado, Ray on the sand |
+| Backwater creeks and lagoons | Sailboat | Wolffish, Tambaqui |
+| The deep bends | Sailboat | Shovelnose, Embertail Catfish, Bull Shark |
+| The far lake | Sailboat | Arapaima |
+| Mangroves and the bar | Row boat | Snook, Tarpon, Jack, Bull Shark |
+| The reef edge | Sailboat | Barracuda, Grouper, Jack, Bull Shark |
+| Blue water | Yacht | Mahi, Sailfish, Marlin |
 
 The Bull Shark is the one fish found on both sides: in the mangroves at the river mouth, on the reef, and in the deep bends far up the river.
 
@@ -85,9 +85,9 @@ Starting prices, not yet agreed (`src/game/money.ts`):
 |---|---:|
 | Cane pole | you start with it |
 | Light rod | 15 |
-| Boat rod | 150 |
-| Big-game rod | 1,500 |
-| Fighting chair | 9,000 |
+| Boat rod | 200 |
+| Big-game rod | 2,500 |
+| Fighting chair | 15,000 |
 
 ## 6. Casting (owner, 2026-12-09)
 You see the fish and cast to the one you want (`src/game/cast.ts`).
@@ -180,3 +180,24 @@ A fish can now also be lost because it threw the hook, or the line was cut. The 
 A fish brought close with fight left in it now shows that it has seen him (a third of a second) before it bolts.
 
 In simulated fights a player who answers rightly lands every fish if he is a third of a second late, 98 in 100 or more at half a second, and 85 to 93 in 100 at three quarters; one who only reels flat out loses nearly all but the small ones.
+
+## 14. Bait (his idea, 2026-12-09; built 2026-12-28)
+**The rod decides what you can land. The bait decides who bites.** In code: `src/game/bait.ts`. Three kinds, each better than the last:
+
+| Kind | Baits | How you get it |
+|---|---|---|
+| Bought | Worms (free, never run out), bread (5 for 2 coins), shrimp (5 for 5) | The shop |
+| Netted | Jungle fruit, crabs, beetles, minnows | The Net button: three to six of what lives in that water, every 20 seconds |
+| Live fish | Your own catch: under 1 lb, 1 to 5 lb, 5 to 20 lb | "Keep for bait instead" on the catch card. The money goes back |
+
+**Who loves what.** Peacock Bass: minnows. Arowana: beetles. Tambaqui: fruit. Ray and Bonefish: crabs. Tarpon: crabs, or live fish. Everything else hunts, and **big fish want big bait**: a hunter under 20 lb loves a fish of a few ounces, from 20 to 200 lb one of a pound or more, over 200 lb one of five pounds or more. One size out it will still take it; two sizes out it will not.
+
+- A fish **comes from further off and bites at once** for its favourite (13 m instead of 9). For something it merely eats, it noses about for up to three seconds first.
+- For the wrong bait it comes for a look and turns away. It is not scared, the bait is not lost, and the player gets a hint.
+- **What you find out is written down**: in the journal under each fish, in the bait box under each bait. While a cast is lined up the ring is green over a fish known to take the bait on the hook, yellow over one not tried yet.
+- No bought bait is anyone's favourite, and none tempts a big fish.
+- A bait is used up when a fish takes it, even if the strike is missed.
+- Room for live fish grows with the boat: 3 on foot, then 5, 8 and 12.
+
+## 15. The story, from the beach up (2026-12-28)
+Sections 1 to 5, now playable: the cane pole, worms, no boat, Babies first. Sell fish to buy rods; land heavier fish to earn boats; each boat opens more of the nine places. Two small bars under the name of the place show how far off the next rod and the next boat are. In simulated play a good player reaches the yacht and the fighting chair in 85 to 160 casts.

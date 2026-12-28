@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OZ, type Rng, type SpeciesId } from '../src/game/catch';
 import { CAST, castDistance } from '../src/game/cast';
 import { ROD_PRICE } from '../src/game/money';
-import { NO_INPUT, boatNow, buyRod, canGo, newSave, newSession, stepSession, travel, type GameEvent, type Input, type Session, type Swimmer } from '../src/game/session';
+import { NO_INPUT, boatNow, buyRod, canGo, newSave, newSession, setBait, stepSession, travel, type GameEvent, type Input, type Session, type Swimmer } from '../src/game/session';
 
 function seeded(seed: number): Rng {
   let a = seed >>> 0;
@@ -101,13 +101,15 @@ describe('a fishing session', () => {
     const w = nearest(s);
     w.fish = { id: 'heavy', species: 'dorado', oz: 2 * OZ, classIndex: 0 };
     s.swimmers = [w];
+    save.box.minnow = 1;
+    setBait(save, 'minnow');
     castAt(s, w, rng);
     expect(s.phase).toBe('lost');
-    expect(s.lost).toEqual({ why: 'tooHeavy', rodNeeded: 'light', species: 'dorado' });
+    expect(s.lost).toEqual({ why: 'tooHeavy', rodNeeded: 'light', species: 'dorado', bait: 'minnow', oz: 2 * OZ });
     expect(s.save.journal.species.dorado).toBeUndefined();
   });
 
-  it('plays on: fish after fish from the home island earns the raft and pays for the light rod', () => {
+  it('plays on: fish after fish from the home island earns the row boat and pays for the light rod', () => {
     const rng = seeded(5);
     const s = newSession(newSave(), rng, demo);
     let casts = 0;
@@ -115,10 +117,10 @@ describe('a fishing session', () => {
       castAt(s, nearest(s), rng);
       buyRod(s.save);
     }
-    expect(boatNow(s.save)).toBe('raft');
+    expect(boatNow(s.save)).toBe('rowboat');
     expect(s.save.rod).toBe('light');
     expect(casts).toBeLessThan(120);
-    // the raft reaches the main channel; the far lake needs the small sailboat
+    // the row boat reaches the main channel; the far lake needs the sailboat
     expect(canGo(s.save, 'channel')).toBe(true);
     expect(canGo(s.save, 'lake')).toBe(false);
     expect(travel(s, 'lake', rng)).toBe(false);
@@ -127,7 +129,7 @@ describe('a fishing session', () => {
     expect(travel(s, 'channel', rng)).toBe(true);
     expect(s.save.place).toBe('channel');
     expect(s.swimmers.every((w) => w.fish.species === 'dorado')).toBe(true);
-    console.log(`  (raft and light rod after ${casts} casts, with ${s.save.money} coins left)`);
+    console.log(`  (row boat and light rod after ${casts} casts, with ${s.save.money} coins left)`);
   });
 
   it('charges the right price for a rod and refuses without the money', () => {
@@ -141,13 +143,13 @@ describe('a fishing session', () => {
   it('a boat lent for the demo reaches further, and never takes away one that was earned', () => {
     const save = newSave();
     expect(canGo(save, 'lake')).toBe(false);
-    save.lent = 'sloop';
-    expect(boatNow(save)).toBe('sloop');
+    save.lent = 'sailboat';
+    expect(boatNow(save)).toBe('sailboat');
     expect(canGo(save, 'lake')).toBe(true);
     expect(canGo(save, 'bluewater')).toBe(false);
-    save.lent = 'raft';
+    save.lent = 'rowboat';
     save.journal.heaviest = { species: 'dorado', record: { oz: 60 * 16, classIndex: 2 } } as never;
-    expect(boatNow(save)).toBe('catamaran');
+    expect(boatNow(save)).toBe('yacht');
   });
   it('after the first fish of a species is landed, the others at the spot are no longer all Babies', () => {
     let grown = 0;
@@ -157,8 +159,8 @@ describe('a fishing session', () => {
       expect(s.swimmers.every((w) => w.fish.classIndex === 0)).toBe(true);
       const target = nearest(s);
       if (!castAt(s, target, rng).includes('landed')) continue;
-      const kind = target.fish.species;
-      const others = s.swimmers.filter((w) => w !== target && w.fish.species === kind && w.mode === 'wander');
+      const caught = s.target!, kind = caught.fish.species; // (the one that wanted the bait, not always the one aimed at)
+      const others = s.swimmers.filter((w) => w !== caught && w.fish.species === kind && w.mode === 'wander');
       // every other fish of that species was rolled again (a new id)
       expect(others.every((w) => w.fish.id.endsWith(':r'))).toBe(true);
       grown += others.filter((w) => w.fish.classIndex > 0).length;

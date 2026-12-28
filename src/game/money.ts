@@ -25,7 +25,7 @@ export function fishValue(fish: Fish): number {
 }
 
 /** What each rod costs. You start with the cane pole. */
-export const ROD_PRICE: Record<RodId, number> = { cane: 0, light: 15, boat: 150, biggame: 1500, chair: 9000 };
+export const ROD_PRICE: Record<RodId, number> = { cane: 0, light: 15, boat: 200, biggame: 2500, chair: 15000 };
 
 /** The rod after this one, or null at the top of the ladder. */
 export function nextRod(id: RodId): RodId | null {

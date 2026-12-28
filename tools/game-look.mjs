@@ -101,6 +101,7 @@ await page.evaluate((pointer) => {
       // the lightest fish this rod can land
       const t = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz)[0];
       if (!t) return;
+      g.tempt(t.fish);
       bot.want = t.fish.id;
       const d = Math.hypot(t.x, t.y), aim = Math.atan2(t.x, t.y);
       // land the float short of the fish, not on top of it
@@ -162,6 +163,7 @@ async function hands() {
     const t = [...s.swimmers].sort((a, b) => a.fish.oz - b.fish.oz)[0];
     let px = null;
     if (t) {
+      G.tempt(t.fish);
       // press on the water short of the fish, where the float should land
       const d = Math.hypot(t.x, t.y), want = Math.max(8.5, d - 6);
       px = { ...G.screen((t.x / d) * want, (t.y / d) * want), power: (want - 8) / 50, full: G.pullFull() };

@@ -11,23 +11,27 @@
  * and looks down at it thrashing at his feet, until it is lifted out.
  */
 import * as THREE from 'three';
-import { CAST, castLanding, judgeCast } from './game/cast';
+import { CAST, castLanding } from './game/cast';
 import { disposeFish, fishLength, fishModel, isPicture, prepareFish, releaseFish, wiggle } from './view/models';
 import { paintStep } from './fish/kit';
-import { place } from './game/places';
-import { CHUM, NO_INPUT, buyRod, coverNear, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
+import { PLACES, place } from './game/places';
+import { CHUM, NET, NO_INPUT, OPEN_BAIT, boatHere, buyBait, buyRod, canKeep, coverNear, flyTime, goTrip, judgeBait, keepForBait, newSave, newSession, canGo, baitLeft, setBait, stepSession, structureOf, travel, type Input, type Landed, type Save, type Session, type Swimmer } from './game/session';
 import type { Fish } from './game/catch';
 import { bestReel, newFight, type Fight } from './game/fight';
 import { temperOf, type Move } from './game/temper';
 import { painted, paintingMustBeDone } from './props/closeup';
-import { rod as rodOf } from './game/tackle';
+import { canLand, rod as rodOf, type BoatId } from './game/tackle';
 import { trip, type TripId } from './game/trips';
+import { BAITS, bait, haulText, taste, type BaitId, type Taste } from './game/bait';
+import { createCastNet } from './props/castNet';
+import { OnHook } from './view/onHook';
+import { makePictures } from './view/pictures';
 import { createFloat, createLine } from './props';
 import { catchBoat, type CatchBoat } from './props/catchBoats';
 import { FLOOR, WATERLINE } from './props/catchBoats/hull';
 import { createLiveAngler } from './props/liveAngler';
 import { createRod, type RodModel } from './props/rod';
-import { Hud, type Tone } from './ui/hud';
+import { Hud, short, type Tone } from './ui/hud';
 import { CardView } from './view/card';
 import { ChaseCam } from './view/chase';
 import { LandingScene } from './view/landing';
@@ -37,19 +41,30 @@ import { buildStructure, type StructureView } from './view/structure';
 import { createWorld } from './world/world';
 import { Sounds } from './audio/sounds';
 
-const SAVE_KEY = 'fishing-island-save-v2';
-function loadSave(): Save {
+// Two games are kept side by side: the open spots, where nothing is earned, and the story from the beach up.
+const OPEN_KEY = 'fishing-island-save-v2', STORY_KEY = 'fishing-island-story-v1', LAST_KEY = 'fishing-island-last';
+/** The saves as they were last stored, for when the browser keeps nothing. */
+const kept = new Map<string, string>();
+function loadSave(key: string): Save | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return { ...newSave(), ...(JSON.parse(raw) as Save) };
+    const raw = kept.get(key) ?? localStorage.getItem(key);
+    if (raw) {
+      const was = JSON.parse(raw) as Save;
+      // (a game kept from before there was bait gets the spot's own)
+      return { ...newSave(), ...(was.trip ? { hook: OPEN_BAIT[was.trip] } : {}), ...was };
+    }
   } catch {
     /* no saved game, or storage is off: start fresh */
   }
-  return newSave();
+  return null;
 }
 function storeSave(save: Save): void {
+  if (!hud.chosen) return; // (only the picture behind the opening choice)
+  const key = save.trip ? OPEN_KEY : STORY_KEY, text = JSON.stringify(save);
+  kept.set(key, text);
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    localStorage.setItem(key, text);
+    localStorage.setItem(LAST_KEY, key);
   } catch {
     /* storage is off: the game still plays, it just will not remember */
   }
@@ -65,7 +80,7 @@ const world = createWorld(renderer);
 /** One metre of the rules is drawn this long, so the whole cast (out to 58 m) is near enough to see the fish in it. */
 let VIEW = 0.25;
 /** The further out you fish, the higher the view stands and the wider the water (the owner, 2026-12-09). */
-const HEIGHT: Record<TripId, number> = { beach: 0.8, rowboat: 1, sailboat: 1.3, yacht: 1.6 };
+const HEIGHT: Record<BoatId, number> = { shore: 0.8, rowboat: 1, sailboat: 1.3, yacht: 1.6 };
 let high = 1;
 /** He, his rod and the boat are drawn this much bigger than life here (the fish have their own rule: `topLength`). */
 const ANGLER_SIZE = 1.5;
@@ -79,13 +94,15 @@ const closeCam = new THREE.PerspectiveCamera(60, 1, 0.05, 4000);
 const sx = (x: number): number => x * VIEW;
 const sz = (y: number): number => -y * VIEW;
 
-const save = loadSave();
-// the demo is its four trips: until one is chosen, the beach is behind the choice
-const chosen = !!save.trip;
+// (where he left off: his story, or one of the open spots; until something is chosen, the beach is behind the choice)
+let lastKey: string | null = null;
+try { lastKey = localStorage.getItem(LAST_KEY); } catch { /* storage is off */ }
+const story = lastKey === STORY_KEY ? loadSave(STORY_KEY) : null;
+const save = story ?? loadSave(OPEN_KEY) ?? newSave();
+const chosen = !!story || (!!save.trip && lastKey === OPEN_KEY); // (one kept from before the story was there is asked again)
 if (save.trip) { save.place = trip(save.trip).place; save.rod = trip(save.trip).rod; }
-else { save.trip = 'beach'; save.place = trip('beach').place; save.rod = trip('beach').rod; }
+else if (!story) { save.trip = 'beach'; save.hook = OPEN_BAIT.beach; save.place = trip('beach').place; save.rod = trip('beach').rod; }
 const session: Session = newSession(save, Math.random, hasModel);
-if (!chosen) delete save.trip;
 
 const angler = createLiveAngler(world.scene);
 angler.group.scale.setScalar(ANGLER_SIZE);
@@ -109,13 +126,16 @@ world.scene.add(ring, aimLine);
 // a green ring on the water over the fish a cast would bring (from above the fish themselves are plain to see)
 const markGeo = new THREE.RingGeometry(0.9, 1, 36);
 const markPool: THREE.Mesh[] = [];
+/** What the player has seen this kind of fish make of the bait on the hook, or undefined if he has not tried it. */
+const tasteKnown = (w: Swimmer): Taste | undefined => save.tastes[w.fish.species]?.[save.hook];
 function marks(s: Session): void {
   let chosen: unknown = null;
   const p = castPreview();
   if (p) {
     const l = castLanding(p.power, p.aim);
-    const j = judgeCast(l.x, l.y, s.swimmers);
-    if (j.what === 'interested') chosen = j.fish;
+    const j = judgeBait(s, l.x, l.y);
+    // (only what he has found out: a bait this kind is known to leave gets no ring)
+    if (j.fish && j.what !== 'spooked' && tasteKnown(j.fish) !== 'no') chosen = j.fish;
   }
   for (let i = 0; i < Math.max(markPool.length, s.swimmers.length); i++) {
     let m = markPool[i];
@@ -133,13 +153,13 @@ function marks(s: Session): void {
     m.scale.setScalar((0.75 + 0.5 * topLength(w.fish)) * (1 + 0.06 * Math.sin(time * 5)));
     const mat = m.material as THREE.MeshBasicMaterial;
     mat.opacity = 0.9;
-    mat.color.setHex(0x7dff9a);
+    mat.color.setHex(tasteKnown(w) ? 0x7dff9a : 0xffc94a);
   }
 }
 
 const sounds = new Sounds();
 const card = new CardView(document.getElementById('cardFish') as HTMLCanvasElement);
-const hud = new Hud(
+const hud: Hud = new Hud(
   {
     travel: (id) => {
       if (travel(session, id as Save['place'], Math.random)) arrive();
@@ -153,18 +173,53 @@ const hud = new Hud(
     },
     close: () => undefined,
     trip: (id) => {
-      if (goTrip(session, id as TripId, Math.random)) arrive();
+      if (!save.trip && hud.chosen && !becomes(loadSave(OPEN_KEY) ?? newSave())) return;
+      if (goTrip(session, id as TripId, Math.random)) { hud.chosen = true; arrive(); }
     },
-    skipAhead: () => undefined,
     startOver: () => {
-      const now = save.trip ?? 'beach';
-      Object.assign(save, newSave());
-      goTrip(session, now, Math.random);
+      const now = save.trip;
+      if (!becomes(newSave())) return;
+      if (now) goTrip(session, now, Math.random);
+      else travel(session, 'home', Math.random);
       arrive();
     },
+    story: () => {
+      if (!becomes(loadSave(STORY_KEY) ?? newSave())) return;
+      hud.chosen = true;
+      travel(session, save.place, Math.random);
+      arrive();
+    },
+    storySoFar: (): Save | null => (save.trip || !hud.chosen ? loadSave(STORY_KEY) : save),
+    setBait: (id) => {
+      if (session.phase !== 'aim' && session.phase !== 'card' && session.phase !== 'lost') return;
+      if (setBait(save, id as BaitId)) { sounds.click(); storeSave(save); hud.facts(save); }
+    },
+    buyBait: (id) => { if (buyBait(save, id as BaitId)) { sounds.click(); storeSave(save); hud.facts(save); } },
+    keep: () => keepIt(),
+    picture: (key) => pictures.get(key),
   },
   (species) => hasModel(species as Parameters<typeof hasModel>[0]),
 );
+hud.chosen = chosen;
+
+/** The game becomes another of the kept saves (only between casts). Returns whether it did. */
+function becomes(other: Save): boolean {
+  if (!['aim', 'card', 'lost'].includes(session.phase)) return false;
+  if (hud.chosen) storeSave(save);
+  for (const k of Object.keys(save)) delete (save as unknown as Record<string, unknown>)[k];
+  Object.assign(save, other);
+  return true;
+}
+/** Keep the fish on the card for bait instead of selling it. */
+function keepIt(): void {
+  if (!keepForBait(session)) return;
+  sounds.splash(0.5);
+  storeSave(save);
+  hud.card(session.landed, save, false);
+  hud.facts(save);
+}
+/** Little pictures of the rods, the boats and the baits, for the panels (made in the background, one at a time). */
+const pictures = new Map<string, string>();
 
 // what the fish hold near at this spot: rocks, weed beds, reef, sunken wood, floating weed
 const structures: { view: StructureView; x: number; z: number }[] = [];
@@ -180,19 +235,19 @@ function arrive(): void {
   world.setPlace(save.place);
   sounds.setPlace(save.place === 'lake' ? 0.25 : place(save.place).water === 'river' ? 0.5 : 1);
   boat = null;
-  const from = save.trip ?? 'beach';
+  const from = boatHere(save);
   high = HEIGHT[from];
   VIEW = 0.25 * high;
   chase.cut();
-  if (from !== 'beach') boat = catchBoat(from);
+  if (from !== 'shore') boat = catchBoat(from);
   setCloseBoat(from);
   for (const st of structures) {
     world.scene.remove(st.view.group);
     st.view.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); // (each is made for its place; their materials are shared)
   }
   structures.length = 0;
-  trip(from).structure.forEach((st, i) => {
-    const view = buildStructure(st.kind, st.r * VIEW * STRUCTURE_SIZE, i + from.length * 10);
+  structureOf(save).forEach((st, i) => {
+    const view = buildStructure(st.kind, st.r * VIEW * STRUCTURE_SIZE, i + (save.trip ?? (save.place === 'home' ? 'beach' : save.place)).length * 10);
     const x = sx(st.x), z = sz(st.y);
 // (on the real bottom where there is one; out of its depth, on a patch of sand of its own)
     const floor = world.bottomHeight(x, z), real = floor !== null && floor > -5.2;
@@ -326,6 +381,8 @@ addEventListener('keydown', (e) => {
   if (hud.busy) { if (e.code === 'Escape') hud.closePanel(); return; }
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) { if (session.phase === 'fight' && !landing) reelTo = 0; else down(); } }
   else if (e.code === 'KeyC') chumNow = true;
+  else if (e.code === 'KeyN') netNow = true;
+  else if (e.code === 'KeyB') { if (session.phase === 'card' && !landing) keepIt(); else if (session.phase === 'aim' && !session.net) hud.baits(); }
   else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { e.preventDefault(); keys.left = true; aimTo = null; }
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') { e.preventDefault(); keys.right = true; aimTo = null; }
   else if (e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (session.phase === 'fight') reelTo = 1; }
@@ -385,6 +442,36 @@ function chumFrame(left: number): void {
 hud.chumButton.addEventListener('click', () => { chumNow = true; });
 
 // ---------------------------------------------------------------------------
+// Bait: what is on the hook under the float, and the net that brings more
+// ---------------------------------------------------------------------------
+const onHook = new OnHook();
+world.scene.add(onHook.group);
+let netNow = false;
+/** What the last throw of the net brought up, and how long to go on saying so (s). */
+let netSays = '', netSaysFor = 0;
+const net = createCastNet();
+net.group.visible = false;
+world.scene.add(net.group);
+hud.netButton.addEventListener('click', () => { netNow = true; });
+/** The net: spun out from his hands, opening as it flies, flat on the water, then down and drawn back in. */
+function netFrame(): void {
+  const n = session.net;
+  net.group.visible = !!n && !landing;
+  if (!n || landing) return;
+  const x = sx(n.x), z = sz(n.y), out = Math.min(1, n.t / NET.lands), back = Math.max(0, (n.t - NET.lands - 0.9) / (NET.back - NET.lands - 0.9));
+  const wy = world.waterHeight(x, z), from = tmp.copy(angler.group.position).setY(angler.group.position.y + 1.5 * ANGLER_SIZE);
+  net.group.position.set(from.x + (x - from.x) * out, from.y + (wy - from.y) * out * out + Math.sin(Math.PI * out) * 1.1, from.z + (z - from.z) * out);
+  if (back > 0) net.group.position.lerp(from.setY(wy - 0.1), back * back * 0.8);
+  net.group.scale.setScalar(ANGLER_SIZE);
+  net.group.rotation.set((1 - out) * -0.7, out * 2.4 * (1 - back), 0);
+  // its line runs back to his hand
+  net.group.updateMatrixWorld(true);
+  const h = angler.group.position;
+  net.hand.copy(net.group.worldToLocal(tmp.set(h.x + 0.25 * ANGLER_SIZE, h.y + 1.15 * ANGLER_SIZE, h.z - 0.42 * ANGLER_SIZE)));
+  net.set(back > 0 ? 1 - 0.85 * back : Math.min(1, 0.12 + 1.05 * Math.pow(out, 0.7)), n.t < NET.lands ? 0 : Math.min(1, (n.t - NET.lands) / 0.9), time);
+}
+
+// ---------------------------------------------------------------------------
 // The landing: the one time the view comes down from above. The beaten fish
 // thrashes at the angler's feet, seen through his own eyes, and is lifted out.
 // ---------------------------------------------------------------------------
@@ -401,7 +488,7 @@ setTimeout(() => {
   loadFisherman(bytes.buffer).then((m) => {
     stage.setMan(m);
     angler.setMan(m);
-    setTimeout(() => { unpacked = true; warmLanding(); void makeReady(); }, 600);
+    setTimeout(() => { unpacked = true; warmLanding(); void makePictures(pictures, () => !!landing || session.phase === 'fight', () => hud.facts(save), makeReady); }, 600);
   }).catch((e) => console.error('the fisherman did not load', e));
 }, 250);
 interface Landing { landed: Landed; obj: THREE.Group }
@@ -433,7 +520,7 @@ function startLanding(landed: Landed): void {
   heroFor = null;
   if (!stage.ready) { // (he has not unpacked yet: straight to the card)
     sounds.chime(landed.card.newSpecies || landed.card.newClass);
-    hud.card(landed);
+    hud.card(landed, save, canKeep(session));
     void card.show(fish);
     return;
   }
@@ -538,8 +625,8 @@ async function makeReady(): Promise<void> {
 }
 /** The boat of the close-up is the one under his feet; it is made ready as soon as he steps aboard. */
 let unpacked = false;
-function setCloseBoat(from: TripId): void {
-  stage.setBoat(from === 'beach' ? null : from);
+function setCloseBoat(from: BoatId): void {
+  stage.setBoat(from === 'shore' ? null : from);
   if (unpacked) warmLanding();
 }
 /** Clear the close-up away and put the view from above back as it was. */
@@ -560,7 +647,7 @@ function endLanding(): void {
   const done = clearLanding();
   if (!done) return;
   sounds.chime(done.landed.card.newSpecies || done.landed.card.newClass);
-  hud.card(done.landed);
+  hud.card(done.landed, save, canKeep(session));
   void card.show(done.landed.fish);
 }
 
@@ -596,7 +683,7 @@ function fit(): void {
 }
 new ResizeObserver(fit).observe(canvas);
 
-const tip = new THREE.Vector3(), end = new THREE.Vector3(), tmp = new THREE.Vector3(), castFrom = new THREE.Vector3();
+const tip = new THREE.Vector3(), end = new THREE.Vector3(), tmp = new THREE.Vector3(), castFrom = new THREE.Vector3(), hang = new THREE.Vector3();
 let time = 0;
 // the float's shadow on the water while it flies: how high it is shows in how far the shadow stands off
 const shade = new THREE.Mesh(new THREE.CircleGeometry(0.22, 20), new THREE.MeshBasicMaterial({ color: 0x06202a, transparent: true, opacity: 0.4, depthWrite: false }));
@@ -657,16 +744,30 @@ function moveWords(f: Fight): [string, Tone] {
   }
 }
 
+/** While a cast is lined up: which fish it would reach, and what he knows of its taste for this bait. */
+function castWords(): [string, Tone] {
+  const p = castPreview();
+  if (!p) return ['Let go to cast', 'warn'];
+  const l = castLanding(p.power, p.aim), j = judgeBait(session, l.x, l.y);
+  if (j.what === 'spooked') return ['Too close. It would scare the fish', 'danger'];
+  if (!j.fish) return ['Let go to cast', 'warn'];
+  const sp = j.fish.fish.species, name = save.trip || save.journal.species[sp] ? short(sp) : 'A new kind of fish', known = tasteKnown(j.fish);
+  const on = bait(save.hook).many;
+  if (known === 'no' && j.taste === 'no') return [`${name}. It leaves ${on}`, 'danger'];
+  return known && known !== 'no' ? [`${name}. It ${known === 'loves' ? 'loves' : 'takes'} ${on}`, 'safe'] : [`${name}. Try it and see`, 'warn'];
+}
 function words(): [string, Tone] {
   const s = session, f = s.fight;
   if (landing) return stage.heaving ? ['Heave!', 'warn'] : stage.hanging ? ['Hang on!', 'warn'] : stage.t < 3 ? ['Got it!', 'safe'] : ['', ''];
   switch (s.phase) {
     case 'aim':
-      if (pull) return pull.power > 0 ? ['Let go to cast', 'warn'] : ['Pull back', ''];
+      if (s.net) return ['Throwing the net', ''];
+      if (netSaysFor > 0 && !pull) return [netSays, 'safe'];
+      if (pull) return pull.power > 0 ? castWords() : ['Pull back', ''];
       return nudge > 0 ? ['Press, pull back, then let go', 'warn'] : ['Press near a fish, pull back and let go', ''];
-    case 'charge': return ['Let go to cast', 'warn'];
+    case 'charge': return castWords();
     case 'fly': return ['', ''];
-    case 'wait': return [s.target ? 'It has seen the bait' : 'Nothing near the bait', ''];
+    case 'wait': return [!s.target ? 'Nothing near the bait' : s.eager === 'loves' ? 'It wants that badly' : s.eager === 'no' ? 'It is coming for a look' : s.t > 1.5 && Math.hypot(s.target.x - s.land.x, s.target.y - s.land.y) < 1.3 ? 'It is nosing the bait. Wait' : 'It has seen the bait', ''];
     case 'bite': return ['Bite! Strike now', 'warn'];
     case 'fight':
       if (!f) return ['', ''];
@@ -698,12 +799,14 @@ function frame(dt: number): void {
   if (pull && s.phase === 'aim') aimTo = pull.aim;
   const input: Input = quiet
     ? NO_INPUT
-    : { press: pressed, release: released, aimTo, aimTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), reelTo, reelTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), cast: castNow, lean: leaning, chum: chumNow && s.phase === 'aim' && s.chumWait <= 0 ? castLanding(0.38, s.aim) : null };
+    : { press: pressed, release: released, aimTo, aimTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), reelTo, reelTurn: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), cast: castNow, lean: leaning, net: netNow, chum: chumNow && s.phase === 'aim' && s.chumWait <= 0 ? castLanding(0.38, s.aim) : null };
+  const hauling = s.net;
   const events = stepSession(s, dt, input, Math.random);
+  if (hauling && !s.net) { netSays = haulText(hauling.haul) + ' in the net'; netSaysFor = 3.5; }
   pressed = released = false;
   reelTo = null;
   castNow = null;
-  chumNow = false;
+  chumNow = netNow = false;
   if (s.phase !== 'aim' && s.phase !== 'charge') { aimTo = null; pull = null; }
 
   // the world, and the boat riding it
@@ -743,7 +846,14 @@ function frame(dt: number): void {
       shake = Math.max(shake, 0.3 + 0.4 * s.fight.strength);
       sounds.splash(1.2);
       sounds.run();
-    } else if (e === 'snag') { sounds.strike(); shake = Math.max(shake, 0.7); } else if (e === 'chum' && s.chum) {
+    } else if (e === 'snag') { sounds.strike(); shake = Math.max(shake, 0.7); }
+    else if (e === 'net') { sounds.cast(0.5); }
+    else if (e === 'netLands' && s.net) {
+      for (let i = 0; i < 7; i++) stage.water.splash(sx(s.net.x) + Math.cos(i * 0.9) * 2.3, sz(s.net.y) + Math.sin(i * 0.9) * 2.3, 0.3);
+      sounds.splash(1);
+    }
+    else if (e === 'netUp') { storeSave(save); hud.facts(save); sounds.splash(0.6); }
+    else if (e === 'chum' && s.chum) {
       chumAt.set(sx(s.chum.x), 0, sz(s.chum.y));
       for (let i = 0; i < 4; i++) stage.water.splash(chumAt.x + (Math.random() - 0.5) * 1.4, chumAt.z + (Math.random() - 0.5) * 1.4, 0.25 + Math.random() * 0.2);
       sounds.splash(0.5);
@@ -757,7 +867,8 @@ function frame(dt: number): void {
     }
   }
   if (s.phase !== before) {
-    if (s.phase === 'lost') hud.lost(s.lost);
+    if (s.phase === 'lost') { hud.lost(s.lost); storeSave(save); hud.facts(save); }
+    if (s.phase === 'fight') hud.facts(save); // (one bait fewer)
     if (before === 'card' || before === 'lost') {
       hud.card(null);
       hud.lost(null);
@@ -824,6 +935,13 @@ function frame(dt: number): void {
       line.set(tip, end, s.phase === 'bite' ? 0.35 : 0.05);
     }
   } else if (fighting && s.fight) line.set(tip, end, s.fight.tension);
+  // the bait: under the float in the air and in the water, until a fish has it
+  if (showFloat) hang.copy(end).y -= s.phase === 'fly' ? 0.25 : 0.55;
+  onHook.show(showFloat ? s.sent : null, showFloat ? hang : null, time, s.phase === 'bite' ? 1 : s.phase === 'fly' ? 0.6 : 0.15);
+  netFrame();
+  angler.holdRod(!s.net);
+  if (s.net) angler.setPose(s.net.t < 0.35 ? 'charge' : 'cast', s.net.t < 0.35 ? s.net.t / 0.35 : Math.min(1, (s.net.t - 0.35) / 0.4));
+  netSaysFor = Math.max(0, netSaysFor - dt);
   wakeFrame(fighting && !landing && !swimmers.leaping(), end, s.target?.depth ?? 9, dt);
   for (const st of structures) {
     st.view.update(time);
@@ -847,8 +965,9 @@ function frame(dt: number): void {
     if (preview) {
       const l = castLanding(preview.power, preview.aim);
       ring.position.set(sx(l.x), world.waterHeight(sx(l.x), sz(l.y)) + 0.08, sz(l.y));
-      const would = judgeCast(l.x, l.y, s.swimmers).what;
-      (ring.material as THREE.MeshBasicMaterial).color.setHex(would === 'interested' ? 0x7dff9a : would === 'spooked' ? 0xff5a4a : 0xffffff);
+      const j = judgeBait(s, l.x, l.y), known = j.fish && tasteKnown(j.fish);
+      const would = j.what === 'spooked' ? 'spooked' : !j.fish || known === 'no' ? 'nothing' : known ? 'interested' : 'perhaps';
+      (ring.material as THREE.MeshBasicMaterial).color.setHex(would === 'interested' ? 0x7dff9a : would === 'perhaps' ? 0xffc94a : would === 'spooked' ? 0xff5a4a : 0xffffff);
       ring.scale.setScalar(1 + 0.08 * Math.sin(time * 14));
     }
   }
@@ -877,6 +996,7 @@ function frame(dt: number): void {
   hud.reel(s.reel, s.phase === 'fight');
   hud.tackle(fighting ? s.fight : null, s.reel);
   hud.actionLabel(landing ? 'Skip' : ACTION[s.phase]);
+  hud.bait(!landing && (s.phase === 'aim' || s.phase === 'charge'), !save.trip, s.netWait, !!s.net);
   hud.chum(!landing && (s.phase === 'aim' || s.phase === 'charge'), s.chumWait);
   card.update(dt);
   sounds.update(dt, fighting ? s.reel : landing && stage.winding ? 0.55 : 0, fighting ? s.fight?.tension ?? 0 : 0);
@@ -916,6 +1036,15 @@ requestAnimationFrame(loop);
   /** Where a good angler would have the reel just now. */
   /** A fight with this fish just begun, for a script to set as it likes. */
   fightWith: (fish: Fish) => newFight(fish.oz, save.rod, 30, Math.random, 0.6, temperOf(fish.species, fish.classIndex)),
+  /** The bait he has that this fish wants most, put on the hook (or null if it wants none of them). */
+  press: (what: 'net' | 'chum') => { if (what === 'net') netNow = true; else chumNow = true; },
+  tempt: (fish: Fish): BaitId | null => {
+    const id = (['loves', 'takes'] as const).map((t) => BAITS.find((b) => baitLeft(save, b.id) > 0 && taste(fish, b.id) === t)).find(Boolean)?.id ?? null;
+    if (id && session.phase === 'aim') { setBait(save, id); hud.facts(save); }
+    return id;
+  },
+  canLand: (oz: number) => canLand(save.rod, oz),
+  places: () => PLACES.filter((p) => canGo(save, p.id)).map((p) => p.id),
   best: () => (session.fight ? bestReel(session.fight) : 0),
-  reset: () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing to clear */ } },
+  reset: () => { try { for (const k of [OPEN_KEY, STORY_KEY, LAST_KEY]) localStorage.removeItem(k); } catch { /* nothing to clear */ } },
 };
