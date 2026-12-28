@@ -110,13 +110,12 @@
 44. **Bait, and a story from the bottom up** (owner, 2026-12-28: "Build bait & earning"), built from his own notes (`IDEAS.md`; decisions 3, 11; `GAME-RULES.md` 1 to 5). The rules are in `GAME-RULES.md` 14 and 15. Choices I made, all open to change:
     - The game opens on a choice: **start from the beach** with the cane pole and earn everything, or **fish anywhere** at the four open spots, which stay as they were (decision 22: the whole game without levelling up). The two are saved apart.
     - The three boats to earn are the row boat, the sailboat and the yacht, because those are the ones built to the standard he liked. His first plan (decision 11) was a raft, a small and a big sailboat; the weights that earn them have not changed.
-    - Rods are bought, boats are earned by weight, as proposed on 2026-12-09. He has still not said whether that is what he wants.
     - The two dearest rods cost more than first proposed (2,500 and 15,000), or the top would be reached in an afternoon.
     - All the gathered bait comes up in one throwing net, instead of a different way for fruit, crabs, beetles and minnows.
     - On the open spots every bait is there and none runs out.
+45. **Rods are bought with the coins you get from catching fish** (owner, 2026-12-28). Boats stay as built: earned by the weight of your heaviest catch.
 
 ## Open
-- How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.
 - **Bait, more lines and the other mechanics in `IDEAS.md`** (owner, 2026-12-09). He raised bait (buy it, catch it, use smaller fish; caught bait is better than bought) and one to four lines that quietly raise the odds of a bite and of a big fish, and said he likes all the ideas listed. They are wanted; the details and numbers are not settled.
 - The price per pound of each species, and the bonus for Massive and Supermassive fish.
 - `WEIGHT-RULES.md` rule 5 says the Arapaima is the heaviest fish. With decision 8 the shark is heavier; the Arapaima stays the heaviest in the river. The owner's document has not been edited.

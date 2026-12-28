@@ -31,7 +31,7 @@ You start on the shore with no boat. Each boat is earned by landing a fish of a 
 
 The row boat can be earned with the first rod: a Baby Snook from the home island weighs 12 oz.
 
-**Still to settle: how rods are earned.** The owner said rods and boats are both earned. For now boats come from the weight of your heaviest catch (above) and rods are bought with fish money (section 5), so that both catching big fish and selling fish matter. To be confirmed with him.
+**Rods are bought with the coins you get from catching fish** (owner, 2026-12-28; section 5). Boats come from the weight of your heaviest catch (above), so that both catching big fish and selling fish matter.
 
 ## 3. Where the fish live
 The game starts on a sandbar island at the river mouth. Upriver is fresh water, seaward is salt. The boat decides how far you can go; the rod decides what you can land when you get there.
