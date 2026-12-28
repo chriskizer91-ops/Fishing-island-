@@ -359,7 +359,9 @@ export function lathe(pts: [number, number, number][], seg: number): THREE.Buffe
 // ---- the sandy bottom ----
 
 /** A square of sea-floor sand about two and a half metres across: soft ripples, shell grit and small pebbles. */
-function sandSkin(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
+let sandOnce: { map: THREE.DataTexture; normal: THREE.DataTexture } | null = null;
+export function sandSkin(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
+  if (sandOnce) return sandOnce;
   const N = 512;
   const map = laterTexture(N, N, true, [226, 216, 190, 255], function* (data) {
     const h = yield* paintSand(N, data);
@@ -371,7 +373,7 @@ function sandSkin(): { map: THREE.DataTexture; normal: THREE.DataTexture } {
   later((function* () {
     normal.needsUpdate = true;
   })());
-  return { map, normal };
+  return (sandOnce = { map, normal });
 }
 function* paintSand(N: number, data: Uint8Array): Generator<undefined, Float32Array> {
   const h = new Float32Array(N * N), rgb = new Float32Array(N * N * 3);
@@ -527,7 +529,7 @@ normal = normalize(tbn * mapN);`);
 // ---- dark rocks on the bottom ----
 
 /** Join the corners a ball's triangles share, so it can be bent smoothly. */
-function weld(src: THREE.BufferGeometry): THREE.BufferGeometry {
+export function weld(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const p = src.getAttribute('position') as THREE.BufferAttribute;
   const seen = new Map<number, number>(), pos: number[] = [], idx: number[] = [];
   for (let i = 0; i < p.count; i++) {
@@ -548,15 +550,15 @@ function weld(src: THREE.BufferGeometry): THREE.BufferGeometry {
 const balls = new Map<number, THREE.BufferGeometry>();
 
 /** How a stone is shaped: its half-sizes, how far it is sunk (0 sits on the sand, 0.5 half buried), how lumpy, how many flat faces. */
-interface Shape { sx: number; sy: number; sz: number; bury: number; rough: number; cuts: number; edge: number; lean: number }
-interface Palette { top: THREE.Color; side: THREE.Color; crust: THREE.Color; foot: THREE.Color }
+export interface Shape { sx: number; sy: number; sz: number; bury: number; rough: number; cuts: number; edge: number; lean: number }
+export interface Palette { top: THREE.Color; side: THREE.Color; crust: THREE.Color; foot: THREE.Color }
 
 /**
  * One weathered stone as a smooth lump: a squashed ball pushed about by noise and cut back by a few worn fracture
  * faces, its top leaning a little one way. Its vertex colours: dark algae turf on what faces up, bare paler stone on
  * the sides, patches of pale crust, and sand-dusted where it goes into the sand.
  */
-function stone(rnd: () => number, detail: number, f: Shape, palette: Palette): THREE.BufferGeometry {
+export function stone(rnd: () => number, detail: number, f: Shape, palette: Palette): THREE.BufferGeometry {
   let ball = balls.get(detail);
   if (!ball) {
     const src = new THREE.IcosahedronGeometry(1, detail);
@@ -678,7 +680,7 @@ function* paintRock(data: Uint8Array): Generator {
 
 let rockMat: THREE.MeshStandardMaterial | null = null;
 /** The stone's material: its vertex colours, with barnacles and flecks laid on from three sides, and their bumps. */
-function rockMaterial(): THREE.MeshStandardMaterial {
+export function rockMaterial(): THREE.MeshStandardMaterial {
   if (rockMat) return rockMat;
   const skin = rockSkin();
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });

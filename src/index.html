@@ -104,6 +104,8 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0a3554; font: 700 26px var(--display); text-transform: uppercase; letter-spacing: 0.04em; }
 #loading.off { display: none; }
 @media (max-width: 760px) { #mid { top: 122px; } }
+/* on a narrow screen a harness button would squeeze the reel: the reel has a row to itself */
+@media (max-width: 620px) { #bottom:has(#lean:not(.off)) { flex-wrap: wrap; } #bottom:has(#lean:not(.off)) .reel { flex: 1 0 100%; } #bottom:has(#lean:not(.off)) #lean, #bottom:has(#lean:not(.off)) #act { flex: 1; } }
 @media (max-width: 520px) { #msg { font-size: 23px; } #act { width: 108px; font-size: 18px; } #mid { top: 132px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
 </style>
 </head>

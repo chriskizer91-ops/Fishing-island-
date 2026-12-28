@@ -91,7 +91,7 @@ interface PlaceLook {
 function river(halfWidth: number): PlaceLook {
   return {
     water: { ...RIVER, bank: { kind: 'sides', distance: halfWidth, height: 27, color: JUNGLE_MIRROR } },
-    land: () => buildRiver(halfWidth),
+    land: (shared) => buildRiver(halfWidth, shared),
     landKey: `river${halfWidth}`,
     haze: 1.15,
     shadowSpan: 12,
@@ -108,7 +108,7 @@ const LOOKS: Record<PlaceId, PlaceLook> = {
   backwater: river(85),
   lake: {
     water: { ...LAKE, bank: { kind: 'ring', distance: LAKE_RADIUS, height: 27, color: JUNGLE_MIRROR } },
-    land: () => buildLake(LAKE_RADIUS),
+    land: (shared) => buildLake(LAKE_RADIUS, shared),
     landKey: 'lake',
     haze: 1.3,
     shadowSpan: 12,

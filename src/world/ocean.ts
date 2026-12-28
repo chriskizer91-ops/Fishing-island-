@@ -32,7 +32,7 @@ import { waterDetailTexture } from './paint';
 const G = 9.8;
 
 /** Chop and a longer swell that rolls in toward the angler (+z is behind them, where the beach is). */
-const WAVES = [
+export const WAVES = [
   { dir: [0.25, 1.0], len: 14, amp: 0.14, phase: 0.0 },
   { dir: [-1.0, 0.3], len: 7.5, amp: 0.075, phase: 1.7 },
   { dir: [-0.55, 0.8], len: 4.2, amp: 0.04, phase: 4.1 },
@@ -40,7 +40,7 @@ const WAVES = [
 ].map(wave);
 
 /** The open sea's long swell: only used out on blue water and the reef edge. */
-const OPEN_WAVES = [
+export const OPEN_WAVES = [
   { dir: [-1.0, 0.12], len: 52, amp: 0.5, phase: 0.4 },
   { dir: [-0.85, -0.5], len: 33, amp: 0.27, phase: 2.2 },
   { dir: [-0.95, 0.38], len: 21, amp: 0.13, phase: 5.0 },
@@ -394,10 +394,10 @@ void main() {
   // little by the ripples.
   vec2 suv = gl_FragCoord.xy / uScreen;
   vec2 off = N.xz * uRefract / max(1.0, dist * 0.15) - ringG * 0.05 / max(1.0, dist * 0.3);
-  // (a fish in the landing marks itself in the picture's alpha. It lies just under the surface, so the ripples
+  // (a fish marks itself in the picture's alpha, by less than a half. It lies just under the surface, so the ripples
   // bend it far less than the bottom, and the water over its back is clear, not foam)
   bool marked = false;
-  if (uFx > 0.5) {
+  if (uFx > 0.0) {
     vec2 near = off * 0.28;
     if (texture2D(tScene, suv + near).a < 0.5) { marked = true; off = near; }
     else if (texture2D(tScene, suv + off).a < 0.5) off = near;
@@ -407,7 +407,8 @@ void main() {
   float thick = behindZ - vViewZ;
   bool inFront = thick < -0.05;
   thick = inFront ? 60.0 : max(thick, 0.0);
-  vec3 behind = texture2D(tScene, suv + off).rgb;
+  vec4 seen = texture2D(tScene, suv + off);
+  vec3 behind = seen.rgb;
   // How far below the surface the thing behind it lies (not how far along the
   // line of sight), and how far light travels through water to reach the eye
   // from there. Light bends steeply downward as it enters water, so even at a
@@ -416,7 +417,12 @@ void main() {
   float sinIn = sqrt(max(0.0, 1.0 - V.y * V.y));
   float cosUnder = sqrt(1.0 - sinIn * sinIn * 0.5625);
   float path = below / cosUnder;
-  vec3 absorb = exp(-uAbsorb * path);
+  // (while he fishes, the water takes less from the fish than from all else under it: they are what an angler looks for,
+  // and what his eye picks out; and a patch of bottom fades where it asks to, by an alpha between a half and one)
+  bool lookedFor = marked && uFx < 0.5;
+  vec3 absorb = exp(-uAbsorb * path * (lookedFor ? 0.42 : 1.0));
+  if (lookedFor) behind *= 1.18;
+  if (!marked) absorb *= clamp((seen.a - 0.6) / 0.4, 0.0, 1.0);
   float shallows = 1.0 - smoothstep(0.2, 3.5, below);
 
   // Sunlight focused by the ripples dances on whatever is close under the surface.

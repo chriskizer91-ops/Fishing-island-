@@ -130,9 +130,10 @@ export function createLiveAngler(home: THREE.Object3D): LiveAngler {
     }
     const ce = Math.cos(s.el), se = Math.sin(s.el);
     X.set(Math.sin(az) * ce, se, -Math.cos(az) * ce); // along the rod
-    Y.set(-Math.sin(az) * se, ce, Math.cos(az) * se); // its top side (the reel hangs opposite)
+    Y.set(-Math.sin(az) * se, ce, Math.cos(az) * se); // its top side (a spinning reel hangs opposite; a big-game reel sits on it)
     if (pull > 0) {
-      // roll the rod so its underside (guides and reel) faces the fish, and it bends that way
+      // roll the rod so its underside faces the fish: it bends that way. A spinning rod's guides and reel are on that
+      // side; a big-game rod's are on top, away from the fish, so the line runs over the outside of the bend.
       v.copy(X).multiplyScalar(rod.spec.length - rod.gripX).add(G);
       P.sub(v).normalize();
       P.addScaledVector(X, -P.dot(X));
@@ -175,17 +176,28 @@ export function createLiveAngler(home: THREE.Object3D): LiveAngler {
     const R = fist('R', grip, thick);
     m.hand('R', R.at, R.f, R.palm, R.elbow, { ...around(thick), t: [-20, -20, 10, 10] });
     // the left hand: winding at the reel, or low on the butt for the throw
-    const low = fist('L', mine(v.copy(rod.group.position).addScaledVector(X, rod.reelHandle ? rod.buttX : rod.buttX)), thick * 0.9);
+    const low = fist('L', mine(v.copy(rod.group.position).addScaledVector(X, rod.buttX)), thick * 0.9);
     if (!rod.reelHandle) {
       m.hand('L', low.at, low.f, low.palm, low.elbow, around(thick * 0.9));
       return;
     }
-    const turning = pose === 'fight' || pose === 'wait' ? 1 : 0;
-    const knob = v.copy(rod.reelHandle).add(P.set(Math.cos(wind) * 0.035 * turning, Math.sin(wind) * 0.035 * turning, 0));
+    // (the hand goes round as if winding; the crank itself stands still, so on a big-game reel, whose knob he grips
+    // whole, it only rocks on it)
+    const turning = (pose === 'fight' || pose === 'wait' ? 1 : 0) * (rod.reelOnTop ? 0.012 : 0.035);
+    const knob = v.copy(rod.reelHandle).add(P.set(Math.cos(wind) * turning, Math.sin(wind) * turning, 0));
     const at = mine(knob.applyQuaternion(rod.group.quaternion).add(rod.group.position));
+    const k = s.butt;
+    if (rod.reelOnTop) {
+      // a big-game reel's knob is a fat barrel sticking out to the left: his hand closes round it from above,
+      // the fingers pointing up the rod
+      const f = mine(X), palm = mine(Y).negate(), r = 0.0118;
+      at.addScaledVector(palm, -r - 0.004);
+      m.hand('L', at.lerp(low.at, k), f.lerp(low.f, k).normalize(), palm.lerp(low.palm, k).normalize(), V(0.8, -0.5, -0.2).lerp(low.elbow, k), mixGrip(around(r), around(thick * 0.9), k));
+      return;
+    }
+    // a spinning reel's knob is small: he holds it between his thumb and first fingers
     const f = V(-0.5, -0.12, 0.85).normalize(), palm = V(-0.3, -1, -0.05).normalize();
     at.addScaledVector(f, -0.062).addScaledVector(palm, -0.034);
-    const k = s.butt;
     m.hand('L', at.lerp(low.at, k), f.lerp(low.f, k).normalize(), palm.lerp(low.palm, k).normalize(), V(0.8, -0.6, -0.2).lerp(low.elbow, k), mixGrip(GRIPS.knob, around(thick * 0.9), k));
   }
 

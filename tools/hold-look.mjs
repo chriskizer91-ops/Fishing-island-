@@ -29,7 +29,7 @@ for (const a of process.argv.slice(2).filter((x) => !x.startsWith('--'))) {
     if (!w) return 'not in this water';
     w.mode = 'hooked'; w.fish.oz = lb * 16; w.fish.classIndex = cls;
     s.aim = 0; s.land = { x: 0, y: 6 }; w.x = 0; w.y = 3; s.target = w; s.phase = 'fight'; s.reel = 1;
-    s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 9, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3 };
+    s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 9, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3, tough: 1, breath: 1, braced: false };
     g.frame(0.01); g.paintNow(); s.fight.dist = 1.2;
     for (let i = 0; i < 80 && !g.landing(); i++) g.frame(0.05);
     await new Promise((r) => setTimeout(r, 400));

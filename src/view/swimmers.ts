@@ -102,6 +102,7 @@ export class SwimmerViews {
         }
         const obj = fishModel(w.fish.species, classId(w.fish), 'swim');
         obj.rotation.order = 'YXZ';
+        (obj.userData.fx as THREE.Vector4 | undefined)?.set(0, 0, 1, 0); // (marked, so the water shows it clearly)
         // from above the sun's own shadows land far off on the bottom and read as other fish: each fish gets a plain one of its own instead
         if (top) {
           obj.userData.shadows = false;

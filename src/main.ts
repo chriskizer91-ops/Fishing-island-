@@ -188,7 +188,11 @@ function arrive(): void {
   trip(from).structure.forEach((st, i) => {
     const view = buildStructure(st.kind, st.r * VIEW * STRUCTURE_SIZE, i + from.length * 10);
     const x = sx(st.x), z = sz(st.y);
-    view.group.position.set(x, view.floats ? 0 : Math.max(world.bottomHeight(x, z) ?? STRUCTURE_DEEP, STRUCTURE_DEEP), z);
+// (on the real bottom where there is one; out of its depth, on a patch of sand of its own)
+    const floor = world.bottomHeight(x, z), real = floor !== null && floor > -5.2;
+    view.group.position.set(x, view.floats ? 0 : real ? floor : STRUCTURE_DEEP, z);
+    const bed = view.group.getObjectByName('structure:bed');
+    if (bed) bed.visible = !real;
     world.scene.add(view.group);
     structures.push({ view, x, z });
   });

@@ -425,13 +425,22 @@ export class LandingScene {
     man.hand('R', grip.clone().addScaledVector(pr, -thick - 0.002), wrap('R', pr, dir), pr, V(-0.75, -0.65, -0.15), { ...around(thick), t: [-20, -20, 10, 10] });
     const mouth = this.mouth(c, V());
     const knob = c.rod.reelHandle ? c.rod.reelHandle.clone() : V(c.rod.buttX, 0, 0);
-    knob.add(V(Math.cos(t * 9) * 0.03, Math.sin(t * 9) * 0.03, 0));
+    const wind = c.rod.reelOnTop ? 0.012 : 0.03; // (see liveAngler: a big-game knob is gripped whole)
+    knob.add(V(Math.cos(t * 9) * wind, Math.sin(t * 9) * wind, 0));
     man.group.worldToLocal(knob.applyMatrix4(c.rod.group.matrixWorld));
     const down = man.group.worldToLocal(mouth.clone()).add(V(0.02, 0.04, -0.03));
-    // (the knob is held in the fingertips, which are out in front of the palm)
-    const f = V(-0.5, -0.12, 0.85).lerp(V(-0.35, -0.55, 0.75), reach).normalize(), palm = V(-0.3, -1, -0.05).normalize();
-    knob.addScaledVector(f, -0.062).addScaledVector(palm, -0.034);
-    man.hand('L', knob.lerp(down, reach), f, palm, V(0.8, -0.6, -0.2), blend(GRIPS.knob, GRIPS.open, ease(0.05, 0.6, reach)));
+    if (c.rod.reelOnTop) {
+      // a big-game reel's knob is a fat barrel out to the left: the hand closes round it from above, fingers up the rod
+      const rot = man.group.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(c.rod.group.getWorldQuaternion(new THREE.Quaternion()));
+      const f = V(1, 0, 0).applyQuaternion(rot).lerp(V(-0.35, -0.55, 0.75), reach).normalize(), palm = V(0, -1, 0).applyQuaternion(rot);
+      knob.addScaledVector(palm, -0.016);
+      man.hand('L', knob.lerp(down, reach), f, palm, V(0.8, -0.5, -0.2), blend(around(0.0118), GRIPS.open, ease(0.05, 0.6, reach)));
+    } else {
+      // (a spinning reel's knob is held in the fingertips, which are out in front of the palm)
+      const f = V(-0.5, -0.12, 0.85).lerp(V(-0.35, -0.55, 0.75), reach).normalize(), palm = V(-0.3, -1, -0.05).normalize();
+      knob.addScaledVector(f, -0.062).addScaledVector(palm, -0.034);
+      man.hand('L', knob.lerp(down, reach), f, palm, V(0.8, -0.6, -0.2), blend(GRIPS.knob, GRIPS.open, ease(0.05, 0.6, reach)));
+    }
     s.line.setVisible(true);
     s.line.set(c.rod.tipLocal(V()).applyMatrix4(c.rod.group.matrixWorld), mouth, 0.75);
     // his eyes
@@ -715,7 +724,10 @@ export class LandingScene {
     }
   }
 
-  /** Stand the rod in his grip, its reel hanging where he can wind it, bent toward the fish. */
+  /**
+   * Stand the rod in his grip, bent toward the fish: its underside faces the fish, so a spinning reel hangs toward it
+   * and a big-game reel sits on top, away from it. Rolled a little so the reel's handle comes toward his left hand.
+   */
   private holdRod(rod: RodModel, man: Fisherman, grip: THREE.Vector3, dir: THREE.Vector3, fish: THREE.Vector3, strain: number): void {
     man.group.updateWorldMatrix(true, false);
     const X = dir.clone().applyQuaternion(man.group.quaternion), at = man.group.localToWorld(grip.clone());
