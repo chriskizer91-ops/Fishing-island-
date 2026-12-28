@@ -11,6 +11,7 @@ import { paintStep } from '../fish/kit';
 import { disposeFish, fishLength, fishModel, hasFish, isPicture, wiggle } from './models';
 import { rulesFor, type Fish, type SpeciesId } from '../game/catch';
 import type { Swimmer } from '../game/session';
+import type { JumpStyle } from '../game/temper';
 
 /** Whether a species has a 3D model yet. */
 export function hasModel(species: SpeciesId): boolean {
@@ -49,7 +50,7 @@ export function topLength(fish: Fish): number {
  */
 const LEAST_SIGHT = 0.055;
 
-interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number; shade: THREE.Mesh | null; heading: number; roll: number; lean: number; leap: number; rise: number; /** 1 = on the line: kept outside the boat. */ clear: number; /** 0 to 1 over its first half second, as it swims into view. */ born: number }
+interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number; shade: THREE.Mesh | null; heading: number; roll: number; lean: number; leap: number; /** How this jump goes: its kind, which way it turns, how high, and whether it is watched in slow motion. */ style: JumpStyle; turn: number; high: number; slow: boolean; rise: number; /** 1 = on the line: kept outside the boat. */ clear: number; /** 0 to 1 over its first half second, as it swims into view. */ born: number }
 
 /** For the view from above. `floor` is the height of the bottom at a place, or null where it is out of reach. */
 export interface TopView {
@@ -77,13 +78,18 @@ export class SwimmerViews {
 
   /** Whether a fish is in the air at the top of a leap (the game slows time for it). */
   leaping(): boolean {
-    for (const v of this.views.values()) if (v.leap > LEAP * 0.12 && v.leap < LEAP * 0.8) return true;
+    for (const v of this.views.values()) if (v.slow && v.leap > LEAP * 0.12 && v.leap < LEAP * 0.8) return true;
     return false;
   }
-  /** Make a fish jump clear of the water (a hooked fish at the start of a run). */
-  leap(id: string): void {
+  /** Make a fish jump clear of the water, in the way of its kind. `slow`: watched in slow motion. */
+  leap(id: string, style: JumpStyle = 'arc', slow = false): void {
     const v = this.views.get(id);
-    if (v && v.leap <= 0) v.leap = 1e-4;
+    if (!v) return;
+    v.leap = 1e-4;
+    v.style = style;
+    v.turn = Math.random() < 0.5 ? -1 : 1;
+    v.high = (0.75 + 0.5 * Math.random()) * (style === 'heave' ? 0.35 : style === 'greyhound' ? 0.5 : style === 'tailwalk' ? 0.8 : 1);
+    v.slow = slow;
   }
 
   /** Make the models match the session's list of fish and put each where the session says it is. */
@@ -128,7 +134,7 @@ export class SwimmerViews {
         // fish, whose back is plain, a little more; a flat fish (the ray) not at all
         const side = this.views.size % 2 ? 1 : -1;
         const lean = obj.userData.flat ? 0 : side * 0.16;
-        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean, leap: 0, born: 0, clear: 0, rise: 2 + Math.random() * 9 };
+        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean, leap: 0, style: 'arc', turn: 1, high: 1, slow: false, born: 0, clear: 0, rise: 2 + Math.random() * 9 };
         this.views.set(w.fish.id, v);
         this.group.add(obj);
       }
@@ -167,9 +173,31 @@ export class SwimmerViews {
           if (v.leap <= 1e-4) this.splashes.push({ x, z, size: 0.6 + length * 0.25 });
           v.leap += dt;
           const k = Math.min(1, v.leap / LEAP), arc = Math.sin(Math.PI * k);
-          y = wy - depth * (1 - arc) + arc * (0.5 + length * 0.42);
-          v.obj.rotation.z = Math.cos(Math.PI * k) * 0.95;
-          v.obj.rotation.x = v.roll + k * Math.PI * 2;
+          y = wy - depth * (1 - arc) + arc * (0.5 + length * 0.42) * v.high;
+          const r = v.obj.rotation;
+          if (v.style === 'tailwalk') {
+            // up on its tail, thrashing from side to side along the top of the water
+            const stand = Math.min(1, k * 5, (1 - k) * 5);
+            r.z = 1.15 * stand - 0.5 * (1 - stand) * Math.sign(k - 0.5);
+            r.y += v.turn * 0.55 * Math.sin(v.leap * 19) * stand;
+            r.x = v.roll + 0.35 * Math.sin(v.leap * 23);
+          } else if (v.style === 'cartwheel') {
+            // head over tail, with a twist
+            r.z = 1.1 - k * 4.4;
+            r.x = v.roll + v.turn * k * Math.PI;
+          } else if (v.style === 'greyhound') {
+            // long and low, skipping away over the top
+            r.z = Math.cos(Math.PI * k) * 0.6;
+            r.x = v.roll + 0.2 * Math.sin(v.leap * 17);
+          } else if (v.style === 'heave') {
+            // too heavy to clear it: head and shoulders out, over on its side, and down
+            r.z = Math.cos(Math.PI * k) * 0.5;
+            r.x = v.roll + v.turn * arc * 1.1;
+          } else {
+            r.z = Math.cos(Math.PI * k) * 0.95;
+            r.x = v.roll + v.turn * arc * 0.5;
+            r.y += 0.25 * Math.sin(v.leap * 21);
+          }
           if (k >= 1) {
             v.leap = 0;
             this.splashes.push({ x, z, size: 0.9 + length * 0.35 });

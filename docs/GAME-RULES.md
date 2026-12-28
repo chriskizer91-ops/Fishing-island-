@@ -158,3 +158,23 @@ The owner: the rod "gets upgraded as well as the boat. Both are visually upgrade
 | Fighting chair | Also a harness: hold "Lean back" (or F, or Shift) while the fish runs and it takes less than half the line and strain builds slowly, for about two and a half seconds; then he needs about six to get his breath back |
 
 **A heavier fish lasts longer.** Before this, a 2,000 lb shark was landed as quickly as a 5 lb bass (about 20 seconds). Now, for a careful player: 9 lb about half a minute, 90 lb about a minute, 900 lb about two, the 2,000 lb shark two and a half (`toughness` in `src/game/fight.ts`).
+
+## 13. Each fish fights in its own way (2026-12-28)
+What the real fish do is in `FISH-FIGHTS.md`; which fish does what is in `src/game/temper.ts`; how it plays is in `src/game/fight.ts`. A fish shows what is coming (half a second), then does it. The words on the screen turn green while the answer is right. The right answer tires the fish faster.
+
+| Move | What to do | If not | Who |
+|---|---|---|---|
+| Runs, or goes deep | Ease off (or lean back in the harness) | The line snaps | Nearly all |
+| Jumps | Stop reeling: slack line | The hook works loose, strain | Dorado, sailfish, tarpon, mahi, marlin, arowana, payara, barracuda ... |
+| Shakes its head | A slow, steady reel | Slack: the hook works loose. Fast: strain | Bass, arapaima, shark ... |
+| Swims at him | Reel as fast as he can | The hook falls out of the slack line | Bonefish, sometimes marlin |
+| Dives for cover | Reel hard, hold it out | It gets round a rock or a log | Snook, grouper, catfish, wolffish ... |
+| Snagged | Stop reeling, let it swim out | The line wears through | Any that reach cover |
+| Clamps to the bottom | A steady pull, not too hard | Nothing moves, or the line snaps | Ray, catfish |
+| Circles | Reel as it swings toward him | It gains nothing | Jack, bonefish |
+| Comes up for air | Reel fast | It gets its strength back | Arapaima, tarpon |
+| Rolls in the line | A slow reel | Its skin wears the line | Shark |
+
+A fish can now also be lost because it threw the hook, or the line was cut. The biggest snook, tarpon, marlin and arapaima jump less, and only half out. The journal says how each kind fights once one has been landed.
+
+In simulated fights a player who answers rightly a third of a second late lands every fish; one who answers three quarters of a second late lands about 85 in 100 (60 from the sailboat); one who only reels flat out loses nearly all but the small ones.

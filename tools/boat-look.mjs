@@ -51,7 +51,7 @@ for (const v of views) {
       Object.assign(w, { mode: 'hooked', x: 0, y: 3 });
       Object.assign(w.fish, { species: want, oz: lb * 16, classIndex: cls });
       s.aim = 0; s.land = { x: 0, y: 6 }; s.target = w; s.phase = 'fight'; s.reel = 1;
-      s.fight = { oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 9, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3, tough: 1, breath: 1, braced: false };
+      s.fight = { ...g.fightWith(w.fish), oz: w.fish.oz, rod: g.save.rod, strength: 0.1, dist: 9, dist0: 30, maxDist: 80, tension: 0.2, stamina: 0, mood: 'rest', moodT: 60, side: 1, sideT: 60, time: 0, landable: true, result: '', bolted: 3, tough: 1, breath: 1, braced: false };
       g.frame(0.01); g.paintNow(); s.fight.dist = 1.2;
       for (let i = 0; i < 80 && !g.landing(); i++) g.frame(0.05);
       await new Promise((r) => setTimeout(r, 400));

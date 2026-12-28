@@ -106,6 +106,7 @@
     - The plan he was given, in order: 1 the look; 2 casting and the fight; 3 fish that fight each in their own way; 4 a reason to keep fishing (bait, earning rods and boats).
 
 42. **Rods look right and are real upgrades** (owner, 2026-12-28): the rod must have the realistic proportions of the landing everywhere in the game, and "the way the rod looks matches the level of fishing rod that he has at that given point in the game because the fishing rod gets upgraded as well as the boat. Both are visually upgraded and gameplay mechanics upgraded". So: no more drawing the rod fatter from a distance; a different rod and reel for each of the five levels (the big-game rod and the fighting chair used to be one and the same); and each level plays differently, not only by the weight it can land.
+43. **Every kind of fish fights in its own way** (owner chose this as the next step, 2026-12-28; he wants it "to feel real to someone who fishes"). What each does was looked up from anglers, guides and captains (`FISH-FIGHTS.md`) and put into moves, each with its own right answer (`GAME-RULES.md` 13). The answers and numbers are mine. With a fish on, the words sit by the reel, so the water and the leaping fish are clear.
 
 ## Open
 - How rods are earned. The owner said "you earn rods and you earn boats". For now boats are earned by the weight of your heaviest catch and rods are bought with fish money (`GAME-RULES.md`, section 2). To be confirmed with him.

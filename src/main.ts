@@ -15,7 +15,10 @@ import { CAST, castLanding, judgeCast } from './game/cast';
 import { disposeFish, fishLength, fishModel, isPicture, prepareFish, releaseFish, wiggle } from './view/models';
 import { paintStep } from './fish/kit';
 import { place } from './game/places';
-import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
+import { CHUM, NO_INPUT, buyRod, coverNear, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
+import type { Fish } from './game/catch';
+import { bestReel, newFight, type Fight } from './game/fight';
+import { temperOf, type Move } from './game/temper';
 import { painted, paintingMustBeDone } from './props/closeup';
 import { rod as rodOf } from './game/tackle';
 import { trip, type TripId } from './game/trips';
@@ -627,6 +630,33 @@ function wakeFrame(on: boolean, at: THREE.Vector3, deep: number, dt: number): vo
   wakeNext = 0.42 - 0.24 * k;
 }
 
+/** What a fish is about to do, and while it does it, the right answer: green while he gives it, or what to do instead. */
+const COMING: Partial<Record<Move, string>> = {
+  jump: 'It is coming up', shake: 'It has stopped. Get ready', charge: 'It is turning round', dive: 'It is turning for cover',
+  sound: 'It is going down', hug: 'It is settling on the bottom', circle: 'It is turning side on', gulp: 'It is coming up for air', roll: 'It is turning over',
+};
+const COVER: Record<string, string> = { rocks: 'the rocks', weed: 'the weed', logs: 'the sunken tree', reef: 'the reef', weedline: 'the weed' };
+function moveWords(f: Fight): [string, Tone] {
+  const yes = f.right, harness = rodOf(f.rod).feel.harness && f.breath > 0.3;
+  switch (f.move) {
+    case 'jump': return yes ? ['Good. Slack line while it jumps', 'safe'] : ['It is jumping. Give it slack', 'danger'];
+    case 'shake': return yes ? ['Shaking its head. Steady', 'safe'] : session.reel < 0.1 ? ['Shaking its head. Keep the line tight', 'danger'] : ['Shaking its head. Reel gently', 'danger'];
+    case 'charge': return yes ? ['Keep reeling', 'safe'] : ['It is coming at you. Reel fast', 'danger'];
+    case 'dive': return yes ? ['Hold it. Keep it out', 'safe'] : [`It wants ${COVER[(session.target && coverNear(session, session.target)?.kind) ?? ''] ?? 'the bottom'}. Reel hard`, 'danger'];
+    case 'snag': return yes ? ['Wait. Let it swim out', 'safe'] : ['It is snagged. Stop reeling', 'danger'];
+    case 'hug': return yes ? ['It is lifting. Keep pulling', 'safe'] : f.tension > 0.6 ? ['Stuck to the bottom. Ease off a little', 'danger'] : ['Stuck to the bottom. Pull steadily', 'warn'];
+    case 'circle': return yes ? ['It is swinging to you. Reel', 'safe'] : ['It is circling. Take line when it swings to you', 'warn'];
+    case 'roll': return yes ? ['Rolling in the line. Gently', 'safe'] : session.reel < 0.08 ? ['Rolling in the line. Keep it tight', 'danger'] : ['Rolling in the line. Ease off', 'danger'];
+    case 'gulp': return yes ? ['Now. Bring it in', 'safe'] : ['It came up for air. Reel now', 'warn'];
+    default: {
+      const what = f.move === 'sound' ? 'It is going deep' : 'It is running';
+      if (f.braced) return ['Holding it', 'safe'];
+      if (session.reel > 0.45) return [`${what}. Ease off`, 'danger'];
+      return [`${what}. ${harness ? 'Lean back' : 'Hold it there'}`, 'warn'];
+    }
+  }
+}
+
 function words(): [string, Tone] {
   const s = session, f = s.fight;
   if (landing) return stage.heaving ? ['Heave!', 'warn'] : stage.hanging ? ['Hang on!', 'warn'] : stage.t < 3 ? ['Got it!', 'safe'] : ['', ''];
@@ -641,10 +671,9 @@ function words(): [string, Tone] {
     case 'fight':
       if (!f) return ['', ''];
       if (f.mood === 'run' && f.bolted > 0 && f.bolted < 2.2) return s.reel > 0.45 ? ['It saw you and bolted. Ease off', 'danger'] : ['It saw you and bolted. Tire it out', 'warn'];
+      if (f.mood === 'run') return moveWords(f);
       if (f.braced) return ['Holding it', 'safe'];
-      if (f.mood === 'run' && rodOf(f.rod).feel.harness && f.breath > 0.3) return ['It is running. Lean back', 'warn'];
-      if (f.mood === 'run') return s.reel > 0.45 ? ['It is running. Ease off', 'danger'] : ['It is running. Hold it there', 'warn'];
-      if (f.mood === 'warn') return ['It is about to run', 'warn'];
+      if (f.mood === 'warn') return [COMING[f.next] ?? 'It is about to run', 'warn'];
       if (f.stamina <= 0.05) return ['It is beaten. Bring it in', 'safe'];
       if (s.reel < 0.05) return ['Slide right to reel', ''];
       if (f.tension > 0.6) return ['Heavy strain. Ease off a little', 'warn'];
@@ -700,18 +729,26 @@ function frame(dt: number): void {
     else if (e === 'bite') { stage.water.splash(sx(s.land.x), sz(s.land.y), 0.5); sounds.bite(); }
     else if (e === 'hooked') { sounds.strike(); shake = Math.max(shake, 0.45); }
     else if (e === 'run' && s.target) {
-      // a strong fish comes clear of the water when it runs; a weak one only boils at the surface
-      if (s.fight && s.fight.strength > 0.45 && Math.random() < 0.75) swimmers.leap(s.target.fish.id);
-      else if (swimmers.mouth(s.target.fish.id, end)) stage.water.splash(end.x, end.z, 1.2);
-      shake = Math.max(shake, 0.4 + 0.6 * (s.fight?.strength ?? 0));
+      const move = s.fight?.move ?? 'run';
+      if (move !== 'jump') {
+        // the pull of it: a boil at the surface if it is near the top, only a lurch if it is down deep
+        const deep = move === 'dive' || move === 'sound' || move === 'hug';
+        if (!deep && swimmers.mouth(s.target.fish.id, end)) { stage.water.splash(end.x, end.z, move === 'gulp' ? 0.7 : move === 'circle' ? 0.6 : 1.2); sounds.splash(move === 'run' ? 1 : 0.6); }
+        shake = Math.max(shake, move === 'gulp' || move === 'circle' ? 0.15 : 0.4 + 0.6 * (s.fight?.strength ?? 0));
+        if (move === 'run' || move === 'sound' || move === 'dive') sounds.run();
+      }
+    } else if (e === 'leap' && s.target && s.fight) {
+      // (the first jump of a string is watched in slow motion, the rest as fast as they come)
+      swimmers.leap(s.target.fish.id, s.fight.leap, s.fight.moveAge < 0.3);
+      shake = Math.max(shake, 0.3 + 0.4 * s.fight.strength);
+      sounds.splash(1.2);
       sounds.run();
-      sounds.splash(1);
-    } else if (e === 'chum' && s.chum) {
+    } else if (e === 'snag') { sounds.strike(); shake = Math.max(shake, 0.7); } else if (e === 'chum' && s.chum) {
       chumAt.set(sx(s.chum.x), 0, sz(s.chum.y));
       for (let i = 0; i < 4; i++) stage.water.splash(chumAt.x + (Math.random() - 0.5) * 1.4, chumAt.z + (Math.random() - 0.5) * 1.4, 0.25 + Math.random() * 0.2);
       sounds.splash(0.5);
     }
-    else if (e === 'snapped' || e === 'spooled') { sounds.snap(); shake = Math.max(shake, 0.8); }
+    else if (e === 'snapped' || e === 'spooled' || e === 'cut' || e === 'threw') { sounds.snap(); shake = Math.max(shake, 0.8); }
     else if (e === 'landed' && s.landed) {
       sounds.splash(1.2);
       startLanding(s.landed);
@@ -836,7 +873,7 @@ function frame(dt: number): void {
   // the words and the dials
   const [msg, tone] = words();
   hud.message(hud.busy ? '' : msg, tone);
-  hud.strain(fighting, s.fight?.tension ?? 0, s.fight?.dist ?? 0);
+  hud.strain(fighting, s.fight?.tension ?? 0, s.fight?.dist ?? 0, !s.fight ? '' : s.fight.line < 0.75 ? 'The line is wearing through' : s.fight.hook < 0.7 ? 'The hook is working loose' : '');
   hud.reel(s.reel, s.phase === 'fight');
   hud.tackle(fighting ? s.fight : null, s.reel);
   hud.actionLabel(landing ? 'Skip' : ACTION[s.phase]);
@@ -876,5 +913,9 @@ requestAnimationFrame(loop);
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   },
   pullFull,
+  /** Where a good angler would have the reel just now. */
+  /** A fight with this fish just begun, for a script to set as it likes. */
+  fightWith: (fish: Fish) => newFight(fish.oz, save.rod, 30, Math.random, 0.6, temperOf(fish.species, fish.classIndex)),
+  best: () => (session.fight ? bestReel(session.fight) : 0),
   reset: () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing to clear */ } },
 };

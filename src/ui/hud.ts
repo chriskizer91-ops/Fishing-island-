@@ -8,6 +8,7 @@ import { ROD_PRICE, nextRod } from '../game/money';
 import { PLACES, place } from '../game/places';
 import { boatNow, canGo, lostText, type Landed, type Lost, type Save } from '../game/session';
 import type { Fight } from '../game/fight';
+import { TEMPERS } from '../game/temper';
 import { BOATS, LOW_GEAR, RODS, rod, type BoatId } from '../game/tackle';
 import { TRIPS, trip, tripSizes } from '../game/trips';
 
@@ -51,10 +52,14 @@ export class Hud {
     if (el.textContent !== text) el.textContent = text;
     el.dataset.tone = tone;
   }
-  strain(show: boolean, tension = 0, lineOut = 0): void {
+  /** `warn` says what else is going wrong (the hook working loose, the line wearing through). */
+  strain(show: boolean, tension = 0, lineOut = 0, warn = ''): void {
     $('strain').classList.toggle('on', show);
     if (!show) return;
     $('mark').style.left = Math.round(Math.max(0, Math.min(1, tension)) * 1000) / 10 + '%';
+    const says = $('strainSays');
+    if (says.textContent !== (warn || 'Line strain')) says.textContent = warn || 'Line strain';
+    says.classList.toggle('bad', !!warn);
     $('lineOut').textContent = 'Line out ' + Math.ceil(lineOut) + ' m';
   }
   reel(v: number, enabled: boolean): void {
@@ -70,7 +75,7 @@ export class Hud {
     const feel = f ? rod(f.rod).feel : null;
     this.slider.classList.toggle('two', !!feel?.lowGear);
     $('low').style.width = LOW_GEAR * 100 + '%';
-    const gear = feel?.lowGear && reel > 0.03 && reel <= LOW_GEAR ? 'Low gear: winching' : 'Reel speed';
+    const gear = feel?.lowGear && reel > 0.1 && reel <= LOW_GEAR ? 'Low gear: winching' : 'Reel speed';
     if ($('gear').textContent !== gear) $('gear').textContent = gear;
     const b = this.leanButton;
     b.classList.toggle('off', !feel?.harness);
@@ -179,7 +184,7 @@ function journalRows(journal: Journal, isModelled: (species: string) => boolean)
     const j = journal.species[s.id];
     if (j) {
       const sizes = s.classes.map((c, i) => (j.discovered.includes(i) ? CLASS_LABEL[c] : '?')).join(' · ');
-      html += '<div class="rowi"><div><b>' + esc(s.name) + '</b><small>' + esc(sizes) + '</small></div><div style="text-align:right"><b>' + esc(formatWeight(j.best.oz)) + '</b><small>best of ' + j.landed + '</small></div></div>';
+      html += '<div class="rowi"><div><b>' + esc(s.name) + '</b><small>' + esc(sizes) + '</small><small class="says">' + esc(TEMPERS[s.id].says) + '</small></div><div style="text-align:right"><b>' + esc(formatWeight(j.best.oz)) + '</b><small>best of ' + j.landed + '</small></div></div>';
     } else {
       html += '<div class="rowi dim"><div><b>Not yet landed</b><small>' + (isModelled(s.id) ? 'It is out there' : 'Not in the demo yet') + '</small></div></div>';
     }

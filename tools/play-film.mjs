@@ -38,14 +38,14 @@ for (; n < longest * fps; n++) {
     } else if (s.phase === 'charge' && (s.power >= window.__power || s.powerDir < 0)) key('keyup', 'Space');
     else if (s.phase === 'bite' && s.t > 0.35) { key('keydown', 'Space'); key('keyup', 'Space'); }
     else if (s.phase === 'fight' && s.fight) {
-      const f = s.fight, to = f.mood === 'run' ? 0.12 : f.mood === 'warn' ? 0.25 : f.tension > 0.62 ? 0.3 : 0.85;
+      const f = s.fight, to = g.best();
       key('keyup', 'ArrowLeft'); key('keyup', 'ArrowRight');
       if (Math.abs(to - s.reel) > 0.08) key('keydown', to > s.reel ? 'ArrowRight' : 'ArrowLeft');
-      if (f.mood === 'run') dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); else dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }));
+      if (f.mood === 'run' && (f.move === 'run' || f.move === 'sound')) dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' })); else dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }));
       g.paintNow();
     }
     step();
-    return g.landing() ? `landing ${g.landingTime().toFixed(0)}` : s.phase + (s.lost ? ' ' + s.lost.why : '');
+    return g.landing() ? `landing ${g.landingTime().toFixed(0)}` : s.phase + (s.fight?.mood === 'run' ? '-' + s.fight.move : '') + (s.lost ? ' ' + s.lost.why : '');
   }, [1 / fps, want, n]);
   if (phase.split(' ')[0] !== said) { said = phase.split(' ')[0]; console.log((n / fps).toFixed(1) + ' s', phase); }
   await p.screenshot({ path: join(dir, `${String(n).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 90, timeout: 120000 });

@@ -20,6 +20,7 @@ for (const spot of asked.length ? asked : ['beach', 'rowboat', 'sailboat', 'yach
     const g = window.__game, s = g.session, dt = 1 / 30, out = [];
     g.world.render = () => {};
     const key = (type, code, k = code) => dispatchEvent(new KeyboardEvent(type, { code, key: k }));
+    const moves = new Set();
     let power = 0, t = 0, tries = 0, n = 0, steps = 0, was = '';
     const bad = () => [g.camera.position.x, s.fight?.tension ?? 0, s.fight?.dist ?? 0, s.fight?.stamina ?? 0].some((v) => !Number.isFinite(v));
     while (n < catches && tries < catches * 3 && steps++ < 60000) {
@@ -38,17 +39,18 @@ for (const spot of asked.length ? asked : ['beach', 'rowboat', 'sailboat', 'yach
       else if (phase === 'bite') { if (s.t > 0.4) { key('keydown', 'Space'); key('keyup', 'Space'); } }
       else if (phase === 'fight' && s.fight) {
         t += dt;
-        const f = s.fight, to = f.mood !== 'rest' ? 0.15 : f.tension > 0.62 ? 0.3 : 0.8;
-        if (Math.abs(to - s.reel) > 0.07) key('keydown', to > s.reel ? 'ArrowRight' : 'ArrowLeft');
-        key(f.mood === 'run' ? 'keydown' : 'keyup', 'KeyF');
+        const f = s.fight, to = g.best();
+        if (f.mood === 'run') moves.add(f.move);
+        if (Math.abs(to - s.reel) > 0.05) key('keydown', to > s.reel ? 'ArrowRight' : 'ArrowLeft');
+        key(f.mood === 'run' && (f.move === 'run' || f.move === 'sound') ? 'keydown' : 'keyup', 'KeyF');
       }
       g.frame(dt);
       if (bad()) { out.push('NOT A NUMBER in ' + phase); break; }
       if (!g.landing() && was !== s.phase && (s.phase === 'card' || s.phase === 'lost')) {
         tries++;
-        if (s.landed) { n++; out.push(`${s.landed.fish.species} ${(s.landed.fish.oz / 16).toFixed(0)} lb in ${t.toFixed(0)} s`); }
+        if (s.landed) { n++; out.push(`${s.landed.fish.species} ${(s.landed.fish.oz / 16).toFixed(0)} lb in ${t.toFixed(0)} s (${[...moves].join(' ')})`); }
         else out.push(`lost (${s.lost?.why})`);
-        t = 0;
+        t = 0; moves.clear();
       }
       was = g.landing() ? 'landing' : s.phase;
       if (!g.landing() && (s.phase === 'card' || s.phase === 'lost') && s.t > 1) { key('keydown', 'Space'); key('keyup', 'Space'); }

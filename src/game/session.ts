@@ -15,10 +15,11 @@
 import { landFish, newJournal, rollFish, rulesFor, type CatchCard, type Fish, type Journal, type Rng, type SpeciesId } from './catch';
 import { CAST, castLanding, judgeCast } from './cast';
 import { fightStep, newFight, type Fight } from './fight';
+import { temperOf } from './temper';
 import { ROD_PRICE, fishValue, nextRod } from './money';
 import { HOME_WATER, HOME_WATER_BOOST, place, type PlaceId } from './places';
 import { FISH_PER_SPOT, fillSpot } from './spawn';
-import { fillTrip, trip, type TripId } from './trips';
+import { fillTrip, trip, type Structure, type TripId } from './trips';
 import { boatEarned, boatReaches, rod, rodNeeded, type BoatId, type RodId } from './tackle';
 
 /** What is kept between visits to the game. */
@@ -66,7 +67,7 @@ export interface Swimmer {
 export const CHUM = { lasts: 24, wait: 30, reach: 34 };
 
 export type Phase = 'aim' | 'charge' | 'fly' | 'wait' | 'bite' | 'fight' | 'card' | 'lost';
-export type LostWhy = 'spooked' | 'nothing' | 'missed' | 'snapped' | 'spooled' | 'tooHeavy';
+export type LostWhy = 'spooked' | 'nothing' | 'missed' | 'snapped' | 'spooled' | 'tooHeavy' | 'threw' | 'cut';
 /** What the catch card shows: the journal's card, the fish, what it sold for, and anything it earned you. */
 export interface Landed {
   fish: Fish;
@@ -135,7 +136,7 @@ export interface Input {
 }
 export const NO_INPUT: Input = { press: false, release: false, aimTo: null, aimTurn: 0, reelTo: null, reelTurn: 0 };
 
-export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat' | 'chum';
+export type GameEvent = 'cast' | 'splash' | 'spooked' | 'noticed' | 'bite' | 'hooked' | 'run' | 'leap' | 'snag' | 'threw' | 'cut' | 'landed' | 'snapped' | 'spooled' | 'missed' | 'newBoat' | 'chum';
 
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 /** Seconds the float is in the air: a short lob lands sooner than a long cast. */
@@ -358,14 +359,28 @@ function moveSwimmers(s: Session, dt: number): void {
     } else if (w.mode === 'hooked' && s.fight) {
       const f = s.fight;
       // it swings from side to side on the line, wider when it runs
-      const a = s.aim + f.side * (f.mood === 'run' ? 0.34 : 0.2) * Math.min(1, f.dist / 14);
+      const move = f.mood === 'run' ? f.move : f.mood === 'warn' ? f.next : 'rest', on = f.mood === 'run';
+      let a = s.aim + f.side * (on ? 0.34 : 0.2) * Math.min(1, f.dist / 14), quick = 1.8;
+      if (on && move === 'circle') { a = s.aim + f.side * 0.3 * Math.min(1, 9 / f.dist) * Math.cos(f.moveAge * 2.1); quick = 5; }
+      else if (on && move === 'charge') a = s.aim + f.side * 0.08;
+      else if (on && move === 'jump') { a = s.aim + f.side * 0.55 * Math.min(1, f.dist / 14); quick = 0.9; } // (across his view, so the leaps are seen from the side)
+      else if (on && move === 'hug') a = Math.atan2(w.x, w.y);
+      else if (move === 'dive' || (on && move === 'snag')) {
+        // toward the nearest thing it can get round
+        const c = coverNear(s, w);
+        if (c) a = s.aim + clamp(Math.atan2(c.x, c.y) - s.aim, -0.5, 0.5);
+        quick = 1.2;
+      }
       const tx = Math.sin(a) * f.dist, ty = Math.cos(a) * f.dist;
-      w.x += (tx - w.x) * Math.min(1, 1.8 * dt);
+      w.x += (tx - w.x) * Math.min(1, quick * dt);
       w.y += (ty - w.y) * Math.min(1, 6 * dt);
-      // it comes up as it tires and as it nears you
-      const want = 0.25 + 0.9 * f.stamina * Math.min(1, f.dist / 15);
-      w.depth += (want - w.depth) * Math.min(1, 1.5 * dt);
-      effort = f.mood === 'run' ? 1 : f.mood === 'warn' ? 0.7 : 0.25 + 0.3 * f.stamina;
+      // it comes up as it tires and as it nears you, and each of its moves has its own place in the water
+      const want = move === 'jump' || move === 'gulp' ? 0.12
+        : move === 'sound' || move === 'dive' || move === 'snag' || move === 'hug' ? 2.6
+          : move === 'charge' || move === 'shake' || move === 'roll' ? 0.4
+            : 0.25 + 0.9 * f.stamina * Math.min(1, f.dist / 15);
+      w.depth += (want - w.depth) * Math.min(1, (move === 'jump' || move === 'gulp' ? 4 : 1.5) * dt);
+      effort = on ? (move === 'hug' || move === 'snag' ? 0.25 : 1) : f.mood === 'warn' ? 0.7 : 0.25 + 0.3 * f.stamina;
     }
     w.effort += (effort - w.effort) * Math.min(1, 5 * dt);
     let want: number | null = null;
@@ -373,7 +388,13 @@ function moveSwimmers(s: Session, dt: number): void {
       /* it steers itself */
     } else if (w.mode === 'hooked' && s.fight) {
       // running: away from you; resting: side-on, the way it is heading
-      want = s.fight.mood === 'run' ? Math.atan2(1, Math.sin(s.aim) + s.fight.side * 0.5) : s.fight.side > 0 ? 0.2 : Math.PI - 0.2;
+      const f = s.fight, out = Math.atan2(w.y, w.x);
+      if (f.mood === 'run' && f.move === 'charge') want = out + Math.PI;
+      else if (f.mood === 'run' && f.move === 'circle') want = Math.atan2(w.y - py, w.x - px);
+      else if (f.mood === 'run' && (f.move === 'shake' || f.move === 'roll')) want = out + Math.sin(f.moveAge * (f.move === 'roll' ? 5 : 15)) * 0.7;
+      else if (f.mood === 'run' && f.move === 'hug') want = null;
+      else if (f.mood === 'run' && f.move === 'jump') want = f.side > 0 ? 0.3 : Math.PI - 0.3;
+      else want = s.fight.mood === 'run' ? Math.atan2(1, Math.sin(s.aim) + s.fight.side * 0.5) : s.fight.side > 0 ? 0.2 : Math.PI - 0.2;
     } else {
       const vx = w.x - px, vy = w.y - py;
       if (Math.hypot(vx, vy) > 0.0005) want = Math.atan2(vy, vx);
@@ -474,7 +495,7 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       break;
     case 'bite':
       if (input.press && s.target) {
-        s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x, s.land.y), rng, tripStrength(s, s.target.fish.oz));
+        s.fight = newFight(s.target.fish.oz, s.save.rod, Math.hypot(s.land.x, s.land.y), rng, tripStrength(s, s.target.fish.oz), temperOf(s.target.fish.species, s.target.fish.classIndex));
         s.target.mode = 'hooked';
         s.phase = 'fight';
         s.t = 0;
@@ -487,9 +508,11 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
       if (!f || !s.target) break;
       if (input.reelTo !== null) s.reel = input.reelTo;
       s.reel = clamp(s.reel + input.reelTurn * 1.8 * dt, 0, 1);
-      const was = f.mood;
+      const was = f.mood, wasMove = f.move, wasAir = f.air;
       fightStep(f, dt, s.reel, rng, !!input.lean);
       if (f.mood === 'run' && was !== 'run') events.push('run');
+      if (f.air && !wasAir) events.push('leap');
+      if (f.move === 'snag' && wasMove !== 'snag') events.push('snag');
       if (f.result === 'landed') {
         const before = boatNow(s.save);
         const fish = s.target.fish;
@@ -521,6 +544,16 @@ export function stepSession(s: Session, dt: number, input: Input, rng: Rng): Gam
   return events;
 }
 
+/** What the fish at this spot can get round nearest to a fish, or null in open water. */
+export function coverNear(s: Session, at: { x: number; y: number }): Structure | null {
+  let best: Structure | null = null, near = Infinity;
+  for (const c of s.save.trip ? trip(s.save.trip).structure : []) {
+    const d = Math.hypot(c.x - at.x, c.y - at.y) - c.r;
+    if (d < near) { near = d; best = c; }
+  }
+  return best;
+}
+
 /** The words for a lost fish. */
 export function lostText(lost: Lost): [string, string] {
   switch (lost.why) {
@@ -528,6 +561,8 @@ export function lostText(lost: Lost): [string, string] {
     case 'nothing': return ['No fish noticed', 'Land the float closer to a fish.'];
     case 'missed': return ['Too slow', 'Strike as soon as the float goes under.'];
     case 'snapped': return ['The line snapped', 'Ease off when the fish runs, and reel big fish more gently.'];
+    case 'threw': return ['It threw the hook', 'Give slack when it jumps, and never let the line hang loose when it shakes its head or swims at you.'];
+    case 'cut': return ['The line was cut', 'It got round something down there. Reel hard while it dives; if it gets in, stop reeling and let it swim out.'];
     case 'spooled': return ['It took all your line', 'Keep a little pressure on while it runs, and reel when it rests.'];
     case 'tooHeavy': return ['Too heavy for this rod', lost.rodNeeded ? `That fish needs the ${rod(lost.rodNeeded).name.toLowerCase()}. It got away, so it still counts as never caught.` : 'It got away.'];
   }

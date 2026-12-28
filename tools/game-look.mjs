@@ -116,10 +116,9 @@ await page.evaluate((pointer) => {
       key('keydown', 'Space'); key('keyup', 'Space');
     } else if (s.phase === 'fight' && s.fight) {
       const f = s.fight;
-      if (f.mood === 'run' || f.mood === 'warn') { turn(0); key('keydown', 'ArrowDown'); key('keyup', 'ArrowDown'); }
-      else if (f.tension > 0.6) turn(-1);
-      else if (s.reel < 0.85) turn(1);
-      else turn(0);
+      const to = g.best();
+      if (to < 0.06) { turn(0); key('keydown', 'ArrowDown'); key('keyup', 'ArrowDown'); }
+      else turn(Math.abs(to - s.reel) < 0.08 ? 0 : to > s.reel ? 1 : -1);
     } else if (s.phase === 'card' || s.phase === 'lost') {
       turn(0);
       if (bot.spaceDown) { key('keyup', 'Space'); bot.spaceDown = false; }
@@ -168,7 +167,7 @@ async function hands() {
       px = { ...G.screen((t.x / d) * want, (t.y / d) * want), power: (want - 8) / 50, full: G.pullFull() };
     }
     const r = document.getElementById('slider').getBoundingClientRect();
-    return { phase: s.phase, landing: G.landing(), power: s.power, px, mood: s.fight?.mood, tension: s.fight?.tension, slider: { x: r.left, y: r.top + r.height / 2, w: r.width } };
+    return { phase: s.phase, landing: G.landing(), power: s.power, px, best: G.best(), slider: { x: r.left, y: r.top + r.height / 2, w: r.width } };
   });
   if (g.landing) return;
   if (g.phase === 'aim' && g.px && !isDown) {
@@ -180,7 +179,7 @@ async function hands() {
   }
   else if (g.phase === 'bite') await tap(view.width / 2, view.height * 0.45);
   else if (g.phase === 'fight') {
-    const share = g.mood === 'run' || g.mood === 'warn' ? 0 : g.tension > 0.6 ? 0.35 : 0.85;
+    const share = g.best;
     await tap(g.slider.x + 22 + (g.slider.w - 44) * share, g.slider.y);
   } else if (isDown) await lift();
 }

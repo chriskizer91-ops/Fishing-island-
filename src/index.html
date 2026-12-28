@@ -37,6 +37,7 @@ body { background: #0a3554; color: var(--text); font-family: var(--body); font-s
 #facts span { color: var(--muted); font-size: 14px; }
 #facts span i { font-style: normal; color: var(--text); font-weight: 600; }
 #menu { display: flex; gap: 6px; }
+.says { display: block; margin-top: 3px; font-style: italic; }
 .small { font: 600 14px var(--body); color: var(--text); background: var(--panel); border: 1px solid transparent; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
 .small:hover { border-color: var(--sea); }
 .small.ready { border-color: var(--accent); color: var(--accent); }
@@ -46,11 +47,15 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #strain.on { display: block; }
 #bar { position: relative; height: 14px; border-radius: 4px; overflow: visible; background: linear-gradient(90deg, var(--safe) 0 60%, var(--warn) 60% 85%, var(--danger) 85% 100%); box-shadow: 0 0 0 4px rgba(4, 26, 40, 0.55); }
 #mark { position: absolute; top: -5px; width: 5px; height: 24px; margin-left: -2.5px; background: #fff; left: 0; }
+#strainSays.bad { color: #ffb0a0; font-weight: 700; }
 #strain div.ends { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; text-shadow: 0 1px 2px rgba(0,0,0,0.6); }
 #msg { font: 700 30px/1.1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; text-align: center; text-shadow: 0 2px 3px rgba(4, 26, 40, 0.75); text-wrap: balance; }
 #msg[data-tone="warn"] { color: var(--warn); }
 #msg[data-tone="danger"] { color: var(--danger); }
 #msg[data-tone="safe"] { color: var(--safe); }
+/* with a fish on, the words sit by the reel, under the player's hand, and leave the water and the leaping fish clear */
+#mid:has(#strain.on) #msg { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); font-size: 25px; padding: 7px 16px 6px; border-radius: 9px; background: rgba(4, 26, 40, 0.72); }
+#mid:has(#strain.on) #msg:empty { display: none; }
 #bottom { bottom: 0; display: flex; gap: 12px; align-items: stretch; padding: 10px 12px; background: linear-gradient(0deg, rgba(7, 42, 64, 0.9), rgba(7, 42, 64, 0)); }
 .reel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
 .reel .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
@@ -105,8 +110,8 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
 #loading.off { display: none; }
 @media (max-width: 760px) { #mid { top: 122px; } }
 /* on a narrow screen a harness button would squeeze the reel: the reel has a row to itself */
-@media (max-width: 620px) { #bottom:has(#lean:not(.off)) { flex-wrap: wrap; } #bottom:has(#lean:not(.off)) .reel { flex: 1 0 100%; } #bottom:has(#lean:not(.off)) #lean, #bottom:has(#lean:not(.off)) #act { flex: 1; } }
-@media (max-width: 520px) { #msg { font-size: 23px; } #act { width: 108px; font-size: 18px; } #mid { top: 132px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
+@media (max-width: 620px) { #bottom:has(#lean:not(.off)) { flex-wrap: wrap; } #bottom:has(#lean:not(.off)) .reel { flex: 1 0 100%; } #bottom:has(#lean:not(.off)) #lean, #bottom:has(#lean:not(.off)) #act { flex: 1; } body:has(#lean:not(.off)) #mid:has(#strain.on) #msg { bottom: 166px; } }
+@media (max-width: 520px) { #msg { font-size: 23px; } #mid:has(#strain.on) #msg { font-size: 20px; } #act { width: 108px; font-size: 18px; } #mid { top: 132px; } .stats b { font-size: 19px; } .small { padding: 8px 10px; } }
 </style>
 </head>
 <body>
@@ -121,7 +126,7 @@ button:focus-visible, #slider:focus-visible { outline: 2px solid var(--warn); ou
   </div>
 </div>
 <div class="hud" id="mid">
-  <div id="strain"><div id="bar"><div id="mark"></div></div><div class="ends"><span>Line strain</span><span id="lineOut"></span></div></div>
+  <div id="strain"><div id="bar"><div id="mark"></div></div><div class="ends"><span id="strainSays">Line strain</span><span id="lineOut"></span></div></div>
   <div id="msg"></div>
 </div>
 <div class="hud" id="bottom">

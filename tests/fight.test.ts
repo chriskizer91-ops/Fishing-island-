@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { OZ, ROSTER, type Rng } from '../src/game/catch';
 import { CAST, castDistance, castLanding, judgeCast } from '../src/game/cast';
-import { fightStep, fightStrength, newFight, type FightResult } from '../src/game/fight';
+import { bestReel, fightStep, fightStrength, newFight, type Fight, type FightResult } from '../src/game/fight';
+import { TEMPERS, temperOf, type Move } from '../src/game/temper';
 import { ROD_PRICE, fishValue, nextRod } from '../src/game/money';
 import { RODS, type RodId } from '../src/game/tackle';
 
@@ -148,6 +149,52 @@ describe('the fight', () => {
     }
     // just under the limit is a real fight, not a lost cause
     expect(tally(15, 'cane', 'careful').landed).toBe(30);
+  });
+});
+
+/** Play a fish of its own kind, with the reel wherever `hand` says, a third of a second late. */
+function playKind(id: (typeof ROSTER)[number]['id'], seed: number, hand: (f: Fight) => number, st = 0.75): Fight {
+  const rng = seeded(seed), dt = 1 / 60, sp = ROSTER.find((s) => s.id === id)!;
+  const f = newFight(sp.minOz[1], 'chair', 30, rng, st, temperOf(id, 1));
+  const late: number[] = [];
+  let v = 0;
+  for (let n = 0; !f.result && n < 60 * 400; n++) {
+    late.push(hand(f));
+    const want = late[Math.max(0, late.length - 20)];
+    v += Math.max(-4 * dt, Math.min(4 * dt, want - v));
+    fightStep(f, dt, v, rng);
+  }
+  return f;
+}
+describe('each kind of fish in its own way', () => {
+  it('lets a player who answers each move rightly land every kind', () => {
+    for (const s of ROSTER) for (let seed = 1; seed <= 8; seed++) expect([s.id, playKind(s.id, seed, bestReel).result]).toEqual([s.id, 'landed']);
+  });
+  it('is mostly lost by one who only reels, whatever the fish does', () => {
+    let landed = 0, all = 0;
+    for (const s of ROSTER) for (let seed = 1; seed <= 6; seed++) { all++; if (playKind(s.id, seed, () => 0.85).result === 'landed') landed++; }
+    expect(landed / all).toBeLessThan(0.3);
+  });
+  it('gives no two kinds the same habits, and every kind a line in the journal', () => {
+    const habits = ROSTER.map((s) => { const t = TEMPERS[s.id]; return JSON.stringify([t.first, t.moves, t.runs, t.speed, t.jumps]); });
+    expect(new Set(habits).size).toBe(ROSTER.length);
+    for (const s of ROSTER) expect(TEMPERS[s.id].says.length).toBeGreaterThan(20);
+  });
+  const at = (move: Move, reel: number, secs: number): Fight => {
+    const f = newFight(lb(60), 'boat', 30, seeded(2), 0.75, temperOf('snook'));
+    f.mood = 'run'; f.move = move; f.moveLen = f.moodT = 20; f.jumps = 20;
+    for (let i = 0; i < secs * 60 && !f.result; i++) fightStep(f, 1 / 60, reel, seeded(3));
+    return f;
+  };
+  it('asks a different answer of each move', () => {
+    expect(at('jump', 0.7, 2).hook).toBeLessThan(at('jump', 0.05, 2).hook); // slack for a jump
+    expect(at('charge', 0.2, 1).hook).toBeLessThan(at('charge', 1, 1).hook); // wind fast when it comes at him
+    expect(at('dive', 0.2, 3).move).toBe('snag'); // let go toward cover, it gets in
+    expect(at('dive', 0.95, 3).move).toBe('dive'); // held, it does not
+    expect(at('dive', 0.95, 3).result).toBe('');
+    expect(at('snag', 0.7, 2).line).toBeLessThan(1); // pulling saws the line
+    expect(at('snag', 0, 3).move === 'snag' && at('snag', 0, 3).mood === 'run').toBe(false); // slack lets it out
+    expect(at('roll', 0.9, 1).line).toBeLessThan(at('roll', 0.25, 1).line);
   });
 });
 
