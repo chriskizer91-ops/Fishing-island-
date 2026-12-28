@@ -154,7 +154,7 @@ function marks(s: Session): void {
     m.scale.setScalar((0.75 + 0.5 * topLength(w.fish)) * (1 + 0.06 * Math.sin(time * 5)));
     const mat = m.material as THREE.MeshBasicMaterial;
     mat.opacity = 0.9;
-    mat.color.setHex(tasteKnown(w) && taste(w.fish, save.hook) !== 'no' ? 0x7dff9a : 0xffc94a);
+    mat.color.setHex(!canLand(save.rod, w.fish.oz) ? 0xff5a4a : tasteKnown(w) && taste(w.fish, save.hook) !== 'no' ? 0x7dff9a : 0xffc94a);
   }
 }
 
@@ -763,6 +763,7 @@ function castWords(): [string, Tone] {
   if (j.what === 'spooked') return ['Too close. It would scare the fish', 'danger'];
   if (!j.fish) return ['Let go to cast', 'warn'];
   const sp = j.fish.fish.species, name = save.trip || save.journal.species[sp] ? short(sp) : 'A new kind of fish', known = tasteKnown(j.fish);
+  if (!canLand(save.rod, j.fish.fish.oz)) return [`${name}. Too heavy for your ${rodOf(save.rod).name.toLowerCase()}`, 'danger'];
   const on = bait(save.hook).many;
   // (its kind has taken this bait, but this one is too big for it, or too small)
   if (known && known !== 'no' && j.taste === 'no') return [`${name}. This one looks too ${bait(save.hook).kind === 'live' && j.fish.fish.oz < 60 * 16 ? 'small' : 'big'} for ${on}`, 'warn'];
@@ -979,7 +980,7 @@ function frame(dt: number): void {
       const l = castLanding(preview.power, preview.aim);
       ring.position.set(sx(l.x), world.waterHeight(sx(l.x), sz(l.y)) + 0.08, sz(l.y));
       const j = judgeBait(s, l.x, l.y), known = j.fish && tasteKnown(j.fish);
-      const would = j.what === 'spooked' ? 'spooked' : !j.fish || known === 'no' ? 'nothing' : known && j.taste !== 'no' ? 'interested' : 'perhaps';
+      const would = j.what === 'spooked' || (j.fish && !canLand(save.rod, j.fish.fish.oz)) ? 'spooked' : !j.fish || known === 'no' ? 'nothing' : known && j.taste !== 'no' ? 'interested' : 'perhaps';
       (ring.material as THREE.MeshBasicMaterial).color.setHex(would === 'interested' ? 0x7dff9a : would === 'perhaps' ? 0xffc94a : would === 'spooked' ? 0xff5a4a : 0xffffff);
       ring.scale.setScalar(1 + 0.08 * Math.sin(time * 14));
     }
@@ -1058,6 +1059,8 @@ requestAnimationFrame(loop);
     if (id && session.phase === 'aim') { setBait(save, id); hud.facts(save); }
     return id;
   },
+  /** The fish a cast to this place (of the rules) would bring, or null. */
+  brings: (x: number, y: number) => { const j = judgeBait(session, x, y); return j.what === 'interested' ? j.fish!.fish : null; },
   canLand: (oz: number) => canLand(save.rod, oz),
   places: () => PLACES.filter((p) => canGo(save, p.id)).map((p) => p.id),
   best: () => (session.fight ? bestReel(session.fight) : 0),

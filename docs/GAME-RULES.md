@@ -203,4 +203,4 @@ In simulated fights a player who answers rightly lands every fish if he is a thi
 **Free play**: pick any place, time of day, water, boat and rod; every bait, nothing to earn (`ownTrip` in `src/game/trips.ts`). The four ready spots of section 9 are in it.
 
 **Career**, from the beach up:
-Sections 1 to 5, now playable: the cane pole, worms, no boat, Babies first. Sell fish to buy rods; land heavier fish to earn boats; each boat opens more of the nine places. Two small bars under the name of the place show how far off the next rod and the next boat are. In simulated play a good player reaches the yacht and the fighting chair in 85 to 160 casts.
+Sections 1 to 5, now playable: the cane pole, worms, no boat, Babies first. Sell fish to buy rods; land heavier fish to earn boats; each boat opens more of the nine places. A place says beforehand when its fish are too heavy for the rod in his hands, and a lined-up cast says so in red. Two small bars under the name of the place show how far off the next rod and the next boat are. In simulated play a good player reaches the yacht and the fighting chair in 85 to 160 casts.

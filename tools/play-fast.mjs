@@ -49,7 +49,9 @@ for (const spot of asked.length ? asked : ['beach', 'rowboat', 'sailboat', 'yach
           continue;
         }
         if (f) {
-          const x = f.x + 3.6, y = f.y, off = Math.atan2(x, y) - s.aim;
+          // (beside it, on a side where a fish the rod can land is the one that comes, as a player would by the words on the screen)
+          const ok = [[3.6, 0], [-3.6, 0], [0, -3.6], [0, 3.6], [6, 0], [-6, 0]].map(([dx, dy]) => [f.x + dx, f.y + dy]).filter(([u, v]) => Math.hypot(u, v) > 8.2).find(([u, v]) => { const b = g.brings(u, v); return b && g.canLand(b.oz); });
+          const [x, y] = ok ?? [f.x + 3.6, f.y], off = Math.atan2(x, y) - s.aim;
           if (Math.abs(off) > 0.06 && Math.abs(Math.atan2(x, y)) < 0.94) key('keydown', off > 0 ? 'ArrowRight' : 'ArrowLeft');
           else { power = Math.min(0.97, Math.max(0.03, (Math.hypot(x, y) - 8) / 50)); key('keydown', 'Space'); }
         }

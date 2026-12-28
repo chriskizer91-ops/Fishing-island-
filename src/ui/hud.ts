@@ -249,7 +249,10 @@ export class Hud {
       const here = p.id === save.place, can = canGo(save, p.id);
       const known = p.fish.filter((f) => save.journal.species[f]).map(short), left = p.fish.length - known.length;
       const who = [...known, ...(left ? [known.length ? `${left} you have not caught` : `${left} ${left === 1 ? 'kind' : 'kinds'} of fish you have not caught`] : [])].join(', ');
-      html += '<div class="rowi' + (can ? '' : ' dim') + '"><div><b>' + esc(p.name) + '</b><small>' + esc(who) + '</small><small>Net: ' + esc(p.net.map((b) => bait(b).many).join(', ')) + '</small></div>' +
+      // (a rod too light for what lives there is worth knowing before he rows out)
+      const light = p.fish.filter((f) => ROSTER.find((r) => r.id === f)!.minOz[0] >= rod(save.rod).underOz).length;
+      const heavy = !can || !light ? '' : light === p.fish.length ? `Every fish here is too heavy for your ${rod(save.rod).name.toLowerCase()}.` : `Some of the fish here are too heavy for your ${rod(save.rod).name.toLowerCase()}.`;
+      html += '<div class="rowi' + (can ? '' : ' dim') + '"><div><b>' + esc(p.name) + '</b><small>' + esc(who) + '</small>' + (heavy ? '<small class="heavy">' + esc(heavy) + '</small>' : '') + '<small>Net: ' + esc(p.net.map((b) => bait(b).many).join(', ')) + '</small></div>' +
         (can ? '<button class="go" type="button" data-go="' + p.id + '"' + (here ? ' disabled' : '') + '>' + (here ? 'You are here' : 'Go') + '</button>' : '<span class="tag">Needs the ' + esc(boatName(p.boat).toLowerCase()) + '</span>') + '</div>';
     }
     return html + '</div>' + this.modes(save) + startOver('Back to the cane pole, with an empty purse and journal');
