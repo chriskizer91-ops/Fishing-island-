@@ -78,7 +78,11 @@ export async function makePictures(into: Map<string, string>, busy: () => boolea
       const [kind, cls] = LIVE_FISH[b.id as keyof typeof LIVE_FISH];
       while (!paintStep(kind, cls, 'swim', 5)) await rest(20);
       await turn(() => { const f = fishModel(kind, cls, 'swim'); take('bait:' + b.id, f, Math.PI + 0.35, 0.12); disposeFish(f); });
-    } else await turn(() => take('bait:' + b.id, createBait(b.id as BaitModelId), 0.5, 0.2));
+    } else await turn(() => {
+      const o = createBait(b.id as BaitModelId);
+      if (b.id === 'minnow') o.rotation.z = 1.15; // (long and thin: laid over, it fills the picture)
+      take('bait:' + b.id, o, 0.25, 0.12);
+    });
   }
   done();
   await boatsReady();

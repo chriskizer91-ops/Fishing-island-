@@ -463,7 +463,8 @@ function netFrame(): void {
   net.group.position.set(from.x + (x - from.x) * out, from.y + (wy - from.y) * out * out + Math.sin(Math.PI * out) * 1.1, from.z + (z - from.z) * out);
   if (back > 0) net.group.position.lerp(from.setY(wy - 0.1), back * back * 0.8);
   net.group.scale.setScalar(ANGLER_SIZE);
-  net.group.rotation.set((1 - out) * -0.7, out * 2.4 * (1 - back), 0);
+  // (the leads fly ahead and the middle trails behind, until it lies flat on the water)
+  net.group.rotation.set(out < 1 ? 0.9 - 0.55 * out : 0.35 * Math.max(0, 1 - (n.t - NET.lands) / 0.15), out * 0.9, 0);
   // its line runs back to his hand
   net.group.updateMatrixWorld(true);
   const h = angler.group.position;

@@ -338,17 +338,19 @@ function hook(P: Pile, h: HookSpec): void {
 
 /** An earthworm, threaded on in loops with both ends free: a purple-brown back, paler flesh below, a pale saddle. */
 function worm({ solid }: Parts): THREE.DataTexture {
+  // (drawn out at 11 cm for the sake of round numbers; made 8 cm long, hook and all)
+  solid.place = new THREE.Matrix4().makeScale(0.725, 0.725, 0.725);
   hook(solid, { len: 30, gape: 12, wire: 1.15, rise: 14.5, bronze: true });
   const track = new Track([
     [-14, -31, 2], [-14.5, -25.5, 3.5], [-11.5, -19.5, 3.5], [-6, -15.5, 2], [0, -14.5, 0], [5, -16.5, -2.5], [4.5, -20.5, -3], [0, -22, 0], [-4.8, -24, 2.6], [-6, -28.5, 3.2],
     [-2, -32, 2], [3, -30.8, -0.4], [8, -29, -2.6], [13.8, -28, -2.2], [15.6, -24.5, 0.5], [12, -22.5, 0.4], [8, -23.5, 3.2], [6.8, -28, 4.6], [8.6, -33.5, 3.6], [7, -39, 1.8], [9.5, -43.5, 1.6],
   ]);
-  const back = lin(0x6e2c2c), under = lin(0xcf8472), head = lin(0x46191f), saddle = lin(0xd98a62), gut = lin(0x4b2d28);
+  const back = lin(0x6e2c2c), under = lin(0xcf8472), head = lin(0x46191f), saddle = lin(0xcf8468), gut = lin(0x4b2d28);
   // s = 0 is the head
   const sad = (s: number): number => smooth(0.2, 0.225, s) * (1 - smooth(0.315, 0.335, s));
   const fat = (s: number): number => {
     const ends = Math.pow(clamp(s / 0.03, 0, 1), 0.42) * Math.pow(clamp((1 - s) / 0.035, 0, 1), 0.45);
-    const squeeze = 1 + 0.13 * Math.sin(s * 21 + 1) * Math.sin(s * 8.3) - 0.2 * smooth(0.12, 0, s) - 0.22 * smooth(0.75, 1, s);
+    const squeeze = 1 + 0.12 * Math.sin(s * 21 + 1) * Math.sin(s * 8.3) + 0.07 * Math.sin(s * 47) - 0.2 * smooth(0.12, 0, s) - 0.22 * smooth(0.75, 1, s);
     return 1.95 * ends * squeeze * (1 + 0.16 * sad(s));
   };
   const n = 128;
@@ -364,7 +366,7 @@ function worm({ solid }: Parts): THREE.DataTexture {
       // what it has eaten shows through toward the tail
       c = mixC(c, gut, 0.45 * smooth(0.4, 0.55, s) * smooth(0.55, 0.85, noise3(s * 40, 0, 0, 8)) * (1 - top * 0.5));
       c = mixC(c, saddle, 0.85 * sad(s) * (0.6 + 0.4 * top));
-      return look(mulC(c, 0.85 + 0.3 * blot), 0.4, 1, 0.4);
+      return look(mulC(c, 0.8 + 0.4 * blot), 0.32, 1, 0.4);
     },
     uv: (s, a) => [(s * track.length) / 8.8, a / TAU],
   });
@@ -409,33 +411,46 @@ function bread({ solid }: Parts): THREE.DataTexture {
   }, (i, j, p) => {
     const d = norm([(p[0] - c[0]) / R[0], (p[1] - c[1]) / R[1], (p[2] - c[2]) / R[2]]), q = side(d);
     const k = smooth(0.465, 0.505, q), in_ = clamp(cave[i * (cols + 1) + (j % cols)], 0, 1), t = noise3(p[0] * 0.5, p[1] * 0.5, p[2] * 0.5, 31);
-    // (the crumb goes golden just under the crust)
-    const soft = mixC(mixC(crumb, deep, 0.75 * in_), lin(0xd9a55f), 0.55 * smooth(0.26, 0.48, q));
-    return look(mixC(mulC(soft, 0.9 + 0.2 * t), mixC(crust, brown, smooth(0.35, 0.8, t)), k), mix(0.95, 0.6, k), 0, mix(0.4, 0, k));
-  }, (i, j) => [(j / cols) * 3, (i / rows) * 1.5]);
+    return look(mulC(mixC([1, 1, 1], [0.62, 0.45, 0.27], 0.9 * in_ * (1 - k)), 0.9 + 0.12 * t), mix(0.95, 0.6, k), 0, mix(0.4, 0, k));
+  }, (i, j) => [j / cols, i / rows]);
   // loose bits of crumb about to drop off
   for (const [x, y, z, r] of [[11.8, -25.2, 3.2, 1.5], [-3.4, -14.9, 3.4, 1.3], [7.2, -28, 2, 1.2], [0.4, -13.2, 1.5, 1.2], [10.6, -15.6, 2.6, 1.3]] as const) {
     const e0 = rnd() * 9;
     solid.sheet(8, 10, true, (i, j) => {
       const e = (i / 7) * Math.PI, a = (j / 9) * TAU, d: V3 = [Math.sin(e) * Math.cos(a), Math.cos(e), Math.sin(e) * Math.sin(a)], q = r * (0.65 + 0.75 * noise3(d[0] * 1.8 + e0, d[1] * 2.2, d[2] * 2.2, 6));
       return [x + d[0] * q * 1.25, y + d[1] * q, z + d[2] * q];
-    }, (_i, _j, p) => look(mixC(deep, crumb, 0.55 + 0.45 * noise3(p[0] * 1.4, p[1] * 1.4, p[2] * 1.4, 6)), 0.95, 0, 0.4), (i, j) => [(j / 9) * 0.35, (i / 7) * 0.2]);
+    }, (_i, _j, p) => look(mulC([1, 0.96, 0.88], 0.75 + 0.35 * noise3(p[0] * 1.4, p[1] * 1.4, p[2] * 1.4, 6)), 0.95, 0, 0.4), (i, j) => [0.8 + (j / 9) * 0.15, 0.15 + (i / 7) * 0.15]);
   }
-  // open pores and threads of crumb
-  const dots: [number, number, number][] = [];
-  for (let i = 0; i < 190; i++) dots.push([rnd(), rnd(), 0.008 + 0.028 * rnd() * rnd()]);
-  const near: [number, number, number][][] = Array.from({ length: 64 }, () => []);
-  for (const q of dots) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) near[(((Math.floor(q[1] * 8) + y + 8) % 8) * 8) + ((Math.floor(q[0] * 8) + x + 8) % 8)].push(q);
-  return picture(128, 128, (u, v, o) => {
-    let pore = 0;
-    for (const q of near[Math.floor(v * 8) * 8 + Math.floor(u * 8)]) {
-      const dx = Math.abs(u - q[0]), dy = Math.abs(v - q[1]), e = Math.hypot(Math.min(dx, 1 - dx), Math.min(dy, 1 - dy) * 1.3) / q[2];
-      if (e < 1.4) pore = Math.max(pore, 1 - smooth(0.5, 1.35, e));
+  // painted all round: the crust with its sharp torn edge, open pores of every size in the crumb
+  const W = 192, H = 96, open = new Float32Array(W * H);
+  for (let n = 0; n < 420; n++) {
+    const cy = rnd() * 2 - 1, ca = rnd() * TAU, cq = Math.sqrt(1 - cy * cy), cx = cq * Math.cos(ca), cz = cq * Math.sin(ca), r = 0.022 + 0.085 * Math.pow(rnd(), 3), long = 0.6 + 0.8 * rnd();
+    const v0 = (Math.acos(cy) / Math.PI) * H, dv = (r * 1.5 / Math.PI) * H, du = Math.min(W / 2, (r * 1.5 / TAU / Math.max(0.05, cq)) * W);
+    for (let y = Math.max(0, Math.floor(v0 - dv)); y <= Math.min(H - 1, v0 + dv); y++) for (let x = Math.floor((ca / TAU) * W - du); x <= (ca / TAU) * W + du; x++) {
+      const e = ((y + 0.5) / H) * Math.PI, a = ((x + 0.5) / W) * TAU, sy = (Math.cos(e) - cy) * long, sx = Math.sin(e) * Math.cos(a) - cx, sz = Math.sin(e) * Math.sin(a) - cz;
+      const i = y * W + ((x + W) % W), q = Math.sqrt(sx * sx + sy * sy + sz * sz) / r;
+      if (q < 1.3) open[i] = Math.max(open[i], (0.55 + 0.45 * smooth(0.02, 0.06, r)) * (1 - smooth(0.45, 1.3, q)));
     }
-    const n = wrapNoise(u * 26, v * 26, 26, 26, 3) * 0.6 + wrapNoise(u * 52, v * 52, 52, 52, 4) * 0.4;
-    const t = 1.03 - 0.3 * pore - 0.2 * (1 - n);
-    o[0] = t; o[1] = t * (1 - 0.1 * pore); o[2] = t * (1 - 0.24 * pore);
-    o[3] = 0.55 + 0.45 * n - 0.5 * pore;
+  }
+  return picture(W, H, (u, v, o) => {
+    const e = v * Math.PI, a = u * TAU, x = Math.sin(e) * Math.cos(a), y = Math.cos(e), z = Math.sin(e) * Math.sin(a);
+    let q = side([x, y, z]);
+    if (Math.abs(q - 0.485) < 0.04) q += (noise3(x * 16, y * 16, z * 16, 61) - 0.5) * 0.05;
+    const k = smooth(0.475, 0.495, q);
+    // (turned off the axes, or the pores would come out square)
+    const X = 0.36 * x + 0.48 * y - 0.8 * z, Y = -0.8 * x + 0.6 * y, Z = 0.48 * x + 0.64 * y + 0.6 * z;
+    const small = noise3(X * 17, Y * 17, Z * 17, 63);
+    if (k < 1) {
+      const pore = open[Math.floor(v * H) * W + Math.floor(u * W)], web = 0.86 + 0.22 * small;
+      // (the crumb goes golden just under the crust)
+      const c = mixC(mulC(mixC(crumb, lin(0xd39a52), 0.7 * smooth(0.36, 0.48, q)), web), deep, 0.8 * pore);
+      o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = 0.6 + 0.4 * small - 0.8 * pore;
+    }
+    if (k > 0) {
+      const c = mulC(mixC(crust, brown, smooth(0.35, 0.75, noise3(X * 7, Y * 7, Z * 7, 62) * 0.5 + noise3(x * 2.5, y * 2.5, z * 2.5, 64) * 0.5)), 0.85 + 0.3 * small);
+      for (let i = 0; i < 3; i++) o[i] = mix(k < 1 ? o[i] : c[i], c[i], k);
+      o[3] = 0.75 + 0.12 * small;
+    }
   });
 }
 
@@ -455,7 +470,7 @@ function shrimp({ solid, sheer }: Parts): THREE.DataTexture {
   };
   const grey = lin(0x8f8a84), pink = lin(0xd08a78), rust = lin(0x8a4434), meat = lin(0x98948c), vein = lin(0x2e211b), blue = lin(0x4c5a66);
   // the meat inside, with the dark vein along the back and the dark gland in the head
-  solid.body({
+  sheer.body({
     track, ts: [0, 0.01, 0.03, ...span(0.07, 0.93, 26), 0.97, 0.99, 1], sides: 10, side: Z,
     r: (s, a) => { const [d, w] = shape(s, a, 0.8), e = Math.pow(clamp(s / 0.03, 0, 1), 0.5); return [d * e, w * e]; },
     paint: (s, a, p) => {
@@ -463,7 +478,7 @@ function shrimp({ solid, sheer }: Parts): THREE.DataTexture {
       let c = mixC(meat, pink, 0.28 * t + 0.14 * smooth(0.5, 0, s));
       c = mixC(c, vein, 0.85 * smooth(0.78, 0.92, top) * smooth(0.05, 0.12, s));
       c = mixC(c, mixC(lin(0x57452c), lin(0x8a4a2c), t), 0.85 * smooth(0.66, 0.74, s) * smooth(0.96, 0.84, s) * smooth(-0.35, 0.3, top + (t - 0.5) * 0.5));
-      return look(c, 0.55, 0, 0.75);
+      return look(c, 0.5, 0.3, 0.75, 0, mix(0.66, 0.86, smooth(0.6, 0.75, s)));
     },
   });
   // the shell
@@ -494,7 +509,7 @@ function shrimp({ solid, sheer }: Parts): THREE.DataTexture {
       return add(add(add(start, d, len * s * (1 - 0.1 * q * q * s)), across, q * w), out, (0.5 - q * q) * 0.7 * s + turn * turn * s * 0.8);
     }, (i, j) => {
       const s = i / 5, q = Math.abs(j / 2 - 1), rim = Math.max(smooth(0.6, 1, s), 0.4 * smooth(0.4, 1, q) * s);
-      return look(mixC(mixC(pink, grey, 0.4), mixC(rust, blue, 0.35 * s), 0.25 + 0.75 * rim), 0.35, 1, 0.8, 0, 0.62 + 0.32 * rim + (j === 2 ? 0.15 : 0));
+      return look(mixC(mixC(pink, grey, 0.65), mixC(rust, blue, 0.45 * s), 0.15 + 0.85 * rim), 0.35, 1, 0.8, 0, 0.62 + 0.32 * rim + (j === 2 ? 0.15 : 0));
     });
   };
   blade(sheer, 0, 0.12, 9.5, 1.5);
@@ -535,7 +550,7 @@ function shrimp({ solid, sheer }: Parts): THREE.DataTexture {
   for (let i = 0; i < 5; i++) for (const k of [-1, 1]) {
     const s = ((i + 1.55) / 6) * HEAD, p = track.at(s), d = track.dir(s), belly = norm(cross(Z, d)), w = depth(s) * 0.82;
     const a = add(add(p, belly, w), Z, k * depth(s) * 0.42), long = 4.4 + i * 0.6;
-    sheer.sheet(4, 3, false, (r, j) => { const q = r / 3; return add(add(add(a, belly, long * q), d, -1.9 * q + (j - 1) * 1.35 * Math.sin(0.5 + q * 2.2)), Z, k * 1.3 * q); }, (r) => look(mixC(mixC(grey, pink, 0.6), rust, (r / 3) * 0.7), 0.35, 1, 0.9, 0, 0.55 + 0.1 * r));
+    sheer.sheet(4, 3, false, (r, j) => { const q = r / 3; return add(add(add(a, belly, long * q), d, -1.9 * q + (j - 1) * 1.35 * Math.sin(0.5 + q * 2.2)), Z, k * 1.3 * q); }, (r) => look(mixC(mixC(grey, pink, 0.4), rust, (r / 3) * 0.6), 0.35, 1, 0.9, 0, 0.55 + 0.1 * r));
   }
   // specks of colour in the shell
   return picture(128, 128, (u, v, o) => {
@@ -582,6 +597,13 @@ function fruit({ solid }: Parts): THREE.DataTexture {
     paint: (s, a) => look(s === 1 ? cut : mulC(mixC(wood, lin(0x5b6a34), 0.4 * smooth(0.1, 0.7, s)), 0.8 + 0.3 * noise3(a * 2, s * 9, 0, 3)), 0.85),
   });
     solid.place = keep;
+  // the bruise where the hook comes out, dark and wet with juice
+  const [hx, hy, hz] = [9.9, -31.6, 6.8], hn = norm([hx - 2.4, hy + 25, hz - 0.6]), h1 = norm(cross(hn, [0, 1, 0])), h2 = cross(hn, h1);
+  solid.sheet(4, 13, true, (i, j) => {
+    const a = (j / 12) * TAU, q = [0, 0.8, 1.5, 2.1][i] * (0.85 + 0.3 * noise3(Math.cos(a) * 2, Math.sin(a) * 2, 1, 8)), up = [0.3, 0.45, 0.35, -0.25][i];
+    const c = add([2.4, -25, 0.6], hn, R + up);
+    return add(add(c, h1, Math.cos(a) * q), h2, Math.sin(a) * q);
+  }, (i) => look(mixC(lin(0x2a0408), dark, i / 3), 0.2, 1), undefined, hn);
   // the bloom, rubbed off in streaks, and pale pin-pricks
   return picture(128, 128, (u, v, o) => {
     const wide = Math.max(0.15, Math.sin(v * Math.PI));
@@ -604,7 +626,7 @@ function crab({ solid }: Parts): THREE.DataTexture {
   const keep = solid.place.clone();
   // in here: x across, y toward the claws, z up out of its back. Hung so, the claws are at the bottom.
   solid.place = keep.clone().multiply(new THREE.Matrix4().makeTranslation(-3, -37, 6.5)).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.12, 0.1, 0.13))).multiply(new THREE.Matrix4().makeRotationZ(Math.PI));
-  const olive = lin(0x6a6c40), brown = lin(0x4c4629), teal = lin(0x46646a), blue = lin(0x2c628c), cream = lin(0xe2d6b6), red = lin(0xc4441e), purple = lin(0x5e2348), sand = lin(0xb9a25e);
+  const olive = lin(0x6a6c40), brown = lin(0x4c4629), teal = lin(0x46646a), blue = lin(0x276aa6), cream = lin(0xe2d6b6), red = lin(0xc4441e), purple = lin(0x5e2348), sand = lin(0xb9a25e);
   // the shell's outline, right half, front to back: teeth between the eyes, nine along the front edge, the long spine
   const half: [number, number][] = [[0, 9.4], [1.6, 10.6], [3, 9.4], [4.8, 10.8], [6.6, 8.6], [8.6, 10.6], [9.6, 9.2], [11.3, 9.9], [12, 8.3], [13.8, 8.7], [14.3, 7], [16.2, 7.1], [16.5, 5.4], [18.4, 5.1], [18.5, 3.5], [20.3, 2.9], [20.6, 1.4], [26, 0], [20.4, -1.6], [18.6, -3.8], [16.2, -6.6], [13.2, -9.4], [10.4, -11], [6, -11.6], [0, -11.9]];
   const ring: V3[] = [...half.map(([x, y]) => [x, y * 1.13, 0] as V3), ...half.slice(1, -1).reverse().map(([x, y]) => [-x, y * 1.13, 0] as V3)];
@@ -630,10 +652,10 @@ function crab({ solid }: Parts): THREE.DataTexture {
     c = mixC(c, teal, 0.4 * smooth(0.5, 0.72, t) + 0.5 * smooth(0.75, 1, k) * smooth(6, -6, p[1]));
     const cut = Math.exp(-Math.pow((p[1] - 1.2 + ax * 0.12) / 0.8, 2)) * smooth(17, 9, ax);
     c = mixC(c, mulC(brown, 0.55), 0.7 * Math.max(furrow, cut * 0.8));
-    c = mixC(c, sand, 0.3 * smooth(0.6, 0.8, noise3(p[0] * 0.4, p[1] * 0.4, 7, 35)) * (1 - furrow));
+    c = mixC(c, sand, 0.4 * smooth(0.55, 0.8, noise3(p[0] * 0.4, p[1] * 0.4, 7, 35)) * (1 - furrow));
     c = mixC(c, sand, 0.55 * smooth(0.93, 1, k) * (p[1] > 0 ? 1 : 0.4));
     c = mixC(c, red, 0.6 * smooth(21, 25, ax));
-    return look(c, 0.42, 0.8, 0.05);
+    return look(c, 0.36, 1, 0.05);
   }, (_i, _j, p) => [p[0] / 40 + 0.5, p[1] / 40 + 0.5]);
   // underneath: cream, with the folded tail
   solid.sheet(5, cols + 1, true, (i, j) => {
@@ -696,7 +718,7 @@ function crab({ solid }: Parts): THREE.DataTexture {
       track: new Track([add(a2, d, 0.4), add(add(a2, d, 6), across, -k * 0.5), palm], 5), ts: [0, 0.06, 0.18, 0.36, 0.58, 0.78, 0.92, 1], sides: 12, side: [0, 0, 1],
       r: (s) => { const r = 2 + 2.5 * Math.sin(Math.min(1, s * 1.25) * 1.9) - 0.9 * smooth(0.85, 1, s); return [r * (s < 0.06 ? 0.6 + 6 * s : 1), r * 0.72 * (s < 0.06 ? 0.6 + 6 * s : 1)]; },
       // (ridges along the hand)
-      paint: (s, a, p, n) => look(mulC(handCol(s, n), (0.86 + 0.28 * noise3(p[0] * 0.5, p[1] * 0.5, p[2] * 0.5, 42)) * (1 - 0.1 * Math.pow(Math.abs(Math.sin(a * 2)), 8))), 0.38, 0.8, 0.06),
+      paint: (s, a, p, n) => look(mulC(handCol(s, n), (0.68 + 0.6 * noise3(p[0] * 0.45, p[1] * 0.45, p[2] * 0.45, 42)) * (1 - 0.1 * Math.pow(Math.abs(Math.sin(a * 2)), 8))), 0.38, 0.8, 0.06),
     });
     // the fixed finger and the one that moves
     for (const f of [-1, 1]) {
@@ -719,7 +741,7 @@ function crab({ solid }: Parts): THREE.DataTexture {
     const gv = v * 42, iv = Math.floor(gv), gu = u * 42 + (iv % 2) * 0.5, iu = Math.floor(gu);
     const px = 0.2 + 0.6 * wrapNoise(iu, iv, 42, 42, 5), py = 0.2 + 0.6 * wrapNoise(iu, iv, 42, 42, 6), e = Math.hypot(gu - iu - px, gv - iv - py);
     const bump = 1 - smooth(0.1, 0.42, e), pale = wrapNoise(iu, iv, 42, 42, 8) > 0.66 ? bump : 0;
-    const t = 0.72 + 0.34 * m;
+    const t = 0.6 + 0.5 * m;
     o[0] = t + 0.3 * pale; o[1] = t + 0.28 * pale; o[2] = t + 0.18 * pale;
     o[3] = 0.35 + 0.5 * bump + 0.2 * m;
   });
@@ -750,7 +772,7 @@ function beetle({ solid }: Parts): THREE.DataTexture {
   // the little shield between them
   solid.sheet(4, 5, false, (i, j) => { const s = i / 3, q = j / 2 - 1; return [q * 2.6 * (1 - s * s), -1.4 + 4.4 * s, 5.7 + 1.5 * s - 0.5 * q * q]; }, () => look(dark, 0.25, 1), undefined, [0, 0, 1]);
   // belly: ringed, hairy brown
-  solid.body({ track: new Track([[0, -2, -0.6], [0, 10, -0.8], [0, 24, -0.4]], 4), ts: [0, 0.04, 0.12, ...span(0.2, 0.9, 10), 0.97, 1], sides: 12, side: [1, 0, 0], r: (s) => { const e = Math.pow(Math.sin(Math.PI * mix(0.02, 0.985, s)), 0.45), r = 1 + 0.03 * Math.sin(s * 60); return [5 * e * r, 8.9 * e]; }, paint: (s) => look(mulC(mixC(belly, rust, 0.35 + 0.3 * Math.sin(s * 60)), 0.9), 0.55, 0.4) });
+  solid.body({ track: new Track([[0, -2, -0.6], [0, 10, -0.8], [0, 24, -0.4]], 4), ts: [0, 0.04, 0.12, ...span(0.2, 0.9, 10), 0.97, 1], sides: 12, side: [1, 0, 0], r: (s) => { const e = Math.pow(Math.sin(Math.PI * mix(0.02, 0.985, s)), 0.45), r = 1 + 0.03 * Math.sin(s * 60); return [5 * e * r, 8.9 * e]; }, paint: (s) => look(mulC(mixC(belly, rust, 0.12 + 0.12 * Math.sin(s * 60)), 0.9), 0.55, 0.4) });
   // a fringe of rusty hair where the neck shield meets the wing cases
   const rnd = seeded(5);
   for (let i = 0; i < 40; i++) {
@@ -814,7 +836,10 @@ function beetle({ solid }: Parts): THREE.DataTexture {
 
 /** A minnow hooked through the lips, hanging: dark back, silver side with a dusky stripe, clear fins. */
 function minnow({ solid, sheer }: Parts): THREE.DataTexture {
-  hook(solid, { len: 27, gape: 11, wire: 1.0, rise: 14 });
+  hook(solid, { len: 21, gape: 9.6, wire: 0.95, rise: 12 });
+  // (the numbers below put the lips at y = -27; the fish is lifted as a whole to sit in the bend)
+  solid.place = new THREE.Matrix4().makeTranslation(-0.7, 6, 0);
+  sheer.place = solid.place;
   // from the snout down to the root of the tail; its back is toward +x
   const track = new Track([[5.4, -23.6], [5.6, -29.5], [5.8, -40], [4.8, -52], [2.6, -63], [0.2, -72]].map(([x, y]) => [x, y, 0] as V3)), Z: V3 = [0, 0, 1];
   const curve = (t: number, pts: [number, number][]): number => {
@@ -833,7 +858,7 @@ function minnow({ solid, sheer }: Parts): THREE.DataTexture {
     },
     paint: (t, a) => {
       const side = smooth(0.62, 0.25, Math.cos(a)) * smooth(-1.02, -0.7, Math.cos(a));
-      return look([1, 1, 1], mix(0.5, 0.27, side), 0.85, 0.06, 0.62 * side * smooth(0, 0.1, t));
+      return look([1, 1, 1], mix(0.5, 0.25, side), 0.9, 0.06, 0.78 * side * smooth(0, 0.1, t));
     },
     uv: (t, a) => [t, a / TAU],
   });
@@ -874,12 +899,17 @@ function minnow({ solid, sheer }: Parts): THREE.DataTexture {
     fin(root(k), add(add(e, d, -0.6), n, 0), add(add(e, d, 10.6), n, k * 7.4), add(add(e, d, 5), n, k * 0.35), 9, olive, () => 1, [0, 0, k * 0.8]);
   }
   // the painted side: v is the way round, 0 the back, 0.5 the belly
-  const bk = lin(0x3b4230), bk2 = lin(0x6b7350), silver: C3 = [0.86, 0.88, 0.86], stripe = lin(0x4a6470), white: C3 = [0.95, 0.92, 0.86], rosy = lin(0xe0a88a);
+  const bk = lin(0x3b4230), bk2 = lin(0x6b7350), silver: C3 = [0.8, 0.84, 0.85], stripe = lin(0x4a6470), white: C3 = [0.95, 0.92, 0.86], rosy = lin(0xe0a88a);
   return picture(256, 128, (u, v, o) => {
     const h = Math.abs(v - 0.5) * 2; // 1 the back, 0 the belly
     const m = wrapNoise(u * 18, v * 10, 18, 10, 3), fine = wrapNoise(u * 60, v * 40, 60, 40, 4);
     let c = mixC(mixC(white, silver, smooth(0.1, 0.32, h)), bk2, smooth(0.6, 0.72, h + (m - 0.5) * 0.06));
     c = mixC(c, bk, smooth(0.7, 0.88, h));
+    // (a breath of rose and blue in the silver)
+    if (h > 0.25 && h < 0.65) {
+      const w = wrapNoise(u * 9, v * 14, 9, 14, 8);
+      c = mixC(c, w > 0.5 ? [0.72, 0.8, 0.92] : [0.95, 0.8, 0.8], 0.35 * smooth(0.5, 0.75, Math.abs(w - 0.5) * 2 + 0.3) * smooth(0.25, 0.4, h) * smooth(0.65, 0.5, h));
+    }
     // the dusky stripe from the eye to the tail, ending in a spot
     const st = Math.exp(-Math.pow((h - 0.56 + 0.05 * Math.sin(u * 3)) / 0.06, 2)) * smooth(0.02, 0.3, u);
     c = mixC(c, stripe, 0.62 * st);
@@ -912,7 +942,7 @@ function minnow({ solid, sheer }: Parts): THREE.DataTexture {
 /** How strongly the picture's height shows. */
 const BAITS: Record<BaitModelId, { make: (p: Parts) => THREE.DataTexture; bump: number }> = {
   worm: { make: worm, bump: 1.2 },
-  bread: { make: bread, bump: 1.6 },
+  bread: { make: bread, bump: 2.6 },
   shrimp: { make: shrimp, bump: 0.35 },
   fruit: { make: fruit, bump: 0.3 },
   crab: { make: crab, bump: 0.7 },
