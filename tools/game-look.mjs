@@ -65,10 +65,11 @@ const state = () => page.evaluate(() => {
 
 // let the first frames draw
 await page.waitForTimeout(3000);
-// the opening screen: the choice of four spots
-if (await page.locator('#panelSheet.on [data-trip]').count()) {
+// the opening screen: career or free play, and free play's four ready spots
+if (await page.locator('#panelSheet.on #freePlay').count()) {
   await page.screenshot({ path: join(out, `game-${label}-choose.png`) });
-  await page.click(`[data-trip="${goTo || 'beach'}"]`);
+  await page.click('#freePlay', { timeout: 60000 });
+  await page.click(`[data-trip="${goTo || 'beach'}"]`, { timeout: 60000 });
   await page.waitForTimeout(4000);
 } else if (goTo) {
   await page.click('#openPlaces');

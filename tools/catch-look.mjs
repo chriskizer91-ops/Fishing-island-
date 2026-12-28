@@ -31,7 +31,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice
 await page.goto(pathToFileURL(pageFile).href);
 await page.waitForFunction(() => !!window.__game, null, { timeout: 120000 });
 await page.waitForTimeout(2000);
-await page.click(`#panelSheet.on [data-trip="${spot}"]`);
+await page.evaluate((s) => window.__game.go(s), spot);
 await page.waitForTimeout(4000);
 const who = await page.evaluate(([want, cls]) => {
   const g = window.__game, s = g.session;

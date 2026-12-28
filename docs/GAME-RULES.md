@@ -199,5 +199,8 @@ In simulated fights a player who answers rightly lands every fish if he is a thi
 - A bait is used up when a fish takes it, even if the strike is missed.
 - Room for live fish grows with the boat: 3 on foot, then 5, 8 and 12.
 
-## 15. The story, from the beach up (2026-12-28)
+## 15. Career and free play (2026-12-28)
+**Free play**: pick any place, time of day, water, boat and rod; every bait, nothing to earn (`ownTrip` in `src/game/trips.ts`). The four ready spots of section 9 are in it.
+
+**Career**, from the beach up:
 Sections 1 to 5, now playable: the cane pole, worms, no boat, Babies first. Sell fish to buy rods; land heavier fish to earn boats; each boat opens more of the nine places. Two small bars under the name of the place show how far off the next rod and the next boat are. In simulated play a good player reaches the yacht and the fighting chair in 85 to 160 casts.

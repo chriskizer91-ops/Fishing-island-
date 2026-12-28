@@ -15,13 +15,13 @@ import { CAST, castLanding } from './game/cast';
 import { disposeFish, fishLength, fishModel, isPicture, prepareFish, releaseFish, wiggle } from './view/models';
 import { paintStep } from './fish/kit';
 import { PLACES, place } from './game/places';
-import { CHUM, NET, NO_INPUT, OPEN_BAIT, boatHere, buyBait, buyRod, canKeep, coverNear, flyTime, goTrip, judgeBait, keepForBait, newSave, newSession, canGo, baitLeft, bringInNet, setBait, stepSession, structureOf, travel, type Input, type Landed, type Save, type Session, type Swimmer } from './game/session';
+import { CHUM, NET, NO_INPUT, OPEN_BAIT, boatHere, buyBait, buyRod, canKeep, coverNear, flyTime, goFree, goTrip, judgeBait, keepForBait, newSave, newSession, canGo, baitLeft, bringInNet, setBait, stepSession, structureOf, travel, tripOf, type Input, type Landed, type Save, type Session, type Swimmer } from './game/session';
 import type { Fish } from './game/catch';
 import { bestReel, newFight, type Fight } from './game/fight';
 import { temperOf, type Move } from './game/temper';
 import { painted, paintingMustBeDone } from './props/closeup';
 import { canLand, rod as rodOf, type BoatId } from './game/tackle';
-import { trip, type TripId } from './game/trips';
+import { HOURS, SEAS, trip, type Free, type TripId } from './game/trips';
 import { BAITS, bait, haulText, taste, type BaitId, type Taste } from './game/bait';
 import { createCastNet } from './props/castNet';
 import { OnHook } from './view/onHook';
@@ -51,7 +51,7 @@ function loadSave(key: string): Save | null {
     if (raw) {
       const was = JSON.parse(raw) as Save;
       // (a game kept from before there was bait gets the spot's own)
-      return { ...newSave(), ...(was.trip ? { hook: OPEN_BAIT[was.trip] } : {}), ...was };
+      return { ...newSave(), ...(was.trip && was.trip !== 'own' ? { hook: OPEN_BAIT[was.trip] } : {}), ...was };
     }
   } catch {
     /* no saved game, or storage is off: start fresh */
@@ -100,7 +100,8 @@ try { lastKey = localStorage.getItem(LAST_KEY); } catch { /* storage is off */ }
 const story = lastKey === STORY_KEY ? loadSave(STORY_KEY) : null;
 const save = story ?? loadSave(OPEN_KEY) ?? newSave();
 const chosen = !!story || (!!save.trip && lastKey === OPEN_KEY); // (one kept from before the story was there is asked again)
-if (save.trip) { save.place = trip(save.trip).place; save.rod = trip(save.trip).rod; }
+const kept0 = tripOf(save);
+if (kept0) { save.place = kept0.place; save.rod = kept0.rod; }
 else if (!story) { save.trip = 'beach'; save.hook = OPEN_BAIT.beach; save.place = trip('beach').place; save.rod = trip('beach').rod; }
 const session: Session = newSession(save, Math.random, hasModel);
 
@@ -172,24 +173,23 @@ const hud: Hud = new Hud(
       }
     },
     close: () => undefined,
-    trip: (id) => {
-      if (!save.trip && hud.chosen && !becomes(loadSave(OPEN_KEY) ?? newSave())) return;
-      if (goTrip(session, id as TripId, Math.random)) { hud.chosen = true; arrive(); }
-    },
+    trip: (id) => { if (toFree() && goTrip(session, id as TripId, Math.random)) { hud.chosen = true; arrive(); } },
+    free: (f) => { if (toFree() && goFree(session, f, Math.random)) { hud.chosen = true; arrive(); } },
     startOver: () => {
-      const now = save.trip;
+      const now = save.trip, free = save.free;
       if (!becomes(newSave())) return;
-      if (now) goTrip(session, now, Math.random);
+      if (now === 'own') goFree(session, free!, Math.random);
+      else if (now) goTrip(session, now, Math.random);
       else travel(session, 'home', Math.random);
       arrive();
     },
-    story: () => {
+    career: () => {
       if (!becomes(loadSave(STORY_KEY) ?? newSave())) return;
       hud.chosen = true;
       travel(session, save.place, Math.random);
       arrive();
     },
-    storySoFar: (): Save | null => (save.trip || !hud.chosen ? loadSave(STORY_KEY) : save),
+    careerSoFar: (): Save | null => (save.trip || !hud.chosen ? loadSave(STORY_KEY) : save),
     setBait: (id) => {
       if (session.phase !== 'aim' && session.phase !== 'card' && session.phase !== 'lost') return;
       if (setBait(save, id as BaitId)) { sounds.click(); storeSave(save); hud.facts(save); }
@@ -210,6 +210,10 @@ function becomes(other: Save): boolean {
   for (const k of Object.keys(save)) delete (save as unknown as Record<string, unknown>)[k];
   Object.assign(save, other);
   return true;
+}
+/** From the career to free play's own save, if he is not in it already (or has chosen nothing yet). Returns whether it can be done now. */
+function toFree(): boolean {
+  return !!save.trip || !hud.chosen || becomes(loadSave(OPEN_KEY) ?? newSave());
 }
 /** Keep the fish on the card for bait instead of selling it. */
 function keepIt(): void {
@@ -233,7 +237,11 @@ const STRUCTURE_DEEP = -3;
 function arrive(): void {
   const cut = clearLanding(); // (moved on in the middle of a landing)
   if (cut && !isPicture(cut.landed.fish.species)) releaseFish(cut.landed.fish.species, classId(cut.landed.fish), 'hero');
-  world.setPlace(save.place);
+  // the conditions, and (off the home island in a boat) the same water without the beach
+  const own = save.trip === 'own' ? save.free ?? null : null;
+  world.setTimeOfDay(HOURS.find((h) => h.id === own?.hour)?.at ?? 10.5);
+  world.setSea(SEAS.find((h) => h.id === own?.sea)?.waves ?? 1);
+  world.setPlace(save.place === 'home' && boatHere(save) !== 'shore' ? 'mangroves' : save.place);
   sounds.setPlace(save.place === 'lake' ? 0.25 : place(save.place).water === 'river' ? 0.5 : 1);
   boat = null;
   const from = boatHere(save);
@@ -248,7 +256,7 @@ function arrive(): void {
   }
   structures.length = 0;
   structureOf(save).forEach((st, i) => {
-    const view = buildStructure(st.kind, st.r * VIEW * STRUCTURE_SIZE, i + (save.trip ?? (save.place === 'home' ? 'beach' : save.place)).length * 10);
+    const view = buildStructure(st.kind, st.r * VIEW * STRUCTURE_SIZE, i + (save.trip && save.trip !== 'own' ? save.trip : save.place === 'home' ? 'beach' : save.place).length * 10);
     const x = sx(st.x), z = sz(st.y);
 // (on the real bottom where there is one; out of its depth, on a patch of sand of its own)
     const floor = world.bottomHeight(x, z), real = floor !== null && floor > -5.2;
@@ -1041,6 +1049,8 @@ requestAnimationFrame(loop);
   /** A fight with this fish just begun, for a script to set as it likes. */
   fightWith: (fish: Fish) => newFight(fish.oz, save.rod, 30, Math.random, 0.6, temperOf(fish.species, fish.classIndex)),
   /** The bait he has that this fish wants most, put on the hook (or null if it wants none of them). */
+  /** Straight to one of the ready spots, or to a free play of these choices, or into the career. */
+  go: (id: TripId | 'career' | Free) => { if (id === 'career') hud.actions.career(); else if (typeof id === 'string') hud.actions.trip(id); else hud.actions.free(id); hud.closePanel(); },
   press: (what: 'net' | 'chum') => { if (what === 'net') netNow = true; else chumNow = true; },
   tempt: (fish: Fish): BaitId | null => {
     const id = (['loves', 'takes'] as const).map((t) => BAITS.find((b) => baitLeft(save, b.id) > 0 && taste(fish, b.id) === t)).find(Boolean)?.id ?? null;

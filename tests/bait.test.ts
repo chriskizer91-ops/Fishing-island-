@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { OZ, ROSTER, classBand, type Fish, type Rng } from '../src/game/catch';
 import { BAITS, BOX_HOLDS, bait, liveSize, netHaul, taste, type BaitId } from '../src/game/bait';
 import { PLACES, place } from '../src/game/places';
-import { NET, NO_INPUT, baitLeft, buyBait, canKeep, goTrip, goals, judgeBait, keepForBait, newSave, newSession, setBait, stepSession, travel, type Session } from '../src/game/session';
-import { TRIPS, fillTrip } from '../src/game/trips';
+import { NET, NO_INPUT, baitLeft, buyBait, boatHere, canKeep, goFree, goTrip, goals, judgeBait, keepForBait, newSave, newSession, setBait, stepSession, travel, type Session } from '../src/game/session';
+import { BOATS, RODS, canLand } from '../src/game/tackle';
+import { FREE, TRIPS, fillTrip, ownTrip, type TripId } from '../src/game/trips';
 
 const lb = (n: number): number => n * OZ;
 function seeded(seed: number): Rng {
@@ -54,7 +55,7 @@ describe('who eats what', () => {
   it('each open spot starts with a bait that most of its fish take', () => {
     for (const t of TRIPS) {
       const save = newSave(), s = newSession(save, seeded(9));
-      goTrip(s, t.id, seeded(3));
+      goTrip(s, t.id as TripId, seeded(3));
       let yes = 0, all = 0;
       for (let i = 0; i < 40; i++) for (const f of fillTrip(t, seeded(i), 'k' + i)) { all++; expect(eats(f).length, `${f.species} ${f.oz / 16}`).toBeGreaterThan(0); if (taste(f, save.hook) !== 'no') yes++; }
       expect(yes / all, t.id).toBeGreaterThan(0.55);
@@ -170,5 +171,37 @@ describe('the net and the live well', () => {
     const g = goals(newSave());
     expect(g.rod!.id).toBe('light');
     expect(g.boat!.id).toBe('rowboat');
+  });
+});
+
+describe('free play', () => {
+  it('any place, with any rod and any boat, has its own fish in it, and the rod lands them if it can', () => {
+    for (const p of PLACES) for (const r of RODS) {
+      const t = ownTrip({ ...FREE, place: p.id, rod: r.id, boat: 'yacht' });
+      const fits = p.fish.some((id) => canLand(r.id, ROSTER.find((x) => x.id === id)!.minOz[0]));
+      const fish = fillTrip(t, seeded(7), 'k');
+      expect(fish).toHaveLength(8);
+      for (const f of fish) {
+        expect(p.fish).toContain(f.species);
+        if (fits) expect(canLand(r.id, f.oz), `${f.species} ${f.oz} on the ${r.id} at ${p.id}`).toBe(true);
+      }
+    }
+  });
+  it('gives what was picked, puts a bait on that something there wants, and earns nothing', () => {
+    for (const p of PLACES) for (const b of BOATS) {
+      if (b.id === 'shore' && p.id !== 'home') continue;
+      const save = newSave(), s = newSession(save, seeded(1));
+      expect(goFree(s, { ...FREE, place: p.id, boat: b.id, rod: 'chair' }, seeded(2))).toBe(true);
+      expect([save.place, save.rod, boatHere(save)]).toEqual([p.id, 'chair', b.id]);
+      for (const r of RODS) {
+        goFree(s, { ...FREE, place: p.id, boat: b.id, rod: r.id }, seeded(5));
+        run(s, 0.5, seeded(6));
+        for (const w of s.swimmers) for (const n of [w.x, w.y, w.depth, w.heading, w.deep]) expect(Number.isFinite(n), `${p.id} ${r.id}`).toBe(true);
+      }
+      goFree(s, { ...FREE, place: p.id, boat: b.id, rod: 'chair' }, seeded(2));
+      expect(s.swimmers.some((w) => taste(w.fish, save.hook) !== 'no')).toBe(true);
+      expect(baitLeft(save, 'crab')).toBe(Infinity);
+      expect(run(s, 1, seeded(3), { net: true })).not.toContain('net');
+    }
   });
 });

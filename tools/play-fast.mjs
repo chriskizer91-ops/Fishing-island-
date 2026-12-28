@@ -1,6 +1,7 @@
 // Plays whole catches in the built game at full speed, with nothing drawn, to check that every spot can be played from
 // cast to card again and again:   npm run build && node tools/play-fast.mjs [spots...] [--catches=6]
-// `story` is the way up from the cane pole: it chooses bait, throws the net, buys rods, moves on when its boat allows.
+// A spot can also be a mix of free play: reef,rowboat,boat,evening,rough
+// `career` is the way up from the cane pole: it chooses bait, throws the net, buys rods, moves on when its boat allows.
 // A careful scripted player (eases off when a fish runs, leans back if he has a harness). Prints every catch and any error.
 import { chromium } from 'playwright-core';
 import { dirname, join, resolve } from 'node:path';
@@ -9,12 +10,14 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const flag = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const asked = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const b = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-for (const spot of asked.length ? asked : ['beach', 'rowboat', 'sailboat', 'yacht', 'story']) {
+for (const spot of asked.length ? asked : ['beach', 'rowboat', 'sailboat', 'yacht', 'career']) {
   const p = await b.newPage({ viewport: { width: 200, height: 120 } });
   p.on('pageerror', (e) => console.log('PAGE ERROR', String(e)));
   await p.goto(pathToFileURL(resolve(flag('page', join(root, 'dist/fishing-island.html')))).href);
   await p.waitForFunction(() => window.__game?.ready(), null, { timeout: 120000 });
-  await p.evaluate((s) => document.querySelector(s === 'story' ? '#story' : `[data-trip="${s}"]`).click(), spot);
+  // (a mix of free play: place,boat,rod,hour,sea)
+  const [place, boat, rod, hour, sea] = spot.split(',');
+  await p.evaluate((s) => window.__game.go(s), boat ? { place, boat, rod, hour, sea } : spot);
   await p.waitForTimeout(1500);
   const said = await p.evaluate(async (catches) => {
     window.requestAnimationFrame = () => 0;

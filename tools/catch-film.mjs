@@ -19,7 +19,7 @@ page.on('pageerror', (e) => console.log('PAGE ERROR', String(e)));
 page.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 600)));
 await page.goto(pathToFileURL(resolve(flag('page', join(root, 'dist/fishing-island.html')))).href);
 await page.waitForFunction(() => window.__game?.ready(), null, { timeout: 120000 });
-await page.click(`#panelSheet.on [data-trip="${spot}"]`, { timeout: 60000 });
+await page.evaluate((s) => window.__game.go(s), spot);
 await page.waitForTimeout(3500);
 console.log(await page.evaluate(([want, cls]) => {
   // (from here on the film steps the game itself)

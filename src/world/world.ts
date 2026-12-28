@@ -37,6 +37,8 @@ export interface World {
   readonly scene: THREE.Scene;
   setPlace(place: PlaceId): void;
   setTimeOfDay(hours: number): void;
+  /** How big the waves are against this place's usual (1). Set before `setPlace`. */
+  setSea(waves: number): void;
   /** Advance waves, sky and anything alive. */
   update(dt: number): void;
   /** Height of the water surface at (x, z) right now, so floats and boats can ride it. */
@@ -165,7 +167,7 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
   let look = LOOKS.home;
 
   let time = 0;
-  let hour = 10.5;
+  let hour = 10.5, sea = 1;
   let skyLitAtHour = -99;
   let skyMirrorAt = -99;
 
@@ -197,7 +199,7 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
     }
     land = next;
     scene.add(land.group);
-    ocean.setLook(look.water, land.floor);
+    ocean.setLook({ ...look.water, swell: look.water.swell * sea, openSwell: look.water.openSwell * sea, ripple: look.water.ripple * (0.6 + 0.4 * sea), wind: look.water.wind * (0.55 + 0.45 * sea) }, land.floor);
     relight();
   }
 
@@ -220,6 +222,7 @@ export function createWorld(renderer: THREE.WebGLRenderer, options: WorldOptions
       hour = ((hours % 24) + 24) % 24;
       relight();
     },
+    setSea(waves: number) { sea = waves; },
     update(dt: number) {
       time += dt;
       shared.time.value = time;

@@ -28,7 +28,7 @@ const open = async () => {
   await p.goto(pathToFileURL(resolve(flag('page', join(root, 'dist/fishing-island.html')))).href);
   await p.waitForFunction(() => window.__game?.ready(), null, { timeout: 120000 });
   await p.addStyleTag({ content: 'button,#top,.sheet,[id*=message],header{visibility:hidden!important}' });
-  await p.evaluate((s) => document.querySelector(`[data-trip="${s}"]`)?.click(), kind); // (the second time it remembers where he was)
+  await p.evaluate((s) => window.__game.go(s), kind); // (the second time it remembers where he was)
   await p.waitForTimeout(2500);
 };
 let on = '';

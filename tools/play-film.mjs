@@ -17,7 +17,7 @@ const p = await b.newPage({ viewport: { width: W, height: H } });
 p.on('pageerror', (e) => console.log('PAGE ERROR', String(e)));
 await p.goto(pathToFileURL(resolve(flag('page', join(root, 'dist/fishing-island.html')))).href);
 await p.waitForFunction(() => window.__game?.ready(), null, { timeout: 120000 });
-await p.evaluate((s) => document.querySelector(`[data-trip="${s}"]`).click(), spot);
+await p.evaluate((s) => window.__game.go(s), spot);
 await p.waitForFunction(() => window.__game.swimmers.views.size >= 5, null, { timeout: 60000 });
 await p.waitForTimeout(6000);
 await p.evaluate(() => { window.requestAnimationFrame = () => 0; });

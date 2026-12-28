@@ -13,14 +13,14 @@
  * boat you have earned decides where you can go.
  */
 import { landFish, newJournal, rollFish, rulesFor, type CatchCard, type Fish, type Journal, type Rng, type SpeciesId } from './catch';
-import { BOX_HOLDS, EAGER, bait, liveSize, netHaul, taste, type BaitId, type Taste } from './bait';
+import { BAITS, BOX_HOLDS, EAGER, bait, liveSize, netHaul, taste, type BaitId, type Taste } from './bait';
 import { CAST, castLanding } from './cast';
 import { fightStep, newFight, type Fight } from './fight';
 import { temperOf } from './temper';
 import { ROD_PRICE, fishValue, nextRod } from './money';
 import { HOME_WATER, HOME_WATER_BOOST, place, type PlaceId } from './places';
 import { FISH_PER_SPOT, fillSpot } from './spawn';
-import { fillTrip, trip, type Structure, type TripId } from './trips';
+import { FREE, fillTrip, ownTrip, trip, type Free, type Structure, type Trip, type TripId } from './trips';
 import { boatEarned, boatOf, boatReaches, nextBoat, rod, rodNeeded, type BoatId, type RodId } from './tackle';
 
 /** What is kept between visits to the game. */
@@ -39,14 +39,19 @@ export interface Save {
   tastes: Partial<Record<SpeciesId, Partial<Record<BaitId, Taste>>>>;
   /** A boat lent for the demo, so its player can look ahead without earning it (not part of the rules). */
   lent?: BoatId;
-  /** The demo trip being fished (`trips.ts`): its rod and its sizes of fish, with nothing to earn first. */
-  trip?: TripId;
+  /** Free play (`trips.ts`), with nothing to earn: one of the four ready spots, or 'own', made of the choices in `free`. Not set = the career. */
+  trip?: TripId | 'own';
+  free?: Free;
 }
 export function newSave(): Save {
   return { journal: newJournal(), money: 0, rod: 'cane', place: 'home', visits: 0, hook: 'worm', box: {}, live: [], tastes: {} };
 }
-/** On one of the demo's open spots nothing is earned and no bait runs out. */
+/** In free play nothing is earned and no bait runs out. */
 export const isOpen = (save: Save): boolean => !!save.trip;
+/** The spot being fished in free play, or null in the career. */
+export function tripOf(save: Save): Trip | null {
+  return !save.trip ? null : save.trip === 'own' ? ownTrip(save.free ?? FREE) : trip(save.trip);
+}
 
 export type SwimMode = 'wander' | 'approach' | 'flee' | 'away' | 'hooked';
 /** A fish in the water at this spot. */
@@ -184,10 +189,11 @@ export function newSession(save: Save, rng: Rng, modelled: (species: SpeciesId) 
 
 /** What the fish hold near where he is fishing, and the boat he is in. */
 export function structureOf(save: Save): Structure[] {
-  return save.trip ? trip(save.trip).structure : place(save.place).structure;
+  return (tripOf(save) ?? place(save.place)).structure;
 }
 export function boatHere(save: Save): BoatId {
-  if (save.trip) return save.trip === 'beach' ? 'shore' : save.trip;
+  const t = tripOf(save);
+  if (t) return t.boat;
   return save.place === 'home' ? 'shore' : boatNow(save); // (his own island is fished from the sand)
 }
 
@@ -195,7 +201,8 @@ export function boatHere(save: Save): BoatId {
 function fill(s: Session, rng: Rng): void {
   s.save.visits += 1;
   const key = `${s.save.trip ?? s.save.place}:${s.save.visits}`;
-  const fish = s.save.trip ? fillTrip(trip(s.save.trip), rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, FISH_PER_SPOT, s.modelled);
+  const t = tripOf(s.save);
+  const fish = t ? fillTrip(t, rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, FISH_PER_SPOT, s.modelled);
   const hold = structureOf(s.save);
   s.swimmers = fish.map((f, i) => {
     if (hold.length) {
@@ -227,8 +234,8 @@ function swimmerOf(s: Session, f: Fish, home: { x: number; y: number }, rng: Rng
  */
 function restDepth(s: Session, f: Fish, rng: Rng): number {
   let big = bigness(f);
-  if (s.save.trip) {
-    const t = trip(s.save.trip);
+  const t = tripOf(s.save);
+  if (t) {
     big = clamp(Math.log(f.oz / t.fromOz) / Math.log(t.underOz / t.fromOz), 0, 1);
   }
   return 0.3 + 0.75 * big + rng() * 0.25 + (f.species === 'shark' ? 0.9 : 0);
@@ -258,8 +265,9 @@ function regrow(s: Session, species: SpeciesId, rng: Rng): void {
 /** Up to two more fish of this water, for chum to bring in (none once the water is crowded). */
 function newcomers(s: Session, rng: Rng): Fish[] {
   const key = `${s.save.trip ?? s.save.place}:${s.save.visits}:c${Math.floor(s.clock)}`;
-  const all = s.save.trip ? fillTrip(trip(s.save.trip), rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, 2, s.modelled);
-  const room = (s.save.trip ? trip(s.save.trip).count : FISH_PER_SPOT) + 2 - s.swimmers.filter((w) => w.mode === 'wander').length;
+  const t = tripOf(s.save);
+  const all = t ? fillTrip(t, rng, key, s.modelled) : fillSpot(s.save.journal, s.save.place, rng, key, 2, s.modelled);
+  const room = (t ? t.count : FISH_PER_SPOT) + 2 - s.swimmers.filter((w) => w.mode === 'wander').length;
   // (a trip's fish take turns by species, so start the newcomers at a different one each time)
   const from = all.length ? Math.floor(rng() * all.length) : 0;
   return [all[from], all[(from + 1) % Math.max(1, all.length)]].filter((f): f is Fish => !!f).slice(0, clamp(room, 0, 2));
@@ -270,8 +278,8 @@ function newcomers(s: Session, rng: Rng): Fish[] {
  * near the fish is to the rod's limit) would make most of them easy: instead it is how big the fish is for that trip.
  */
 function tripStrength(s: Session, oz: number): number | undefined {
-  if (!s.save.trip) return undefined;
-  return clamp(0.32 + 0.64 * Math.sqrt(oz / trip(s.save.trip).underOz), 0.05, 1);
+  const t = tripOf(s.save);
+  return t ? clamp(0.32 + 0.64 * Math.sqrt(oz / t.underOz), 0.05, 1) : undefined;
 }
 
 /** The boat the player has earned so far. */
@@ -302,6 +310,20 @@ export function goTrip(s: Session, id: TripId, rng: Rng): boolean {
   s.save.hook = OPEN_BAIT[id];
   reset(s);
   fill(s, rng);
+  return true;
+}
+/** Free play with his own choices (only between casts). Returns whether you went. */
+export function goFree(s: Session, f: Free, rng: Rng): boolean {
+  if (!['aim', 'card', 'lost'].includes(s.phase)) return false;
+  s.save.trip = 'own';
+  s.save.free = { ...f };
+  s.save.place = f.place;
+  s.save.rod = f.rod;
+  reset(s);
+  fill(s, rng);
+  // the bait most of the fish that turned up would take
+  const score = (id: BaitId): number => s.swimmers.reduce((n, w) => n + { loves: 1.2, takes: 1, no: 0 }[taste(w.fish, id)], 0);
+  s.save.hook = BAITS.reduce((best, b) => (score(b.id) > score(best) ? b.id : best), 'worm' as BaitId);
   return true;
 }
 /** Buy the next rod if there is one and the money is there. Returns the rod bought, or null. */

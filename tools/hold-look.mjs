@@ -16,7 +16,7 @@ let spot = '';
 for (const a of process.argv.slice(2).filter((x) => !x.startsWith('--'))) {
   const [sp, want, lb, cls] = a.split(':');
   if (sp !== spot) {
-    await p.evaluate((s) => { window.requestAnimationFrame = window.__raf ?? window.requestAnimationFrame; if (!document.querySelector(`[data-trip="${s}"]`)) [...document.querySelectorAll('button')].find((x) => /where to fish/i.test(x.textContent)).click(); document.querySelector(`[data-trip="${s}"]`).click(); }, sp);
+    await p.evaluate((s) => { window.requestAnimationFrame = window.__raf ?? window.requestAnimationFrame; window.__game.go(s); }, sp);
     spot = sp;
     await p.waitForTimeout(2500);
   }
