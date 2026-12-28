@@ -813,6 +813,8 @@ function frame(dt: number): void {
   // the camera, behind him
   if (!landing) {
     chase.frame(dt, { mode: fighting ? 'fight' : showFloat ? 'float' : 'aim', at: fighting ? end : tmp.set(landX, 0, landZ), feet, high, aspect: camera.aspect });
+    // (the sun is ahead of him: a soft light from behind the camera, or his back and the boat's near side would be black)
+    stage.water.light(tmp.copy(camera.position).setY(camera.position.y + 2), angler.group.position, 1.25);
     if (shake > 0.01) {
       const k = shake * shake * 0.09;
       camera.position.x += Math.sin(time * 61) * k;
