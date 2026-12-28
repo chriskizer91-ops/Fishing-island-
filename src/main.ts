@@ -16,7 +16,7 @@ import { disposeFish, fishLength, fishModel, isPicture, prepareFish, releaseFish
 import { paintStep } from './fish/kit';
 import { place } from './game/places';
 import { CHUM, NO_INPUT, buyRod, flyTime, goTrip, newSave, newSession, stepSession, travel, type Input, type Landed, type Save, type Session } from './game/session';
-import { painted } from './props/closeup';
+import { painted, paintingMustBeDone } from './props/closeup';
 import { rod as rodOf } from './game/tackle';
 import { trip, type TripId } from './game/trips';
 import { createFloat, createLine } from './props';
@@ -183,7 +183,10 @@ function arrive(): void {
   chase.cut();
   if (from !== 'beach') boat = catchBoat(from);
   setCloseBoat(from);
-  for (const st of structures) world.scene.remove(st.view.group);
+  for (const st of structures) {
+    world.scene.remove(st.view.group);
+    st.view.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); // (each is made for its place; their materials are shared)
+  }
   structures.length = 0;
   trip(from).structure.forEach((st, i) => {
     const view = buildStructure(st.kind, st.r * VIEW * STRUCTURE_SIZE, i + from.length * 10);
@@ -316,7 +319,7 @@ hud.leanButton.addEventListener('pointerdown', (e) => { capture(hud.leanButton, 
 for (const t of ENDS) hud.leanButton.addEventListener(t, () => { leaning = false; });
 hud.leanButton.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => {
-  if (e.key === 'Shift') leaning = true;
+  if (e.key === 'Shift' || e.code === 'KeyF') leaning = true;
   if (hud.busy) { if (e.code === 'Escape') hud.closePanel(); return; }
   if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (!e.repeat) { if (session.phase === 'fight' && !landing) reelTo = 0; else down(); } }
   else if (e.code === 'KeyC') chumNow = true;
@@ -326,7 +329,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'ArrowDown' || e.code === 'KeyS') { e.preventDefault(); if (session.phase === 'fight') reelTo = 0; }
 });
 addEventListener('keyup', (e) => {
-  if (e.key === 'Shift') leaning = false;
+  if (e.key === 'Shift' || e.code === 'KeyF') leaning = false;
   if (e.code === 'Space' || e.code === 'Enter') up();
   else if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
   else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
@@ -395,7 +398,7 @@ setTimeout(() => {
   loadFisherman(bytes.buffer).then((m) => {
     stage.setMan(m);
     angler.setMan(m);
-    setTimeout(() => { unpacked = true; warmLanding(); }, 600);
+    setTimeout(() => { unpacked = true; warmLanding(); void makeReady(); }, 600);
   }).catch((e) => console.error('the fisherman did not load', e));
 }, 250);
 interface Landing { landed: Landed; obj: THREE.Group }
@@ -444,6 +447,7 @@ function startLanding(landed: Landed): void {
   };
   for (const st of structures) st.view.group.visible = false; // (they are drawn for the longer view)
   angler.lend(true);
+  paintingMustBeDone(true);
   if (boat) { boat.group.scale.setScalar(1); boat.group.rotation.set(0, 0, 0); }
   stage.start(begin);
   if (!ready && !isPicture(fish.species)) {
@@ -504,6 +508,31 @@ function warmLanding(): void {
   };
   next();
 }
+/**
+ * The boats and what the fish hold near are made ready one after another in the background, most often while the player
+ * is still choosing where to fish: made when he steps aboard, the game would stop for it.
+ */
+async function makeReady(): Promise<void> {
+  const hidden = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+  const warm = async (o: THREE.Object3D): Promise<void> => {
+    await painted();
+    while (landing) await new Promise((go) => setTimeout(go, 1000));
+    // (drawn in two ways: on the screen, and in the hidden picture of what is under water)
+    const jobs = [renderer.compileAsync(o, closeCam, world.scene)];
+    renderer.setRenderTarget(hidden);
+    jobs.push(renderer.compileAsync(o, closeCam, world.scene));
+    renderer.setRenderTarget(null);
+    await Promise.all(jobs);
+    await new Promise((go) => setTimeout(go, 60));
+  };
+  for (const kind of ['rowboat', 'sailboat', 'yacht'] as const) await warm(catchBoat(kind).group);
+  for (const kind of ['rocks', 'weed', 'logs', 'reef', 'weedline'] as const) {
+    const o = buildStructure(kind, 1.5, 1).group;
+    await warm(o);
+    o.traverse((m) => (m as THREE.Mesh).geometry?.dispose());
+  }
+  hidden.dispose();
+}
 /** The boat of the close-up is the one under his feet; it is made ready as soon as he steps aboard. */
 let unpacked = false;
 function setCloseBoat(from: TripId): void {
@@ -520,6 +549,7 @@ function clearLanding(): Landing | null {
   disposeFish(done.obj);
   for (const st of structures) st.view.group.visible = true;
   angler.lend(false);
+  paintingMustBeDone(false);
   chase.cut();
   return done;
 }
@@ -534,10 +564,24 @@ function endLanding(): void {
 // ---------------------------------------------------------------------------
 // Every frame
 // ---------------------------------------------------------------------------
+/** The sharpest the picture is drawn: lowered a step at a time on a machine that cannot keep up. */
+let sharpest = 2;
+const STEPS = [2, 1.5, 1.25, 1];
+const lately: number[] = [];
+/** Told how long each frame took (s): when half of the last sixty took clearly longer than a thirtieth of a second (what a phone saving its battery allows), the picture is drawn less sharp. */
+function keepUp(took: number): void {
+  if (took > 0.4) return; // (away, or something was being made ready)
+  lately.push(took);
+  if (lately.length < 60) return;
+  const slowHalf = lately.sort((a, b) => a - b)[30];
+  lately.length = 0;
+  const have = Math.min(sharpest, window.devicePixelRatio || 1), next = STEPS.find((v) => v < have - 0.05);
+  if (slowHalf > 0.037 && next) { sharpest = next; fit(); }
+}
 function fit(): void {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
-  const pr = Math.min(2, window.devicePixelRatio || 1);
+  const pr = Math.min(sharpest, window.devicePixelRatio || 1);
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   world.resize(w, h, pr);
@@ -620,7 +664,7 @@ function frame(dt: number): void {
   // the landing plays out on its own; a press skips it
   // (not in its first moment: a hand still working the reel when the fish comes in must not skip it)
   // (and is used up by it, or it would close the catch card in the same moment)
-  if (landing && pressed && stage.t > 0.9) { endLanding(); pressed = false; session.t = 0; }
+  if (landing && (stage.done || (pressed && stage.t > 0.9))) { endLanding(); pressed = false; session.t = 0; }
   const quiet = hud.busy || !!landing;
   if (pull && s.phase === 'aim') aimTo = pull.aim;
   const input: Input = quiet
@@ -658,7 +702,7 @@ function frame(dt: number): void {
     else if (e === 'run' && s.target) {
       // a strong fish comes clear of the water when it runs; a weak one only boils at the surface
       if (s.fight && s.fight.strength > 0.45 && Math.random() < 0.75) swimmers.leap(s.target.fish.id);
-      else stage.water.splash(sx(s.target.x), sz(s.target.y), 1.2);
+      else if (swimmers.mouth(s.target.fish.id, end)) stage.water.splash(end.x, end.z, 1.2);
       shake = Math.max(shake, 0.4 + 0.6 * (s.fight?.strength ?? 0));
       sounds.run();
       sounds.splash(1);
@@ -685,7 +729,7 @@ function frame(dt: number): void {
   }
 
   // the fish
-  swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z), null, { spread: VIEW, dt, floor: (x, z) => world.bottomHeight(x, z) });
+  swimmers.sync(s.swimmers, time, (x, z) => world.waterHeight(x, z), null, { spread: VIEW, dt, eye: camera.position, edge: boat ? STAND * ANGLER_SIZE : 1.6, floor: (x, z) => world.bottomHeight(x, z) });
   for (const sp of swimmers.splashes) {
     if (landing) break;
     stage.water.splash(sp.x, sp.z, sp.size);
@@ -775,7 +819,7 @@ function frame(dt: number): void {
 
   // the camera, behind him
   if (!landing) {
-    chase.frame(dt, { mode: fighting ? 'fight' : showFloat ? 'float' : 'aim', at: fighting ? end : tmp.set(landX, 0, landZ), feet, high, aspect: camera.aspect });
+    chase.frame(dt, { mode: fighting ? 'fight' : showFloat ? 'float' : 'aim', at: fighting ? end : tmp.set(landX, 0, landZ), feet, high, aim: preview ? preview.aim : s.aim, aspect: camera.aspect });
     // (the sun is ahead of him: a soft light from behind the camera, or his back and the boat's near side would be black)
     stage.water.light(tmp.copy(camera.position).setY(camera.position.y + 2), angler.group.position, 1.25);
     if (shake > 0.01) {
@@ -787,10 +831,7 @@ function frame(dt: number): void {
   shake *= Math.exp(-4.2 * dt);
   chumFrame(s.chum ? s.chum.t : 0);
   heroFrame(s);
-  if (landing) {
-    stage.frame(dt, time, closeCam.aspect);
-    if (stage.done) endLanding();
-  }
+  if (landing) stage.frame(dt, time, closeCam.aspect); // (cleared away at the top of the next frame, or this one would be drawn with no boat)
 
   // the words and the dials
   const [msg, tone] = words();
@@ -812,6 +853,7 @@ hud.loaded();
 let last = performance.now();
 function loop(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
+  keepUp((now - last) / 1000);
   last = now;
   frame(dt);
   requestAnimationFrame(loop);

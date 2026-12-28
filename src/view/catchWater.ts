@@ -320,6 +320,7 @@ export class CatchWater {
   }
 
   private push(): void {
+    (this.u.uFxN.value as THREE.Vector2).set(this.rings.length, this.foams.length);
     const rs = this.u.uRings.value as THREE.Vector4[], fs = this.u.uFoams.value as THREE.Vector4[];
     for (let i = 0; i < CLOSE_RINGS; i++) {
       const r = this.rings[i];

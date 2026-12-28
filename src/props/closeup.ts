@@ -102,10 +102,13 @@ export function painted(): Promise<void> {
     look();
   });
 }
-/** Make sure a mesh's textures are painted before it is first drawn. */
+let closeUp = false;
+/** In the landing nothing may be seen half painted; from further off it may, for a moment, sooner than stop the game to finish it. */
+export function paintingMustBeDone(yes: boolean): void { closeUp = yes; }
+/** Make sure a mesh's textures are painted before it is first drawn close up. */
 export function paintedFirst(m: THREE.Mesh): void {
   m.onBeforeRender = () => {
-    if (jobs.length) finishPainting();
+    if (closeUp && jobs.length) finishPainting();
   };
 }
 /** `n` texels all of one colour. */

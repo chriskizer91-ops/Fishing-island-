@@ -29,7 +29,7 @@ export interface Rod {
 export interface RodFeel {
   /** What is new about it, in a few words for the player. */
   gives: string;
-  /** How fast it brings line in, how fast strain builds against a running fish, and how much of the jolt at the start of a run gets through (1 = the light rod). */
+  /** How fast it brings line in, how fast strain builds against a running fish, and how much of the jolt at the start of a run gets through (1 = the cane pole). */
   haul: number;
   drag: number;
   jolt: number;
@@ -46,8 +46,8 @@ export const LOW_GEAR = 0.55;
 /** The five rods, in the order you earn them. */
 export const RODS: Rod[] = [
   { id: 'cane', name: 'Cane pole', underOz: 1 * OZ, step: 'Ounces', feel: { gives: 'A pole and a line', haul: 0.85, drag: 1, jolt: 1, spool: 0, lowGear: false, harness: false } },
-  { id: 'light', name: 'Light rod', underOz: 10 * OZ, step: 'Single pounds', feel: { gives: 'A reel, to give and take line', haul: 1, drag: 1, jolt: 1, spool: 0, lowGear: false, harness: false } },
-  { id: 'boat', name: 'Boat rod', underOz: 100 * OZ, step: 'Tens', feel: { gives: 'A smooth drag that softens a run', haul: 1.05, drag: 0.88, jolt: 0.6, spool: 8, lowGear: false, harness: false } },
+  { id: 'light', name: 'Light rod', underOz: 10 * OZ, step: 'Single pounds', feel: { gives: 'A reel, to give and take line', haul: 1, drag: 0.92, jolt: 0.75, spool: 0, lowGear: false, harness: false } },
+  { id: 'boat', name: 'Boat rod', underOz: 100 * OZ, step: 'Tens', feel: { gives: 'A smooth drag that softens a run', haul: 1.05, drag: 0.85, jolt: 0.55, spool: 8, lowGear: false, harness: false } },
   { id: 'biggame', name: 'Big-game rod', underOz: 1000 * OZ, step: 'Hundreds', feel: { gives: 'Low gear: wind slowly to winch it in', haul: 1.1, drag: 0.84, jolt: 0.6, spool: 16, lowGear: true, harness: false } },
   { id: 'chair', name: 'Fighting chair', underOz: Infinity, step: 'Monsters', feel: { gives: 'A harness: lean back to hold a run', haul: 1.1, drag: 0.84, jolt: 0.6, spool: 26, lowGear: true, harness: true } },
 ];

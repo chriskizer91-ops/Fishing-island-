@@ -13,6 +13,8 @@ export interface ChaseState {
   /** Where the float or the fish is, on the water. */
   at: THREE.Vector3;
   feet: number;
+  /** Which way he is lining up a cast (0 = straight out, positive to the right). */
+  aim: number;
   /** How far out this spot is fished, as a share of the usual (the further, the higher the view). */
   high: number;
   aspect: number;
@@ -37,14 +39,21 @@ export class ChaseCam {
     const angle = Math.atan2(s.at.x, Math.max(0.5, -s.at.z)), dist = Math.hypot(s.at.x, s.at.z);
     let up = mix(3.7 + 2.1 * h, 5.2 + 3.0 * h, tall), back = mix(5.4 + 1.6 * h, 6.6 + 2.2 * h, tall), side = mix(2.1, 1.5, tall);
     let swing = 0, ahead = mix(6.2 + 1.2 * h, 5.6 + 1.4 * h, tall), lookY = 0.4, fov = mix(50, 62, tall);
-    if (s.mode === 'float') {
+    let aimed = 0;
+    if (s.mode === 'aim') {
+      // (an upright phone is too narrow to hold every cast: the view turns with him)
+      swing = s.aim * 0.34 * tall;
+      aimed = s.aim * 0.7 * tall;
+      fov = mix(50, 68, tall);
+    } else if (s.mode === 'float') {
       swing = angle * 0.22;
       ahead = mix(ahead, clamp(dist * 0.62, 4, 13), 0.5);
       back *= 0.95;
     } else if (s.mode === 'fight') {
       // (round only part of the way: further, and the cabin would be in the way)
       swing = angle * 0.5;
-      up *= 0.74;
+      // (up again as the fish comes in, to see it over the boat's side)
+      up *= mix(1.2, 0.74, clamp((dist - 2.5 * h) / (3.5 * h), 0, 1));
       back *= 0.8;
       side *= 0.85;
       ahead = clamp(dist * 0.62, 2.6, 11);
@@ -54,7 +63,7 @@ export class ChaseCam {
     const c = Math.cos(swing), n = Math.sin(swing);
     // (behind him along the way he is turned, and a little to his right)
     this.toEye.set(-n * back + c * side, s.feet + up, c * back + n * side);
-    const aimed = mix(swing, angle, s.mode === 'aim' ? 0 : 0.55);
+    if (s.mode !== 'aim') aimed = mix(swing, angle, 0.55);
     this.toLook.set(Math.sin(aimed) * ahead, s.feet + lookY, -Math.cos(aimed) * ahead);
     const k = this.fresh ? 1 : 1 - Math.exp(-(s.mode === 'fight' ? 2.4 : 1.9) * dt);
     this.eye.lerp(this.toEye, k);

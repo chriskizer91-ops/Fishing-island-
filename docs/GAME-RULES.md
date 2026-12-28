@@ -155,6 +155,6 @@ The owner: the rod "gets upgraded as well as the boat. Both are visually upgrade
 | Light rod | A reel, to give and take line |
 | Boat rod | A smooth drag: strain builds more slowly on a run and the jolt at its start is softened; more line |
 | Big-game rod | Also a low gear: wound slowly (the left half of the slider) while the fish rests, it tires the fish more for less strain; more line |
-| Fighting chair | Also a harness: hold "Lean back" (or Shift) while the fish runs and it takes less than half the line and strain builds slowly, for about two and a half seconds; then he needs about six to get his breath back |
+| Fighting chair | Also a harness: hold "Lean back" (or F, or Shift) while the fish runs and it takes less than half the line and strain builds slowly, for about two and a half seconds; then he needs about six to get his breath back |
 
 **A heavier fish lasts longer.** Before this, a 2,000 lb shark was landed as quickly as a 5 lb bass (about 20 seconds). Now, for a careful player: 9 lb about half a minute, 90 lb about a minute, 900 lb about two, the 2,000 lb shark two and a half (`toughness` in `src/game/fight.ts`).

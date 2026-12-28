@@ -49,10 +49,18 @@ export function topLength(fish: Fish): number {
  */
 const LEAST_SIGHT = 0.055;
 
-interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number; shade: THREE.Mesh | null; heading: number; roll: number; lean: number; leap: number; rise: number; /** 0 to 1 over its first half second, as it swims into view. */ born: number }
+interface View { obj: THREE.Group; swimmer: Swimmer; length: number; model: number; shade: THREE.Mesh | null; heading: number; roll: number; lean: number; leap: number; rise: number; /** 1 = on the line: kept outside the boat. */ clear: number; /** 0 to 1 over its first half second, as it swims into view. */ born: number }
 
 /** For the view from above. `floor` is the height of the bottom at a place, or null where it is out of reach. */
-export interface TopView { spread: number; dt: number; floor: (x: number, z: number) => number | null }
+export interface TopView {
+  spread: number;
+  dt: number;
+  floor: (x: number, z: number) => number | null;
+  /** Where it is seen from. */
+  eye: THREE.Vector3;
+  /** How far in front of him the open water starts (the boat's side, or past the wet sand). */
+  edge: number;
+}
 /** From above, a fish's depth in the rules is drawn this many times deeper, so the big ones are dim shapes well down. */
 const DEEPEN = 2.4;
 /** Seconds a leap lasts. */
@@ -120,11 +128,17 @@ export class SwimmerViews {
         // fish, whose back is plain, a little more; a flat fish (the ray) not at all
         const side = this.views.size % 2 ? 1 : -1;
         const lean = obj.userData.flat ? 0 : side * 0.16;
-        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean, leap: 0, born: 0, rise: 2 + Math.random() * 9 };
+        v = { obj, swimmer: w, length, model: fishLength(w.fish.species, classId(w.fish)), shade, heading: w.heading, roll: 0, lean, leap: 0, born: 0, clear: 0, rise: 2 + Math.random() * 9 };
         this.views.set(w.fish.id, v);
         this.group.add(obj);
       }
-      const x = w.x * spread, z = -w.y * spread;
+      const x = w.x * spread;
+      let z = -w.y * spread;
+      if (top) {
+        // (his feet are inboard: the last metres of line are drawn outside the boat's side, or past the wet sand)
+        v.clear += ((w.mode === 'hooked' ? 1 : 0) - v.clear) * Math.min(1, 3 * dt);
+        z += (-Math.hypot(z, top.edge + 0.3 + 0.45 * v.length) - z) * v.clear;
+      }
       const length = eye ? Math.max(v.length, LEAST_SIGHT * Math.hypot(x - eye.x, z - eye.z, eye.y)) : v.length;
       if (v.born < 1) v.born = top ? Math.min(1, v.born + dt * 1.6) : 1;
       v.obj.scale.setScalar((length / v.model) * (0.35 + 0.65 * v.born));
@@ -175,7 +189,12 @@ export class SwimmerViews {
           (v.shade.material as THREE.MeshBasicMaterial).opacity = 0.34 * w.alpha * Math.max(0.25, 1 - depth / 3.5);
         }
       }
-      v.obj.position.set(x, y, z);
+      // Drawn along the line of sight through its place on the surface: a fish well down would otherwise look much nearer
+      // than it is, and a float dropped beside it would land far from it.
+      const k = top ? THREE.MathUtils.clamp((wy - y) / Math.max(1, top.eye.y - wy), 0, 1) : 0;
+      const px = top ? (x - top.eye.x) * k : 0, pz = top ? (z - top.eye.z) * k : 0;
+      v.obj.position.set(x + px, y, z + pz);
+      if (v.shade) { v.shade.position.x += px; v.shade.position.z += pz; }
       wiggle(v.obj, time, v.leap > 0 ? 1 : w.effort);
     }
     for (const [id, v] of this.views) {

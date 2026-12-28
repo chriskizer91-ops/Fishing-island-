@@ -154,7 +154,7 @@ export function fightStep(f: Fight, dt: number, reel: number, rng: Rng, lean = f
       // (leaning back in the harness holds it: it gets half the line, wears itself out on him, and the strain builds slowly)
       f.stamina -= (dt * (f.braced ? 1.3 : 1)) / ((2 + 9 * st) * f.tough);
       f.dist += runSpeed * (1 - 0.75 * v) * (f.braced ? 0.4 : 1) * dt;
-      f.tension = Math.max(0.18, f.tension + ((0.3 + 0.95 * st) * feel.drag * v * (f.braced ? 0.45 : 1) - 0.9 * (1 - v)) * dt);
+      f.tension = Math.max(0.18, f.tension + ((0.3 + 0.95 * st) * feel.drag * v * (f.braced ? 0.45 : 1) - 0.9 * Math.max(0, 1 - v / 0.55)) * dt);
     }
   } else {
     // reeling faster brings it in sooner and tires it sooner, but leaves less room when it next runs

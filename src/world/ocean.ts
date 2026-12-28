@@ -214,6 +214,7 @@ uniform samplerCube tSky;
 // What breaks the surface (view/catchWater.ts): rings, foam, a bulge and a shadow. uFx is 1 in the landing, close up;
 // 0.4 while fishing, seen from further off (rings and foam only, drawn uFxK times as large); 0 = none.
 uniform float uFx, uFxK;
+uniform vec2 uFxN; // how many rings and patches of foam there are
 uniform vec4 uRings[RINGS]; // x, z, age (s), size
 uniform vec4 uFoams[FOAMS]; // x, z, age (s), size
 uniform vec4 uDome; // x, z, radius, height
@@ -244,6 +245,7 @@ vec2 openSlopes(vec2 p, float t) {
 vec2 ringSlopes(vec2 p) {
   vec2 g = vec2(0.0);
   for (int i = 0; i < RINGS; i++) {
+    if (float(i) >= uFxN.x) break;
     vec4 r = uRings[i];
     if (r.w <= 0.0) continue;
     vec2 d = (p - r.xy) / uFxK;
@@ -274,6 +276,7 @@ vec2 ringSlopes(vec2 p) {
 float foamAt(vec2 p) {
   float f = 0.0;
   for (int i = 0; i < FOAMS; i++) {
+    if (float(i) >= uFxN.y) break;
     vec4 q = uFoams[i];
     if (q.w <= 0.0) continue;
     vec2 d = (p - q.xy) / uFxK;
@@ -602,6 +605,7 @@ export class Ocean {
       uFloorRect: { value: new THREE.Vector4(0, 0, 1, 1) },
       uFx: { value: 0 },
       uFxK: { value: 1 },
+      uFxN: { value: new THREE.Vector2() },
       uRings: { value: Array.from({ length: CLOSE_RINGS }, () => new THREE.Vector4()) },
       uFoams: { value: Array.from({ length: CLOSE_FOAMS }, () => new THREE.Vector4()) },
       uDome: { value: new THREE.Vector4(0, 0, 1, 0) },
