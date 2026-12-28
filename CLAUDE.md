@@ -38,7 +38,7 @@ A fishing game: fish from an island and from a boat you build up. Catch bigger f
 - `src/audio/sounds.ts`: the sounds, made in code.
 - `tools/make-handoff.mjs`: packs the whole game (guide, design documents, every source file) into `dist/fishing-island-handoff.md` and `dist/fishing-island-source.zip`, to hand to another developer or AI model. `tools/make-plumbing.mjs` does the same for just the water, land and fish.
 - `tools/view-look.mjs`: photographs the fishing from behind him at chosen moments (`node tools/view-look.mjs yacht aim leap`).
-- `tools/catch-look.mjs`: photographs the catch close-up at six moments without playing a fight (`node tools/catch-look.mjs yacht marlin`; `--at=2.5,5` for only some moments, `--size=800:3` for a fish of that weight and class). `tools/catch-film.mjs` films a whole landing at its true speed; `tools/play-film.mjs` films a whole catch from the cast to the fish in hand; `tools/boat-look.mjs` photographs the close-up boats; `tools/hold-look.mjs` photographs his hands on a fish close up; `tools/hold-check.mjs` measures whether his arms or legs pass through the boat when he holds a big fish; `tools/angler-look.mjs` photographs the fisherman on his own.
+- `tools/catch-look.mjs`: photographs the catch close-up at six moments without playing a fight (`node tools/catch-look.mjs yacht marlin`; `--at=2.5,5` for only some moments, `--size=800:3` for a fish of that weight and class). `tools/catch-film.mjs` films a whole landing at its true speed; `tools/play-fast.mjs` plays many whole catches at every spot without drawing (the quickest check that the game can be played: under two minutes); `tools/play-film.mjs` films a whole catch from the cast to the fish in hand; `tools/boat-look.mjs` photographs the close-up boats; `tools/hold-look.mjs` photographs his hands on a fish close up; `tools/hold-check.mjs` measures whether his arms or legs pass through the boat when he holds a big fish; `tools/angler-look.mjs` photographs the fisherman on his own.
 - `tools/game-look.mjs`: plays the built game with a scripted player in a test browser and saves pictures (`node tools/game-look.mjs laptop`, `phone`, `--hands=pointer`, `--trip=yacht`). `tools/world-look.mjs` and `tools/props-look.mjs` take pictures of the world and of the angler and boats on their own.
 
 ## Checks
@@ -47,6 +47,7 @@ npm ci
 npm run typecheck
 npm test
 npm run build
+node tools/play-fast.mjs
 node tools/game-look.mjs laptop
 node tools/fish-look.mjs all
 ```
