@@ -21,8 +21,10 @@ await p.evaluate((s) => document.querySelector(`[data-trip="${s}"]`).click(), sp
 await p.waitForFunction(() => window.__game.swimmers.views.size >= 5, null, { timeout: 60000 });
 await p.waitForTimeout(6000);
 await p.evaluate(() => { window.requestAnimationFrame = () => 0; });
-let n = 0, said = '';
+let n = 0, said = '', missed = 0;
+const { readdirSync } = await import('node:fs');
 for (; n < longest * fps; n++) {
+  if (n === 0) for (const f of readdirSync(dir)) rmSync(join(dir, f)); // (pictures of a try that failed)
   const phase = await p.evaluate(([dt, want, n]) => {
     const g = window.__game, s = g.session, key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : code, bubbles: true }));
     const step = () => { for (let i = 0; i < 2; i++) g.frame(dt / 2); };
@@ -49,6 +51,12 @@ for (; n < longest * fps; n++) {
   }, [1 / fps, want, n]);
   if (phase.split(' ')[0] !== said) { said = phase.split(' ')[0]; console.log((n / fps).toFixed(1) + ' s', phase); }
   await p.screenshot({ path: join(dir, `${String(n).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 90, timeout: 120000 });
+  if (phase.startsWith('lost') && ++missed < 6) {
+    // it got away: cast again, and film from there
+    await p.evaluate(() => { const g = window.__game, r = g.world.render; g.world.render = () => {}; for (let i = 0; i < 30; i++) g.frame(0.05); for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code: 'Space', key: ' ' })); for (let i = 0; i < 40; i++) g.frame(0.05); g.world.render = r; });
+    n = -1;
+    continue;
+  }
   if (phase.startsWith('card') || phase.startsWith('lost')) break;
 }
 await b.close();
