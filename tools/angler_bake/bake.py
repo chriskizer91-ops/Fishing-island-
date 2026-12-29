@@ -6,6 +6,7 @@ It is not kept in this repo (100 MB); fetch it into an empty folder and point th
 
   npm pack ara3d-data@1.4.0 && tar xzf ara3d-data-1.4.0.tgz
   python3 -I tools/angler_bake/bake.py <that folder>/package/assets [out.glb]
+  (with --laptop: the man of the laptop edition, models/angler/laptop.glb; his hands and arms are made in laptop.py)
 
 What comes out: one skeleton (metres, y up, feet at 0, facing +z, his left at +x) and a mesh each for skin,
 overalls, hat, hair, eyes and boots. Every joint's own axes are the world's axes in the rest pose, so a pose is
@@ -15,7 +16,9 @@ import gzip, io, json, struct, sys
 import numpy as np
 from PIL import Image, ImageFilter
 
-SRC, OUT = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else 'models/angler/angler.glb')
+LAPTOP = '--laptop' in sys.argv  # his hands and arms as the laptop edition shows them (laptop.py)
+if LAPTOP: sys.argv.remove('--laptop')
+SRC, OUT = sys.argv[1], (sys.argv[2] if len(sys.argv) > 2 else 'models/angler/laptop.glb' if LAPTOP else 'models/angler/angler.glb')
 T = {'Uint32Array': '<u4', 'Uint8Array': 'u1', 'Float32Array': '<f4', 'Uint16Array': '<u2'}
 
 
@@ -528,6 +531,11 @@ mats = [
     ('boots', boots, tex('outfit_shoes01.jpg', 512, q=78), None, 0.6, 'OPAQUE', True),
 ]
 PLAIN = {'gloves': [1, 1, 1], 'eyes': [0.75, 0.72, 0.68], 'shades': [0.02, 0.025, 0.03], 'rims': [0.03, 0.03, 0.035]}
+if LAPTOP:
+    import importlib.util, os
+    spec = importlib.util.spec_from_file_location('laptop', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'laptop.py'))
+    laptop = importlib.util.module_from_spec(spec); spec.loader.exec_module(laptop)
+    mats = laptop.dress(mats, PLAIN, globals())
 # ---- write the glb --------------------------------------------------------------------------------------------------
 blob, views, accs, images, textures, materials, meshes, nodes = b'', [], [], [], [], [], [], []
 
@@ -548,6 +556,15 @@ def acc(a, ct, ty, mm=False, norm=False):
     return len(accs) - 1
 
 
+def weigh(w):
+    """How much each joint moves a point. (Rounded to a byte they no longer add up to one, which moves points by up to
+    4 mm; the laptop edition, seen close, has them finer and always adding up.)"""
+    if not LAPTOP: return acc((w * 255).round().astype('u1'), 5121, 'VEC4', norm=True)
+    k = np.floor(w.astype(np.float64) * 65535).astype(np.int64)
+    k[:, 0] += 65535 - k.sum(1)
+    return acc(k.astype('<u2'), 5123, 'VEC4', norm=True)
+
+
 def texture(b):
     images.append({'bufferView': view(b), 'mimeType': 'image/webp'})
     textures.append({'extensions': {'EXT_texture_webp': {'source': len(images) - 1}}})
@@ -566,16 +583,19 @@ for n in nodes:
 ibm = np.tile(np.eye(4, dtype='<f4'), (len(keep), 1, 1))
 ibm[:, 3, :3] = -H
 skinj = {'joints': list(range(len(keep))), 'skeleton': slot['root'], 'inverseBindMatrices': acc(ibm.reshape(-1, 16), 5126, 'MAT4')}
-for name, m, col, nor, rough, alpha, two in mats:
+for name, m, col, nor, rough, alpha, two, *shine in mats:
     mt = {'name': name, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': rough}, 'alphaMode': alpha, 'doubleSided': two}
     if col: mt['pbrMetallicRoughness']['baseColorTexture'] = {'index': texture(col)}
     if name in PLAIN: mt['pbrMetallicRoughness']['baseColorFactor'] = PLAIN[name] + [1]
     if nor: mt['normalTexture'] = {'index': texture(nor)}
     if alpha == 'MASK': mt['alphaCutoff'] = 0.45
+    if shine:  # (red: how much light gets in; green: how rough)
+        t = {'index': texture(shine[0])}
+        mt['pbrMetallicRoughness']['metallicRoughnessTexture'] = mt['occlusionTexture'] = t
     materials.append(mt)
     uvq = m['uv']
     small = len(m['pos']) < 65536
-    prim = {'attributes': {'POSITION': acc(m['pos'], 5126, 'VEC3', True), 'NORMAL': acc(np.pad((m['nor'] * 127).round().astype('i1'), ((0, 0), (0, 1))), 5120, 'VEC3', norm=True), 'TEXCOORD_0': acc(uvq, 5126, 'VEC2'), 'JOINTS_0': acc(m['joints'], 5121, 'VEC4'), 'WEIGHTS_0': acc((m['weights'] * 255).round().astype('u1'), 5121, 'VEC4', norm=True)}, 'indices': acc(m['idx'].ravel().astype('<u2' if small else '<u4'), 5123 if small else 5125, 'SCALAR'), 'material': len(materials) - 1}
+    prim = {'attributes': {'POSITION': acc(m['pos'], 5126, 'VEC3', True), 'NORMAL': acc(np.pad((m['nor'] * 127).round().astype('i1'), ((0, 0), (0, 1))), 5120, 'VEC3', norm=True), 'TEXCOORD_0': acc(uvq, 5126, 'VEC2'), 'JOINTS_0': acc(m['joints'], 5121, 'VEC4'), 'WEIGHTS_0': weigh(m['weights'])}, 'indices': acc(m['idx'].ravel().astype('<u2' if small else '<u4'), 5123 if small else 5125, 'SCALAR'), 'material': len(materials) - 1}
     views[accs[prim['attributes']['NORMAL']]['bufferView']]['byteStride'] = 4
     if m['colour'] is not None: prim['attributes']['COLOR_0'] = acc(np.pad(m['colour'], ((0, 0), (0, 1)), constant_values=255), 5121, 'VEC4', norm=True)
     meshes.append({'name': name, 'primitives': [prim]})
