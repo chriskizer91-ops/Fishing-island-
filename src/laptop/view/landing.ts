@@ -195,6 +195,8 @@ export class LandingScene {
   private burst = 0;
   /** How far the reel's handle has been turned (radians). */
   private wound = 0;
+  /** Which way the fish lies in the first shot. */
+  private readonly facing = new THREE.Quaternion();
   private cut = false;
   private kicks: number[] = [];
   private readonly look = V();
@@ -429,7 +431,11 @@ export class LandingScene {
     c.fish.position.set(x, y - half * lie + up, z);
     const roll = (0.5 * Math.sin(t * 3.7 + 0.6) * wild + 0.35 * tired * (1 - reach)) * (flat ? 0.2 : 1);
     const nose = leap ? Math.cos(Math.PI * (t - LEAP[0]) / (LEAP[1] - LEAP[0])) * 0.75 : 0.12 * tired + 0.05 * Math.sin(t * 4.4) * wild;
-    c.fish.rotation.set(roll + leap * 1.1, heading, nose, 'YXZ');
+    // (a body has weight: it turns toward where it means to go, and never snaps round)
+    const want = new THREE.Quaternion().setFromEuler(new THREE.Euler(roll + leap * 1.1, heading, nose, 'YXZ'));
+    if (t <= this.dt * 1.5) this.facing.copy(want);
+    else this.facing.slerp(want, 1 - Math.exp(-11 * this.dt));
+    c.fish.quaternion.copy(this.facing);
     this.fx(c, 0, 1);
     wiggle(c.fish, this.clock, 0.75 + 0.95 * wild);
     this.stir(c, x, y, z, heading, speed, wild, up > 0.05);
