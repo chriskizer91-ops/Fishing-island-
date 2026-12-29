@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { ROSTER, formatWeight, type SpeciesId } from '../game/catch';
 import { createLine } from '../props/line';
-import { createRod } from '../props/rod';
-import { loadFisherman } from '../props/fisherman';
+import { createRod } from './props/rod';
+import { loadFisherman } from './props/fisherman';
 import { catchBoat, type BoatKind } from '../props/catchBoats';
 import { painted, paintingMustBeDone } from '../props/closeup';
 import { LandingScene } from './view/landing';
@@ -22,6 +22,7 @@ const world = createWorld(renderer, { underwaterScale: 1, shadowSize: 4096 });
 const camera = new THREE.PerspectiveCamera(60, 1, 0.04, 4000);
 const picture = new Picture(renderer, world, camera);
 const line = createLine();
+line.waterAt = () => -50; // (it runs straight to the fish's mouth, in the water or out of it)
 world.scene.add(line.object);
 const sounds = new Sounds();
 const stage = new LandingScene({
@@ -31,6 +32,7 @@ const stage = new LandingScene({
 });
 
 picture.before = () => stage.water.paint();
+picture.glass = stage.water.thrown;
 
 const pick = { fish: 'catfish' as SpeciesId, size: 1, boat: 'rowboat' as BoatKind, speed: 1 };
 const fishList = $<HTMLSelectElement>('fish'), sizeList = $<HTMLSelectElement>('size');
@@ -81,7 +83,7 @@ fishList.addEventListener('change', () => { pick.fish = fishList.value as Specie
 sizeList.addEventListener('change', () => { pick.size = Number(sizeList.value); changed(); });
 $<HTMLSelectElement>('boat').addEventListener('change', (e) => { pick.boat = (e.target as HTMLSelectElement).value as BoatKind; void land(); });
 $<HTMLSelectElement>('speed').addEventListener('change', (e) => { pick.speed = Number((e.target as HTMLSelectElement).value); document.body.classList.toggle('still', !pick.speed); });
-$<HTMLSelectElement>('quality').addEventListener('change', (e) => { picture.setQuality((e.target as HTMLSelectElement).value as Quality); fit(); });
+$<HTMLSelectElement>('quality').addEventListener('change', (e) => { chosen = true; picture.setQuality((e.target as HTMLSelectElement).value as Quality); fit(); });
 $('again').addEventListener('click', () => void land());
 addEventListener('keydown', (e) => { if (e.code === 'Space' && (e.target as HTMLElement).tagName !== 'SELECT') { e.preventDefault(); void land(); } });
 for (const t of ['pointerdown', 'keydown'] as const) addEventListener(t, () => sounds.start(), { capture: true });
@@ -107,7 +109,7 @@ function frame(dt: number): void {
   if (stage.on && stage.done) void land();
   sounds.update(dt, stage.on && stage.winding ? 0.55 : 0, stage.on && stage.winding ? 0.4 : 0);
 }
-let last = performance.now(), frames = 0, since = last;
+let last = performance.now(), frames = 0, since = last, slow = 0, chosen = false;
 function loop(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -115,7 +117,17 @@ function loop(now: number): void {
   picture.render(dt * pick.speed);
   frames++;
   if (now - since > 1000) {
-    $('info').innerHTML = `<b>${Math.round((frames * 1000) / (now - since))}</b> pictures a second · ${picture.chip}`;
+    const rate = Math.round((frames * 1000) / (now - since));
+    // (a machine that cannot keep up gets a lighter picture by itself, a step at a time; what he picks himself stays)
+    slow = document.hidden || rate >= 40 ? 0 : slow + 1;
+    const now2 = $<HTMLSelectElement>('quality');
+    if (slow >= 4 && !chosen && now2.value !== 'fast') {
+      now2.value = now2.value === 'best' ? 'good' : 'fast';
+      picture.setQuality(now2.value as Quality);
+      fit();
+      slow = 0;
+    }
+    $('info').innerHTML = `<b>${rate}</b> pictures a second · ${picture.chip}`;
     frames = 0;
     since = now;
   }

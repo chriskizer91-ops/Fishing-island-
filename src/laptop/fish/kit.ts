@@ -496,7 +496,7 @@ reflectedLight.indirectDiffuse *= 1.35;
   float thin = fishD.a;
   if (thin > 0.02) {
     float back = saturate(dot(-normal, directionalLights[0].direction));
-    vec3 hue = diffuseColor.rgb * (0.7 + 0.4 * diffuseColor.rgb);
+    vec3 hue = diffuseColor.rgb * vec3(0.95, 1.6, 1.2);
     reflectedLight.directDiffuse += WET_GLOW * thin * back * hue * directionalLights[0].color * RECIPROCAL_PI;
   }
 }

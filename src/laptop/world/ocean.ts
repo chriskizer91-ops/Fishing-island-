@@ -462,8 +462,11 @@ vec3 closeUp(vec3 V, float dist, vec2 waveSlope) {
   float sheen = smoothstep(0.02, 0.32, dot(g, -normalize(V.xz + 1.0e-4))) ;
   col += min(refl, vec3(0.9)) * sheen * 0.16;
   vec3 H = normalize(V + uSunDir);
-  float NdH = max(dot(N, H), 0.0);
-  col += uSunColor * (pow(NdH, 3200.0) * 22.0 + pow(NdH, 500.0) * 0.1) * step(0.0, uSunDir.y);
+  // (the skin's finest wrinkles break the sun up: a scatter of sparks that come and go, not one white patch)
+  vec2 w1 = texture2D(tDetail, vWorld.xz * 5.3 + vec2(uTime * 0.11, uTime * 0.07)).xy - 0.5, w2 = texture2D(tDetail, vWorld.xz * 12.7 - vec2(uTime * 0.13, -uTime * 0.09)).xy - 0.5;
+  vec3 Ns = normalize(N + vec3(w1.x + w2.x * 0.8, 0.0, w1.y + w2.y * 0.8) * 0.16);
+  float NdH = max(dot(Ns, H), 0.0);
+  col += uSunColor * (pow(NdH, 5200.0) * 16.0 + pow(max(dot(N, H), 0.0), 260.0) * 0.07) * step(0.0, uSunDir.y);
 
   // --- foam and bubbles
   float cover = pool.z * here;
@@ -488,7 +491,7 @@ void main() {
   if (uHull.y > 0.0 && vWorld.y > uHull.w && vWorld.x > uHullX.x && vWorld.x < uHullX.w) {
     // (the same sum as hullShare in src/props/catchBoats/hull.ts)
     float b = max(0.0, (uHullX.y - vWorld.x) / (uHullX.y - uHullX.x)), s = max(0.0, (vWorld.x - uHullX.z) / (uHullX.w - uHullX.z));
-    if (abs(vWorld.z - uHull.x) < uHull.y * (1.0 - pow(b, 2.2)) * (1.0 - (1.0 - uHull.z) * s * s) - 0.06) discard;
+    if (abs(vWorld.z - uHull.x) < uHull.y * (1.0 - pow(b, 2.2)) * (1.0 - (1.0 - uHull.z) * s * s) - 0.047) discard;
   }
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);

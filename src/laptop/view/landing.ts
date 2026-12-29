@@ -10,9 +10,9 @@
  * at 0, facing +z, his left at +x) within his reach, and only then turned to the world: he looks out to sea (-z).
  */
 import * as THREE from 'three';
-import type { Fisherman } from '../../props/fisherman';
-import { GRIPS, around, cradle, type Grip, type Side } from '../../props/fisherman';
-import type { RodModel } from '../../props/rod';
+import type { Fisherman } from '../props/fisherman';
+import { GRIPS, around, cradle, type Grip, type Side } from '../props/fisherman';
+import type { RodModel } from '../props/rod';
 import { catchBoat, type BoatKind, type CatchBoat } from '../../props/catchBoats';
 import { createCatchRock, createShoal } from '../../props/closeup';
 import { CatchWater } from './catchWater';
@@ -248,7 +248,7 @@ export class LandingScene {
     const all = new Set<THREE.Texture>();
     for (const s of this.man?.skins ?? []) {
       const m = s.material as THREE.MeshStandardMaterial;
-      for (const t of [m.map, m.normalMap]) if (t) all.add(t);
+      for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) all.add(t);
     }
     return [...all];
   }
@@ -400,8 +400,8 @@ export class LandingScene {
   // ---- the first shot: through his eyes --------------------------------------------------------------------------
   /** Where the fish is on its way in: [when, metres to his right, metres out from the rail (to its near side)]. */
   private track(t: number, L: number): THREE.Vector3 {
-    const near = 0.12 + 0.42 * L;
-    const p: [number, number, number][] = [[-0.6, -1.5, 1.1], [0, -0.9, 1.15], [0.7, -0.05, 0.95], [1.25, 0.45, 0.75], [1.85, 0.3, 0.62], [2.5, -0.35, 0.5], [3.1, -0.3, 0.2], [3.7, 0.3, 0.18], [4.3, 0.32, 0.12], [5, 0.12, 0.02], [5.6, 0.1, 0]];
+    const near = 0.3 + 0.36 * L;
+    const p: [number, number, number][] = [[-0.6, -1.5, 1.1], [0, -0.9, 1.15], [0.7, -0.05, 0.95], [1.2, 0.42, 0.72], [1.7, 0.22, 0.6], [2.15, 0.1, 0.56], [2.7, -0.3, 0.42], [3.1, -0.3, 0.2], [3.7, 0.3, 0.18], [4.3, 0.32, 0.12], [5, 0.12, 0.02], [5.6, 0.1, 0]];
     let i = 1;
     while (i < p.length - 3 && t > p[i + 1][0]) i++;
     const k = Math.max(0, Math.min(1, (t - p[i][0]) / (p[i + 1][0] - p[i][0]))), at = (j: 1 | 2): number => {
@@ -431,7 +431,7 @@ export class LandingScene {
     const nose = leap ? Math.cos(Math.PI * (t - LEAP[0]) / (LEAP[1] - LEAP[0])) * 0.75 : 0.12 * tired + 0.05 * Math.sin(t * 4.4) * wild;
     c.fish.rotation.set(roll + leap * 1.1, heading, nose, 'YXZ');
     this.fx(c, 0, 1);
-    wiggle(c.fish, this.clock, 0.55 + 0.75 * wild);
+    wiggle(c.fish, this.clock, 0.75 + 0.95 * wild);
     this.stir(c, x, y, z, heading, speed, wild, up > 0.05);
     // him: playing it, then bending down over the side to it
     const fishAt = man.group.worldToLocal(c.fish.position.clone());
@@ -439,20 +439,18 @@ export class LandingScene {
     // the rod, bent toward the fish, in his right hand; the left winds the reel, then goes down for the fish
     const eyeAt = man.at('head').add(V(0, 0.085, 0.1));
     const pull = 0.02 * Math.sin(t * 9) * wild + 0.05 * leap;
-    const grip = eyeAt.clone().add(V(-0.27 - 0.06 * reach, -0.34 + pull - 0.02 * reach, 0.2 - 0.02 * reach));
-    const dir = V(0.12 - 0.3 * reach, 0.62 + 0.3 * reach + 0.12 * leap, 0.75 - 0.2 * reach).normalize();
+    const grip = eyeAt.clone().add(V(-0.21 - 0.08 * reach, (c.rod.reelOnTop ? -0.36 : -0.47) + pull, (c.rod.reelOnTop ? 0.27 : 0.17) + 0.02 * reach));
+    const dir = V(0.1 - 0.28 * reach, 0.62 + 0.3 * reach + 0.12 * leap, 0.75 - 0.2 * reach).normalize();
     this.holdRod(c.rod, man, grip, dir, c.fish.position, 0.72 + 0.2 * Math.sin(t * 11) * wild + 0.1 * leap);
     const winding = 1 - ease(SHOT1 - REACH - 0.25, SHOT1 - REACH, t);
-    this.wound += this.dt * 8 * winding * (0.75 + 0.25 * Math.sin(t * 2.1));
-    const turned = (c.rod as RodModel & { wind?: (a: number) => void }).wind;
-    turned?.call(c.rod, this.wound);
+    this.wound += this.dt * 6.5 * winding * (0.75 + 0.25 * Math.sin(t * 2.1));
+    c.rod.wind(this.wound);
     // (his palm square against this rod's own thickness, the fingers round it)
-    const thick = 0.0122 * c.rod.spec.thick, pr = V(0.75, 0.1, 0.55);
-    pr.addScaledVector(dir, -pr.dot(dir)).normalize();
-    man.hand('R', grip.clone().addScaledVector(pr, -thick - 0.002), wrap('R', pr, dir), pr, V(-0.75, -0.65, -0.15), { ...around(thick), t: [-20, -20, 10, 10] });
+    const thick = 0.0122 * c.rod.spec.thick, pr = eyeAt.clone().sub(grip);
+    pr.addScaledVector(dir, -pr.dot(dir)).normalize().applyAxisAngle(dir, 0.14);
+    man.grasp('R', grip, dir, pr, V(-0.75, -0.65, -0.15), thick);
     const mouth = this.mouth(c, V());
     const knob = c.rod.reelHandle ? c.rod.reelHandle.clone() : V(c.rod.buttX, 0, 0);
-    if (!turned) knob.add(V(Math.cos(this.wound) * 0.03, Math.sin(this.wound) * 0.03, 0));
     man.group.worldToLocal(knob.applyMatrix4(c.rod.group.matrixWorld));
     const down = man.group.worldToLocal(mouth.clone()).add(V(0.03, 0.05, -0.02));
     if (c.rod.reelOnTop) {
@@ -462,16 +460,16 @@ export class LandingScene {
       man.hand('L', knob.lerp(down, reach), f, palm, V(0.8, -0.5, -0.2), blend(around(0.0118), GRIPS.open, ease(0.05, 0.6, reach)));
     } else {
       // (a spinning reel's knob is held in the fingertips, which are out in front of the palm)
-      const f = V(-0.5, -0.12, 0.85).lerp(V(-0.35, -0.55, 0.75), reach).normalize(), palm = V(-0.3, -1, -0.05).normalize();
-      knob.addScaledVector(f, -0.062).addScaledVector(palm, -0.034);
-      man.hand('L', knob.lerp(down, reach), f, palm, V(0.8, -0.6, -0.2), blend(GRIPS.knob, GRIPS.open, ease(0.05, 0.6, reach)));
+      const f = V(-1, -0.05, 0.25).lerp(V(-0.35, -0.55, 0.75), reach).normalize(), palm = V(-0.05, -0.9, -0.4).lerp(V(-0.3, -1, -0.05), reach).normalize();
+      man.pinch('L', knob.lerp(down, reach), f, palm, V(0.8, -0.6, -0.2), blend(GRIPS.pinch, GRIPS.open, ease(0.05, 0.6, reach)));
     }
     s.line.setVisible(true);
     s.line.set(c.rod.tipLocal(V()).applyMatrix4(c.rod.group.matrixWorld), mouth, 0.3);
     // his eyes: down over the side, on the fish, but never so far round that his hands leave the picture
-    man.group.localToWorld(eyeAt);
+    // (a little nearer his hands than his eyes really are, as the video's camera is)
+    man.group.localToWorld(eyeAt.add(V(-0.03, -0.06, 0.04)));
     cam.position.copy(eyeAt);
-    const see = V(mix(0.42, c.fish.position.x, 0.35), y, mix(this.edgeZ - 0.55, c.fish.position.z, 0.35));
+    const see = V(mix(0.38, c.fish.position.x, 0.3), y, mix(this.edgeZ - 0.62, c.fish.position.z, 0.3));
     this.look.lerp(see, t < 0.1 ? 1 : 1 - Math.exp(-5 * this.dt));
     cam.up.set(0, 1, 0);
     cam.lookAt(this.look);

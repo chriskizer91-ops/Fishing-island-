@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { HullPlan } from '../../props/catchBoats/hull';
 import { CLOSE_FOAMS, CLOSE_RINGS } from '../world/ocean';
 import { Pool } from '../world/pool';
+import { Crown } from './crown';
 
 interface Ring { x: number; z: number; age: number; size: number }
 interface Foam { x: number; z: number; age: number; size: number }
@@ -93,6 +94,9 @@ export class CatchWater {
   on = false;
   /** The simulated water beside the boat. */
   readonly pool: Pool;
+  /** Water thrown up by a crash. */
+  readonly thrown: Crown;
+  private readonly later: { in: number; do: () => void }[] = [];
   /** Seen from further off, everything is drawn this many times as large, or it would be lost. */
   private grain = 1;
 
@@ -100,6 +104,8 @@ export class CatchWater {
     const water = scene.getObjectByName('water') as THREE.Mesh;
     this.u = (water.material as THREE.ShaderMaterial).uniforms;
     this.pool = new Pool(renderer, this.u.uHull, this.u.uHullX);
+    this.thrown = new Crown(scene);
+    this.thrown.height = (x, z) => this.waterHeight(x, z);
     this.u.tSlopes.value = this.pool.slopes.texture;
     this.u.tLight.value = this.pool.caustics.texture;
     this.geo = new THREE.InstancedBufferGeometry();
@@ -123,7 +129,7 @@ export class CatchWater {
     this.drops.renderOrder = 5;
     // (kept out of the water's under-the-surface picture, or it would show again, bent, under the surface)
     this.drops.onBeforeRender = (r, _s, cam) => {
-      this.dropMat.uniforms.uHide.value = r.getRenderTarget() ? 1 : 0;
+      this.dropMat.uniforms.uHide.value = water.visible ? 0 : 1;
       const pc = cam as THREE.PerspectiveCamera;
       r.getDrawingBufferSize(size);
       this.dropMat.uniforms.uPx.value = (2 * Math.tan(((pc.fov ?? 60) * Math.PI) / 360)) / Math.max(1, size.y);
@@ -170,6 +176,8 @@ export class CatchWater {
     this.u.uFxK.value = this.grain = 2.4;
   }
   private clear(): void {
+    this.thrown?.clear();
+    this.later.length = 0;
     this.rings.length = this.foams.length = 0;
     this.live = 0;
     this.geo.instanceCount = 0;
@@ -259,18 +267,7 @@ export class CatchWater {
   crown(x: number, y: number, z: number, len: number, dx: number, dz: number, lift: number): void {
     const l = Math.hypot(dx, dz) || 1;
     const ax = dx / l, az = dz / l;
-    for (let i = 0; i < 220; i++) {
-      const a = Math.random() * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-      // a point on an oval round the body, and the way out from it
-      const ex = c * len * 0.5, ez = s * len * 0.14;
-      const wx = x + ax * ex - az * ez, wz = z + az * ex + ax * ez;
-      const ox = ax * c * 0.4 - az * s, oz = az * c * 0.4 + ax * s;
-      const sheet = Math.random() < 0.35; // carried up with the fish
-      const sp = sheet ? 0.15 + Math.random() * 0.3 : 0.4 + Math.random() * 0.9;
-      const up = sheet ? lift * (0.5 + Math.random() * 0.6) : 1.2 + Math.random() * 1.8;
-      const r = Math.random() < 0.3 ? 0.003 + Math.random() * 0.006 : 0.001 + Math.random() * 0.0025;
-      this.drop(wx, y + 0.01, wz, ox * sp, up, oz * sp, r, 0.5 + Math.random() * 0.5, r > 0.002 && Math.random() < 0.3);
-    }
+    this.thrown.burst(x, y, z, Math.min(1.8, 0.3 + len * 0.5), ax, az, 0.35 + 0.2 * Math.min(2, lift));
     this.addRing(x, z, 1.4 + len * 0.4);
     this.addRing(x + ax * len * 0.3, z + az * len * 0.3, 0.9);
     this.addRing(x - ax * len * 0.3, z - az * len * 0.3, 0.9);
@@ -281,11 +278,11 @@ export class CatchWater {
   crash(x: number, y: number, z: number, size: number, dx: number, dz: number, strength: number): void {
     const k = strength * (0.5 + 0.5 * size), p = this.pool;
     // a hollow punched in the water that closes and rebounds, and the ring of white it leaves
-    p.splash(x, z, 0.17 + 0.17 * size, -3.3 * k, 1.3, 0.6, 0);
+    p.splash(x, z, 0.17 + 0.17 * size, -4.4 * k, 1.35, 0.7, 0);
     p.splash(x + dx * 0.2 * size, z + dz * 0.2 * size, 0.1 + 0.08 * size, -1.5 * k, 2.3, 0.4, 0);
-    p.touch(x, z, 0.12 + 0.16 * size, 0, 0.95 * strength);
-    p.touch(x + dx * 0.25 * size, z + dz * 0.25 * size, 0.3 + 0.26 * size, 0, 0.6 * strength, true);
-    this.spray(x, y, z, Math.round(260 * k), 1.25 * Math.sqrt(k), 0.16 + 0.22 * size);
+    this.thrown.burst(x, y, z, size, dx, dz, strength);
+    // (its own froth lies on the water at first; what stays behind when that melts is the pool's: torn threads, bubbles)
+    this.later.push({ in: 0.35, do: () => { p.touch(x, z, 0.2 + 0.2 * size, 0, 0.5 * strength); p.touch(x + dx * 0.2 * size, z + dz * 0.2 * size, 0.42 + 0.36 * size, 0, 0.42 * strength, true); } });
   }
 
   /** Just before a frame is drawn. */
@@ -295,6 +292,8 @@ export class CatchWater {
   /** Per frame. */
   update(dt: number): void {
     if (this.on) this.pool.update(dt);
+    for (let i = this.later.length - 1; i >= 0; i--) if ((this.later[i].in -= dt) <= 0) this.later.splice(i, 1)[0].do();
+    this.thrown.update(dt);
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].age += dt) > RING_LIFE) this.rings.splice(i, 1);
     for (let i = this.foams.length - 1; i >= 0; i--) if ((this.foams[i].age += dt) > FOAM_LIFE) this.foams.splice(i, 1);
     // the drops fly, slowed a little by the air, and go when they reach the water

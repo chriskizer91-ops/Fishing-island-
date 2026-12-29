@@ -87,6 +87,9 @@ export class Picture {
   private time = 0;
   /** Called before each picture is drawn. */
   before: () => void = () => undefined;
+  /** Water in the air bends what is behind it: while there is any, it is given a picture of the scene without it. */
+  glass: { object: THREE.Object3D; setScene(t: THREE.Texture, w: number, h: number): void } | null = null;
+  private behind: THREE.WebGLRenderTarget | null = null;
 
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly world: World, private readonly camera: THREE.PerspectiveCamera) {
     const gl = renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -105,6 +108,8 @@ export class Picture {
     this.world.resize(w, h, pr);
     const W = Math.floor(w * pr), H = Math.floor(h * pr);
     this.full?.dispose();
+    this.behind?.dispose();
+    this.behind = new THREE.WebGLRenderTarget(W >> 1, H >> 1, { type: THREE.HalfFloatType });
     for (const t of [...this.down, ...this.up]) t.dispose();
     this.full = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: look.samples });
     this.down = [];
@@ -127,7 +132,20 @@ export class Picture {
     if (!this.full) return;
     this.time += dt;
     this.before();
-    const r = this.renderer;
+    const r = this.renderer, g = this.glass;
+    if (g && g.object.visible && this.behind) {
+      const sea = (this.world.scene.getObjectByName('water') as THREE.Mesh).material as THREE.ShaderMaterial, screen = sea.uniforms.uScreen.value as THREE.Vector2, w = screen.x, h = screen.y;
+      const shadows = r.shadowMap.autoUpdate;
+      g.object.visible = false;
+      screen.set(this.behind.width, this.behind.height);
+      r.shadowMap.autoUpdate = false;
+      r.setRenderTarget(this.behind);
+      r.render(this.world.scene, this.camera);
+      r.shadowMap.autoUpdate = shadows;
+      screen.set(w, h);
+      g.object.visible = true;
+      g.setScene(this.behind.texture, this.behind.width, this.behind.height);
+    }
     r.setRenderTarget(this.full);
     this.world.render(this.camera);
     let glow: THREE.Texture = this.black;

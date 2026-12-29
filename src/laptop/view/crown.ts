@@ -317,7 +317,7 @@ void main() {
   vec3 col = (white * whiteA + pane * (1.0 - whiteA) * clearA) / seen;
   float shineA = clamp(fres * 0.9, 0.0, 1.0);
   col = mix(col, mirror, shineA) + uSunLight * g;
-  float alpha = clamp(max(seen, shineA) + g * 0.5, 0.0, 1.0) * there;
+  float alpha = clamp(max(seen, shineA) + g * 0.5, 0.0, 1.0) * there * smoothstep(0.45, 0.85, dist); // (not across the very lens)
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -593,7 +593,7 @@ void main() {
   // (drawn as if a hand nearer, so a ripple does not cut through it)
   vec4 near2 = projectionMatrix * vec4(c.xyz * (1.0 - 0.07 / max(0.5, -c.z)), 1.0);
   gl_Position.z = near2.z / near2.w * gl_Position.w;
-  if (uHide > 0.5 || t < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if (uHide > 0.5 || gl_Position.w < 0.55 || t < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 const FROTH_FRAG = /* glsl */ `
 ${LOOK}
@@ -601,7 +601,13 @@ varying vec2 vP;
 varying float vT;
 varying vec3 vWorld;
 uniform float uLife;
+uniform vec4 uHull, uHullX;
 void main() {
+  // (none inside the boat: the same sum as in ocean.ts)
+  if (uHull.y > 0.0 && vWorld.x > uHullX.x && vWorld.x < uHullX.w) {
+    float hb = max(0.0, (uHullX.y - vWorld.x) / (uHullX.y - uHullX.x)), hs = max(0.0, (vWorld.x - uHullX.z) / (uHullX.w - uHullX.z));
+    if (abs(vWorld.z - uHull.x) < uHull.y * (1.0 - pow(hb, 2.2)) * (1.0 - (1.0 - uHull.z) * hs * hs)) discard;
+  }
   float r = length(vP * vec2(0.95, 1.08)), a = atan(vP.y, vP.x);
   vec2 m = vP * 1.5;
   vec4 w = texture2D(tFroth, vP * 0.6 + 0.13);
@@ -753,6 +759,7 @@ export class Crown {
       tSky: { value: null }, uSkyOn: { value: 0 },
       uSun: { value: new THREE.Vector3(0.4, 0.85, 0.3).normalize() }, uSunLight: { value: new THREE.Color(1, 0.95, 0.85) }, uSkyLight: { value: new THREE.Color(0.34, 0.42, 0.5) },
       uTeal: { value: new THREE.Color(0.012, 0.13, 0.15) },
+      uHull: { value: new THREE.Vector4() }, uHullX: { value: new THREE.Vector4() },
       uHide: { value: 0 }, uPx: { value: 0.0016 }, uLife: { value: LIFE },
     };
     const make = (vertexShader: string, fragmentShader: string, side: THREE.Side = THREE.FrontSide): THREE.ShaderMaterial =>
@@ -837,6 +844,7 @@ export class Crown {
       (u.uSunLight.value as THREE.Color).copy(this.sun.color).multiplyScalar(this.sun.intensity / Math.PI);
     }
     const w = (this.water?.material as THREE.ShaderMaterial | undefined)?.uniforms;
+    if (w?.uHull) { (u.uHull.value as THREE.Vector4).copy(w.uHull.value as THREE.Vector4); (u.uHullX.value as THREE.Vector4).copy(w.uHullX.value as THREE.Vector4); }
     if (w?.tSky?.value) { u.tSky.value = w.tSky.value; u.uSkyOn.value = 1; }
   }
 
